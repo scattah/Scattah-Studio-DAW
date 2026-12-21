@@ -1,0 +1,104 @@
+# Scattah Studio for Mac (Intel). Builds on every push to main (and by hand: Actions > Build Scattah Studio for Mac >
+# Run workflow) and publishes Scattah-Studio-<version>-macos-intel.dmg under Releases (tag v<version>), where the
+# app's own update check finds it.
+#
+# The first build takes 3 to 5 hours (the program is large); later builds reuse the compiler cache and are faster.
+name: Build Scattah Studio for Mac
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: scattah-mac
+  cancel-in-progress: true
+
+env:
+  JUCE_VERSION: 8.0.4
+  JUCE_SHA256: 0effe9823a6fd8a4f98e5c08be7d308350e417b2d15dcf34011e778fefbbf005
+
+jobs:
+  mac:
+    name: Mac (Intel)
+    runs-on: macos-15-intel
+    timeout-minutes: 355
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 1500M
+      CCACHE_COMPILERCHECK: content
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Version
+        id: version
+        run: |
+          version="$(sed -n 's/^project(LYNX VERSION \([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' CMakeLists.txt)"
+          [[ -n "$version" ]] || { echo "::error::no version in CMakeLists.txt"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build tools
+        run: |
+          brew list ninja > /dev/null 2>&1 || brew install ninja
+          brew list ccache > /dev/null 2>&1 || brew install ccache
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ccache-scattah-mac-${{ github.sha }}
+          restore-keys: ccache-scattah-mac-
+
+      - name: JUCE (checksum verified)
+        run: |
+          curl -fsSL -o juce.tar.gz "https://github.com/juce-framework/JUCE/archive/refs/tags/$JUCE_VERSION.tar.gz"
+          echo "$JUCE_SHA256  juce.tar.gz" | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/juce" && tar xzf juce.tar.gz -C "$RUNNER_TEMP/juce" --strip-components 1 && rm juce.tar.gz
+
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_SOURCE_DIR_JUCE="$RUNNER_TEMP/juce" \
+            -DCMAKE_OSX_ARCHITECTURES=x86_64 -DLYNX_LTO=OFF -DSCATTAH_REPO="${{ github.repository }}" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache
+          cmake --build build --target LYNX -- -j 3
+          ccache --show-stats || true
+
+      # (saved even when the build fails or times out, so the next run picks up where this one stopped)
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .ccache
+          key: ccache-scattah-mac-${{ github.sha }}
+
+      - name: Quick check and demo project
+        run: |
+          bin=build/LYNX_artefacts/Release/LYNX.app/Contents/MacOS/LYNX
+          "$bin" --selftest "$PWD/selftest.txt" "$PWD/selftest-demo.lynx" || true
+          cat selftest.txt || true
+          "$bin" --showcase "$PWD/Demo.lynx" || true
+
+      - name: Package
+        run: ./scripts/package-macos.sh build/LYNX_artefacts/Release/LYNX.app "${{ steps.version.outputs.version }}" dist Demo.lynx
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Scattah-Studio-mac-intel
+          path: dist/*.dmg
+
+      - name: Publish under Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ steps.version.outputs.version }}
+        run: |
+          cd dist
+          shasum -a 256 -- *.dmg > SHA256SUMS.txt
+          notes="Scattah Studio for Mac (Intel), built from ${GITHUB_SHA::7}. Download the .dmg, open it and drag Scattah Studio into Applications. The first time, open it once, then go to System Settings > Privacy & Security and click Open Anyway."
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" ./*.dmg SHA256SUMS.txt --clobber
+            gh release edit "$TAG" --notes "$notes"
+          else
+            gh release create "$TAG" ./*.dmg SHA256SUMS.txt --title "Scattah Studio $TAG for Mac" --notes "$notes" --target "$GITHUB_SHA"
+          fi

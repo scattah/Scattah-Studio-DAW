@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# macOS package of a built LYNX.app, shipped as Scattah Studio.app (CFBundleName: Scattah Studio): ad-hoc signature (LYNX has no Apple Developer ID, so it is NOT notarized) and a
+# compressed .dmg with the app, a link to /Applications and a "read me first" note on how to open it the first time.
+#
+# usage: scripts/package-macos.sh <LYNX.app> <label> <output folder> [Demo.lynx]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+APP="$1"; LABEL="$2"; OUTDIR="$3"; DEMO="${4:-}"
+NAME="Scattah-Studio-$LABEL-macos-intel"
+STAGE="$(mktemp -d)/Scattah Studio"
+mkdir -p "$STAGE" "$OUTDIR"
+
+ditto "$APP" "$STAGE/Scattah Studio.app"
+./scripts/fetch-onnxruntime.sh macos "$STAGE/Scattah Studio.app/Contents/Frameworks"
+# ad-hoc signature over the whole bundle: Apple Silicon refuses to run unsigned code, and a consistent bundle
+# signature turns "LYNX is damaged" into the normal "unidentified developer" prompt
+codesign --force --deep --sign - "$STAGE/Scattah Studio.app"
+codesign --verify --deep --strict "$STAGE/Scattah Studio.app"
+ln -s /Applications "$STAGE/Applications"
+[[ -n "$DEMO" && -f "$DEMO" ]] && cp "$DEMO" "$STAGE/Demo.lynx"
+cp LICENSE "$STAGE/LICENSE.txt"
+# third-party notices and licence texts, as in the Windows and Linux packages (round 190nk; 0.1.29's .dmg had LICENSE only)
+cp THIRD_PARTY.md PRIVACY.md "$STAGE/"
+./scripts/collect-licenses.sh "$STAGE/licenses"
+cat > "$STAGE/Read me first.txt" <<'EOF'
+Scattah Studio for macOS (Intel, macOS 11 or newer)
+
+1. Drag Scattah Studio into the Applications folder.
+2. Scattah Studio is not from the App Store, so macOS asks once before opening it:
+     - Open Scattah Studio once, then go to System Settings > Privacy & Security and click "Open Anyway".
+     - On older macOS: Control-click (or right-click) Scattah Studio in Applications, choose Open, then Open again.
+   Or, in Terminal:   xattr -dr com.apple.quarantine "/Applications/Scattah Studio.app"
+   After that it opens normally.
+3. macOS asks for the microphone the first time you record.
+
+Scattah Studio is built on LYNX SHARE by Ka1-S (https://github.com/Ka1-S/LYNX-SHARE), free software under the GNU
+AGPL 3.0 (LICENSE.txt).
+EOF
+
+rm -f "$OUTDIR/$NAME.dmg"
+# hdiutil sometimes fails with "Resource busy" on CI runners (a transient lock on the image); retry a few times
+for attempt in 1 2 3 4 5; do
+    hdiutil create -volname "Scattah Studio $LABEL" -srcfolder "$STAGE" -fs HFS+ -format UDZO -imagekey zlib-level=9 -ov \
+        "$OUTDIR/$NAME.dmg" && break
+    [[ $attempt -lt 5 ]] || exit 1
+    echo "hdiutil create failed (attempt $attempt), retrying"; sleep $((attempt * 10))
+done
+hdiutil verify "$OUTDIR/$NAME.dmg"
+ls -la "$OUTDIR/$NAME.dmg"
