@@ -134,7 +134,7 @@ juce::String instrumentName (InstrumentKind k)
         case InstrumentKind::directwave: return "DirectWave";
         case InstrumentKind::midiOut: return "MIDI Out";
         case InstrumentKind::patcher: return "Patcher";
-        case InstrumentKind::soundfont: return "LYNX Soundfont";
+        case InstrumentKind::soundfont: return "Scattah Soundfont";
         case InstrumentKind::layer: return "Layer";
         case InstrumentKind::dashboard: return "Dashboard";
         case InstrumentKind::voltage: return "Voltage Controller";
@@ -148,7 +148,7 @@ juce::String instrumentName (InstrumentKind k)
         case InstrumentKind::tetra: return "Tetra";
         case InstrumentKind::helix: return "Helix";
         case InstrumentKind::braid: return "Braid";
-        case InstrumentKind::lynxModel: return "LYNX Model";
+        case InstrumentKind::lynxModel: return "Scattah Model";
     }
     return "?";
 }
@@ -4689,7 +4689,7 @@ void ChannelRackComponent::showAddChannelMenu (int insertAt)
 
 juce::File ChannelRackComponent::channelStateFolder()
 {
-    return platform::documentsFolder().getChildFile ("LYNX/Channel states");
+    return platform::documentsFolder().getChildFile ("Scattah Studio/Channel states");
 }
 
 void ChannelRackComponent::saveChannelState (int channel)

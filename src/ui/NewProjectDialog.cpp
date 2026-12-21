@@ -251,7 +251,7 @@ public:
         name.onTextChange = [this] { updatePath(); };
         label (folderLabel, tr ("Folder"));
         folder = juce::File::isAbsolutePath (remembered.folder) ? juce::File (remembered.folder)
-                                                                 : lynx::platform::documentsFolder().getChildFile ("LYNX Projects");
+                                                                 : lynx::platform::documentsFolder().getChildFile ("Scattah Studio Projects");
         if (! persistent)
             folderText = remembered.folder;
         folderValue.setFont (theme::font (theme::type::body));
@@ -563,7 +563,7 @@ private:
 
 juce::File defaultTemplatesFolder()
 {
-    return lynx::platform::documentsFolder().getChildFile ("LYNX/Templates");
+    return lynx::platform::documentsFolder().getChildFile ("Scattah Studio/Templates");
 }
 
 juce::String chosenTemplatesFolder()

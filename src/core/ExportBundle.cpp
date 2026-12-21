@@ -47,7 +47,7 @@ Song prepared (const Song& song)
 Plan plan (const Song& song, const std::string& projectName, const Options& options)
 {
     Plan p;
-    p.name = quickrender::safeFileName (projectName, "LYNX SHARE");
+    p.name = quickrender::safeFileName (projectName, "Scattah Studio");
     p.folder = p.name + " (for other apps)";
     p.zip = options.zip;
     p.endTick = song.songLength();

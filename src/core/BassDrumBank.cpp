@@ -73,7 +73,7 @@ Preset make (const char* name, const char* category, std::initializer_list<std::
 
 std::vector<Preset> bassDrumBank()
 {
-    const char *hiss = "LYNX Hiss", *crush = "LYNX Crush", *metal = "LYNX Metal", *clap = "LYNX Clap";
+    const char *hiss = "Scattah Hiss", *crush = "Scattah Crush", *metal = "Scattah Metal", *clap = "Scattah Clap";
     return {
         make ("Plain Kick", "Kick", {}),
         make ("Club Kick", "Kick", { { peak, 0.55f }, { slide, 0.25f }, { clickAmount, 0.5f }, { drive, 0.2f } }),

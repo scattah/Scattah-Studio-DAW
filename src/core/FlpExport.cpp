@@ -455,15 +455,15 @@ std::string instrumentName (InstrumentKind k)
 {
     switch (k)
     {
-        case InstrumentKind::kick: return "LYNX Kick";
-        case InstrumentKind::snare: return "LYNX Snare";
-        case InstrumentKind::hat: return "LYNX Hat";
-        case InstrumentKind::clap: return "LYNX Clap";
-        case InstrumentKind::synth: return "LYNX Synth";
+        case InstrumentKind::kick: return "Scattah Kick";
+        case InstrumentKind::snare: return "Scattah Snare";
+        case InstrumentKind::hat: return "Scattah Hat";
+        case InstrumentKind::clap: return "Scattah Clap";
+        case InstrumentKind::synth: return "Scattah Synth";
         case InstrumentKind::sampler: return "Sampler (multi-sample / slices)";
         case InstrumentKind::controller: return "Envelope Controller";
         case InstrumentKind::patcher: return "Patcher";
-        case InstrumentKind::soundfont: return "LYNX Soundfont";
+        case InstrumentKind::soundfont: return "Scattah Soundfont";
         case InstrumentKind::vfx: return "VFX note processor";
         default: return "instrument";
     }

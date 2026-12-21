@@ -2966,7 +2966,7 @@ public:
         if (plugui::hostedElsewhere)
             if (const auto* c = locator (channel) (const_cast<Song&> (e.getSong())); c != nullptr && ! c->name.empty())
                 well.setTooltip (tr ("{0}+: LYNX's extra controls beside the device")
-                                     .replace ("{0}", u8 (c->name).fromFirstOccurrenceOf ("LYNX ", false, false)));
+                                     .replace ("{0}", u8 (c->name).fromFirstOccurrenceOf (u8 (c->name).startsWith ("Scattah ") ? "Scattah " : "LYNX ", false, false)));
     }
     void setPlus (bool shown)
     {

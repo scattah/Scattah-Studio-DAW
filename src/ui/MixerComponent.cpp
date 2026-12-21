@@ -4091,7 +4091,7 @@ namespace
 {
 juce::File mixerStatesFolder()
 {
-    return lynx::platform::documentsFolder().getChildFile ("LYNX/Mixer states");
+    return lynx::platform::documentsFolder().getChildFile ("Scattah Studio/Mixer states");
 }
 
 std::unique_ptr<juce::FileChooser>& mixerStateChooser()

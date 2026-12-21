@@ -208,7 +208,7 @@ public:
                                              std::string ("lynx:gen:") + e.name });
 
         // LYNX Soundfont (round 158): the empty player, and every indexed SoundFont preset ("piano", "808"...)
-        instruments.all.push_back ({ "LYNX Soundfont", tr ("built-in"), [this] { targets.addInstrument (sf::makeChannel()); } });
+        instruments.all.push_back ({ "Scattah Soundfont", tr ("built-in"), [this] { targets.addInstrument (sf::makeChannel()); } });
         ensureSoundFontIndex();
         for (const auto& hit : sf::PresetIndex::shared().search ({}, 5000))
             instruments.all.push_back ({ juce::String::fromUTF8 (hit.presetName.c_str()),

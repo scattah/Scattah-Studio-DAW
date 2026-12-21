@@ -134,7 +134,7 @@ void saveState (const supportnote::State& state)
 
 bool noteEnabled()
 {
-    return loadState().show;
+    return false; // Scattah Studio shows no start-up support note
 }
 
 void setNoteEnabled (bool on)

@@ -2467,7 +2467,7 @@ private:
     void chooseOutput()
     {
         const auto& song = target.engine->getSong();
-        const auto title = song.info.title.empty() ? juce::String ("LYNX SHARE video") : juce::String::fromUTF8 (song.info.title.c_str());
+        const auto title = song.info.title.empty() ? juce::String ("Scattah Studio video") : juce::String::fromUTF8 (song.info.title.c_str());
         const auto start = juce::File::getSpecialLocation (juce::File::userMoviesDirectory).getChildFile (juce::File::createLegalFileName (title)
                                                                                                          + (ffmpeg.existsAsFile() ? ".mp4" : ""));
         chooser = lynx::ui::makeFileChooser (tr ("Export video"), start, ffmpeg.existsAsFile() ? "*.mp4" : "*");
@@ -3014,7 +3014,7 @@ private:
                 scene::Layer l;
                 l.type = (scene::LayerType) t;
                 if (l.type == scene::LayerType::text)
-                    l.text = "LYNX SHARE";
+                    l.text = "Scattah Studio";
                 if (l.type == scene::LayerType::flash)
                 {
                     l.band = scene::Band::beat;
@@ -3386,7 +3386,7 @@ juce::String drawingCost (const juce::File& folder)
         scene::Scene sc;
         scene::Layer layer;
         layer.type = (scene::LayerType) t;
-        layer.text = "LYNX SHARE";
+        layer.text = "Scattah Studio";
         layer.additive = true;
         layer.count = 64;
         sc.layers.push_back (layer);

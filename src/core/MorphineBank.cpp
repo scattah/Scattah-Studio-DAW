@@ -260,7 +260,7 @@ std::vector<Preset> morphineBank()
         make ("Breath Choir", "Pad", [] (Morphine& m) {
             m.gen[0].frames = { { 150, vowel (2, 6), {} }, { 150, vowel (3, 7), {} } };
             m.gen[0].loopEnd = 150, m.gen[0].loopMode = 3;
-            m.noise = "LYNX Air", m.A[36] = 0.35f;
+            m.noise = "Scattah Air", m.A[36] = 0.35f;
             m.envelope (0.22f, 0.5f, 1.0f, 0.35f), m.reverb (0.6f);
         }, { "voice", "noise" }),
         make ("Organ Full", "Keys", [] (Morphine& m) {
@@ -298,7 +298,7 @@ std::vector<Preset> morphineBank()
             m.gen[0].frames = { { 60, power (0.6, 40), inharmonic (0.02) }, { 300, power (1.0, 20), inharmonic (0.023) }, { 200, power (2.0), inharmonic (0.02) } };
             m.envelope (0.1f, 0.75f, 0.0f, 0.7f), m.reverb (0.9f);
         }, { "metal" }),
-        make ("Wind Tone", "FX", [] (Morphine& m) { m.gen[0].frames = { { 200, scaled (power (3.0), 0.5), {} } }; m.noise = "LYNX Air", m.A[36] = 0.8f; m.envelope (0.4f, 0.5f, 1.0f, 0.5f), m.reverb (0.8f); }, { "noise" }),
+        make ("Wind Tone", "FX", [] (Morphine& m) { m.gen[0].frames = { { 200, scaled (power (3.0), 0.5), {} } }; m.noise = "Scattah Air", m.A[36] = 0.8f; m.envelope (0.4f, 0.5f, 1.0f, 0.5f), m.reverb (0.8f); }, { "noise" }),
         make ("Spectral Rise", "FX", [] (Morphine& m) {
             for (int k = 0; k < 8; ++k)
                 m.gen[0].frames.push_back ({ 60, [k] (int h) { return formant (h, 1.0 + 3.0 * k, 1.5); }, {} });

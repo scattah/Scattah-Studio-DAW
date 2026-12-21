@@ -29,7 +29,7 @@ struct Item
     std::string key;    // the Browser's plugin key: "lynx-content/<kind>/<id>" (the tag store's item is "plugin:" + key)
     std::string name;   // shown as it is (preset names are not translated)
     std::string folder; // the folder under its kind: a sound's category, a beat's genre, a chain's category (English)
-    std::string detail; // the second column: what makes it ("LYNX synth", "Trap", the chain's description)
+    std::string detail; // the second column: what makes it ("Scattah synth", "Trap", the chain's description)
     std::vector<std::string> tags;
     int index = -1;     // sound: into soundlib::builtIn(); chain: into chains::factory()
     std::string genre;  // beat: Loop Starter's genre id ("trap")

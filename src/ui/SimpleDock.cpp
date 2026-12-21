@@ -2603,7 +2603,7 @@ private:
     }
 
     // kits: the pads' sounds and settings in a file of the user's (Documents/LYNX/Sampler kits/<name>.lynxkit)
-    static juce::File kitFolder() { return platform::documentsFolder().getChildFile ("LYNX/Sampler kits"); }
+    static juce::File kitFolder() { return platform::documentsFolder().getChildFile ("Scattah Studio/Sampler kits"); }
 
     juce::PopupMenu kitMenu()
     {
@@ -3764,7 +3764,7 @@ void SimpleDock::mouseUp (const juce::MouseEvent&)
 }
 
 // --- the user's own chain presets ------------------------------------------------------------------------------------
-juce::File SimpleDock::userPresetFolder() { return platform::documentsFolder().getChildFile ("LYNX/Chain presets"); }
+juce::File SimpleDock::userPresetFolder() { return platform::documentsFolder().getChildFile ("Scattah Studio/Chain presets"); }
 
 // round 190dg: the favourite chain presets, one name a line, in the order they were starred
 juce::File SimpleDock::favouritesFile() { return userPresetFolder().getChildFile ("Favourites.txt"); }

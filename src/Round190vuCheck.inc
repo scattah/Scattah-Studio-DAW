@@ -98,8 +98,8 @@
             };
             const auto startOn = [&] (const juce::String& tag, const juce::String& options) {
                 const auto profile = juce::File::createTempFile ("round190vu-" + tag);
-                profile.getChildFile ("LYNX").createDirectory();
-                const auto settings = profile.getChildFile ("LYNX");
+                profile.getChildFile ("Scattah Studio").createDirectory();
+                const auto settings = profile.getChildFile ("Scattah Studio");
                 settings.getChildFile ("ui-options.txt").replaceWithText (options, false, false, "\n");
                 settings.getChildFile ("main-window.txt").replaceWithText ("fs 3040 1760 800 400", false, false, "\n");
                 settings.getChildFile ("workspace.txt").replaceWithText (

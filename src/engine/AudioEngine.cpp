@@ -3179,7 +3179,7 @@ void AudioEngine::forgetInterruptedTakes (const std::vector<takes::Journal>& rec
 
 juce::File AudioEngine::defaultRecordingFolder()
 {
-    return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("LYNX/Recordings");
+    return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Scattah Studio/Recordings");
 }
 
 void AudioEngine::setRecordingTarget (const juce::File& folder, const juce::String& projectStem)

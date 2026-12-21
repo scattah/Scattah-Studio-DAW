@@ -75,13 +75,13 @@ jobs:
 
       - name: Quick check and demo project
         run: |
-          bin=build/LYNX_artefacts/Release/LYNX.app/Contents/MacOS/LYNX
+          bin="build/LYNX_artefacts/Release/Scattah Studio.app/Contents/MacOS/Scattah Studio"
           "$bin" --selftest "$PWD/selftest.txt" "$PWD/selftest-demo.lynx" || true
           cat selftest.txt || true
           "$bin" --showcase "$PWD/Demo.lynx" || true
 
       - name: Package
-        run: ./scripts/package-macos.sh build/LYNX_artefacts/Release/LYNX.app "${{ steps.version.outputs.version }}" dist Demo.lynx
+        run: ./scripts/package-macos.sh "build/LYNX_artefacts/Release/Scattah Studio.app" "${{ steps.version.outputs.version }}" dist Demo.lynx
 
       - uses: actions/upload-artifact@v4
         with:

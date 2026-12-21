@@ -1222,7 +1222,7 @@ public:
         // Generators
         {
             auto gens = folder (root.get(), tr ("Generators"), Icon::keyboard);
-            auto lynxGens = folder (gens.get(), "LYNX SHARE", Icon::folder);
+            auto lynxGens = folder (gens.get(), "Scattah Studio", Icon::folder);
             auto flGens = folder (gens.get(), tr ("FL engines"), Icon::folder);
             // FL's VFX note processors (round 164b): channels with no sound, they play other channels / Patcher nodes
             auto vfxGens = folder (gens.get(), tr ("VFX (note effects)"), Icon::folder);
@@ -1258,7 +1258,7 @@ public:
         // Effects
         {
             auto fxs = folder (root.get(), tr ("Effects"), Icon::mixer);
-            auto lynxFx = folder (fxs.get(), "LYNX SHARE", Icon::folder);
+            auto lynxFx = folder (fxs.get(), "Scattah Studio", Icon::folder);
             auto flFx = folder (fxs.get(), tr ("FL engines"), Icon::folder);
             auto installed = folder (fxs.get(), tr ("Installed"), Icon::folder);
             auto jsfxFx = folder (fxs.get(), "JSFX", Icon::folder); // (round 190pj)

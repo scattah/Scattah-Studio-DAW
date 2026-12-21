@@ -6407,7 +6407,7 @@ juce::PopupMenu PlaylistComponent::gainMenu (int index)
     });
     // issue #274 (round 190qr): the LYNX extra's switch
     menu.addSeparator();
-    menu.addItem (tr ("The clip gain handle stays in view") + " (LYNX)", true, cliphandle::gainFollowsView(),
+    menu.addItem (tr ("The clip gain handle stays in view") + " (Scattah)", true, cliphandle::gainFollowsView(),
                   [] { workflowextras::setExtra ("playlist.gainHandleFollowsView", ! cliphandle::gainFollowsView()); });
     return menu;
 }
@@ -10573,7 +10573,7 @@ juce::PopupMenu PlaylistComponent::selectMenu()
     select.addSeparator();
     select.addItem (tr ("Magic lasso") + key ("playlist.magicLasso"), true, EditorGlobals::get().magicLasso, [this] { runAction ("playlist.magicLasso"); });
     // round 190qe (D2-PL9, LYNX's own): the selection a click replaced or cleared
-    select.addItem (tr ("Restore selection") + " (LYNX)" + key ("playlist.restoreSelection"), selectionHistory.size() > 0, false,
+    select.addItem (tr ("Restore selection") + " (Scattah)" + key ("playlist.restoreSelection"), selectionHistory.size() > 0, false,
                     [this] { runAction ("playlist.restoreSelection"); });
     return select;
 }
@@ -12940,7 +12940,7 @@ juce::PopupMenu PlaylistComponent::timeMarkersMenu (std::int64_t tick)
     // LYNX's own items after FL's (round 190ti, as the Piano roll's since round 190ta): round 190hq's tempo change (B11,
     // LYNX extra; FL has no tempo marker), at the time selection's start, else the song position
     timeMarkers.addSeparator();
-    timeMarkers.addItem (tr ("Add tempo change...") + " (LYNX)", [this] {
+    timeMarkers.addItem (tr ("Add tempo change...") + " (Scattah)", [this] {
         const auto& sg = engine.getSong();
         editTempoMarker (sg.hasLoop() ? sg.loopStart : snap ((double) songPositionTick(), true), -1);
     });
@@ -12996,7 +12996,7 @@ juce::PopupMenu PlaylistComponent::rulerMenu (int x, int y)
     // round 190hq (B11, LYNX extra): tempo markers on the ruler, written into the tempo markers' automation clip
     {
         const auto marks = tempomarkers::list (song);
-        menu.addItem (tr ("Add tempo change here...") + " (LYNX)", [this, tick] { editTempoMarker (tick, -1); });
+        menu.addItem (tr ("Add tempo change here...") + " (Scattah)", [this, tick] { editTempoMarker (tick, -1); });
         menu.addItem (tr ("Delete all tempo changes"), ! marks.empty(), false, [this] {
             engine.editSong ([] (Song& s) {
                 while (! tempomarkers::list (s).empty())
@@ -13189,7 +13189,7 @@ juce::PopupMenu PlaylistComponent::rulerMenu (int x, int y)
         zoom.addItem (tr ("Centre the view on the playhead") + "\tShift+0", [this] { runAction ("playlist.centrePlayhead"); });
         // issue #276 (round 190qr): the LYNX extra's switch
         zoom.addSeparator();
-        zoom.addItem (tr ("Zoom around the song position") + " (LYNX)", true, zoomanchor::atSongPosition(),
+        zoom.addItem (tr ("Zoom around the song position") + " (Scattah)", true, zoomanchor::atSongPosition(),
                       [] { workflowextras::setExtra ("editing.zoomAtSongPosition", ! zoomanchor::atSongPosition()); });
         // round 190ro (D-2): round 190qe's zoom keys, off as FL in the Pattern layout
         zoom.addItem (tr ("Zoom keys: LYNX's anchor, and Shift+5 again goes back (LYNX)"), true, zoomanchor::lynxKeys(),

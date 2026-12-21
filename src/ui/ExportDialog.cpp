@@ -2007,7 +2007,7 @@ void bounceInsertToAudio (AudioEngine& engine, int track)
 
     // round 190jx: FL renders with the plugin instances that play, playback stopped (the hold, before the job)
     auto liveHold = LiveExportHold::open (engine);
-    auto render = makeInsertRender (engine, track, juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("LYNX/Renders"));
+    auto render = makeInsertRender (engine, track, juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Scattah Studio/Renders"));
     auto* engineRef = &engine;
     auto rendered = std::make_shared<bool> (false);
     auto* thread = new ExportThread (std::move (render.job), render.file, [rendered] (bool ok) { *rendered = ok; }, tr ("Rendering insert to audio..."));
@@ -2467,7 +2467,7 @@ namespace
 // FL's default render folder (FUN_011bf050): LYNX renders into Music/LYNX/Renders
 juce::File renderFolder()
 {
-    const auto folder = juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("LYNX/Renders");
+    const auto folder = juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Scattah Studio/Renders");
     folder.createDirectory();
     return folder;
 }
@@ -2506,7 +2506,7 @@ void explain (quickrender::Result r)
 void showClipRenderWindow (AudioEngine& engine, const juce::String& title, std::shared_ptr<ClipRenderMode> mode)
 {
     juce::DialogWindow::LaunchOptions options;
-    options.content.setOwned (fitContentToScreen (std::make_unique<ExportPanel> (engine, juce::File(), "LYNX SHARE", false, -1, std::vector<int> {}, std::move (mode))).release());
+    options.content.setOwned (fitContentToScreen (std::make_unique<ExportPanel> (engine, juce::File(), "Scattah Studio", false, -1, std::vector<int> {}, std::move (mode))).release());
     options.dialogTitle = title;
     options.dialogBackgroundColour = theme::colour::bg2;
     options.useNativeTitleBar = true;
@@ -2807,7 +2807,7 @@ void exportAllPlaylistTracks (AudioEngine& engine, const juce::String& projectNa
             song.loopStart = song.loopEnd = 0; // FL clears the time selection for the other two
         std::vector<TrackExportThread::Item> items;
         int skipped = 0;
-        const auto name = projectName.isNotEmpty() ? projectName.toStdString() : std::string ("LYNX SHARE");
+        const auto name = projectName.isNotEmpty() ? projectName.toStdString() : std::string ("Scattah Studio");
         juce::Array<juce::File> taken; // (two tracks of the same name get two files)
         for (auto t : quickrender::exportTracks (song, groups))
         {
@@ -2902,7 +2902,7 @@ void exportProjectBones (AudioEngine& engine, const juce::File& suggestedFolder,
             return;
         engineRef->capturePluginStates();
         const auto& song = engineRef->getSong();
-        const auto base = juce::String::fromUTF8 (quickrender::safeFileName (projectName.toStdString(), "LYNX SHARE").c_str());
+        const auto base = juce::String::fromUTF8 (quickrender::safeFileName (projectName.toStdString(), "Scattah Studio").c_str());
         auto dir = folder.getChildFile (base);
         if (! dir.createDirectory())
         {
@@ -2924,7 +2924,7 @@ void exportProjectBones (AudioEngine& engine, const juce::File& suggestedFolder,
 
 std::unique_ptr<juce::Component> makeExportPanel (AudioEngine& engine, int format)
 {
-    auto panel = std::make_unique<ExportPanel> (engine, juce::File(), "LYNX SHARE", false);
+    auto panel = std::make_unique<ExportPanel> (engine, juce::File(), "Scattah Studio", false);
     panel->setFormatForSnapshot (format);
     return panel;
 }
@@ -2950,7 +2950,7 @@ std::unique_ptr<juce::Component> makeExportPanelWithAdditions (AudioEngine& engi
 
 std::unique_ptr<juce::Component> makeExportPanelForTracks (AudioEngine& engine, const std::vector<int>& tracks)
 {
-    return std::make_unique<ExportPanel> (engine, juce::File(), "LYNX SHARE", false, 0, tracks);
+    return std::make_unique<ExportPanel> (engine, juce::File(), "Scattah Studio", false, 0, tracks);
 }
 
 juce::String exportFolderTemplateCheck (AudioEngine& engine, const juce::File& folder, const juce::String& shotPrefix)
@@ -3031,7 +3031,7 @@ juce::String exportTracksWindowCheck (AudioEngine& engine, const juce::File& rec
     engine.setRecordingTarget (recordings, "Song");
     const auto before = ExportPanel::baseFolderAfterForCheck();
     {
-        ExportPanel panel (engine, juce::File(), "LYNX SHARE", false, -1, { 5, 2 });
+        ExportPanel panel (engine, juce::File(), "Scattah Studio", false, -1, { 5, 2 });
         panel.setSize (620, panel.getHeight());
         std::vector<juce::File> started;
         panel.startExportForCheck = [&started] (const juce::File& f) { started.push_back (f); };
@@ -3077,14 +3077,14 @@ std::unique_ptr<juce::Component> makeClipRenderPanel (AudioEngine& engine)
     mode->song = engine.getSong();
     mode->button = trc ("@render button: Start");
     mode->onRender = [] (const exportopts::Options&) {};
-    return std::make_unique<ExportPanel> (engine, juce::File(), "LYNX SHARE", false, -1, std::vector<int> {}, std::move (mode));
+    return std::make_unique<ExportPanel> (engine, juce::File(), "Scattah Studio", false, -1, std::vector<int> {}, std::move (mode));
 }
 
 void showExportDialogForTracks (AudioEngine& engine, const juce::File& suggestedFolder, const juce::String& suggestedName,
                                 const std::vector<int>& tracks, TrackRenderDone afterRender)
 {
     juce::DialogWindow::LaunchOptions options;
-    auto panel = std::make_unique<ExportPanel> (engine, suggestedFolder, suggestedName.isNotEmpty() ? suggestedName : "LYNX SHARE", true, -1, tracks);
+    auto panel = std::make_unique<ExportPanel> (engine, suggestedFolder, suggestedName.isNotEmpty() ? suggestedName : "Scattah Studio", true, -1, tracks);
     panel->afterRender = std::move (afterRender);
     options.content.setOwned (fitContentToScreen (std::move (panel)).release());
     options.dialogTitle = tr ("Render mixer tracks to audio files");
@@ -3105,7 +3105,7 @@ void showMasterDialog (AudioEngine& engine, const juce::File& suggestedFolder, c
         return;
     }
     juce::DialogWindow::LaunchOptions options;
-    auto panel = std::make_unique<ExportPanel> (engine, suggestedFolder, (projectName.isNotEmpty() ? projectName : juce::String ("LYNX SHARE")) + " (mastered)", true);
+    auto panel = std::make_unique<ExportPanel> (engine, suggestedFolder, (projectName.isNotEmpty() ? projectName : juce::String ("Scattah Studio")) + " (mastered)", true);
     panel->enableMaster();
     options.content.setOwned (fitContentToScreen (std::move (panel)).release());
     options.dialogTitle = tr ("Master");
@@ -3143,7 +3143,7 @@ juce::String exportAudioNow (AudioEngine& engine, int format, const juce::File& 
 void showExportDialog (AudioEngine& engine, const juce::File& suggestedFolder, const juce::String& suggestedName, int format)
 {
     juce::DialogWindow::LaunchOptions options;
-    options.content.setOwned (fitContentToScreen (std::make_unique<ExportPanel> (engine, suggestedFolder, suggestedName.isNotEmpty() ? suggestedName : "LYNX SHARE", true, format)).release());
+    options.content.setOwned (fitContentToScreen (std::make_unique<ExportPanel> (engine, suggestedFolder, suggestedName.isNotEmpty() ? suggestedName : "Scattah Studio", true, format)).release());
     options.dialogTitle = tr ("Export audio");
     options.dialogBackgroundColour = theme::colour::bg2;
     options.useNativeTitleBar = true;

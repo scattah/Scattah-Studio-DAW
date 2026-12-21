@@ -799,7 +799,7 @@ names = Heatwave; VM Revival; SSL Fusion Vintage Drive; SSL Native X-Saturator v
 [complete-access-tuners]
 product = pitch correction (Slate MetaTune)
 vendor = Complete Access (role)
-lynx = LYNX Tune
+lynx = Scattah Tune
 names = MetaTune
 
 [waves-s1-imager]
@@ -1353,7 +1353,7 @@ translate = soundtoys-panman
 [soundtoys-littlealterboy]
 product = Little AlterBoy
 vendor = Soundtoys
-lynx = LYNX Tune
+lynx = Scattah Tune
 # [DATA] VST2 unique ID from real projects
 vst2 = StLa
 names = Little AlterBoy; LittleAlterBoy; AlterBoy
@@ -1369,7 +1369,7 @@ translate = soundtoys-littlealterboy
 [antares-auto-tune]
 product = Auto-Tune Pro
 vendor = Antares
-lynx = LYNX Tune
+lynx = Scattah Tune
 # [DATA] VST3 class ID from FL wrapper records of real projects (round 98). Round 113: the state's key and scale are
 # read (autoTuneProKey); round 120: its retune speed, humanize and flex-tune too (measured on the official trial);
 # without a key the project's key (another readable pitch corrector) or, failing that, a gentle chromatic correction
@@ -1403,7 +1403,7 @@ translate = waves-doubler
 [waves-tune]
 product = Waves Tune Real-Time
 vendor = Waves
-lynx = LYNX Tune
+lynx = Scattah Tune
 waves = WavesTune Real-Time; Waves Tune Real-Time; WavesTune
 names = WavesTune Real-Time; Waves Tune Real-Time
 # round 120: its saved scale (root + note statuses) and its Note Transition time (= LYNX Tune's retune, measured)

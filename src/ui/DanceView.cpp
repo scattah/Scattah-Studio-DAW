@@ -1156,7 +1156,7 @@ public:
         }
         g.setColour (theme::colour::textPrimary);
         g.setFont (theme::font (theme::type::title));
-        g.drawText (tr ("LYNX Dance"), header, juce::Justification::centredLeft);
+        g.drawText (tr ("Scattah Dance"), header, juce::Justification::centredLeft);
         g.setFont (theme::font (theme::type::small));
         g.setColour (theme::colour::textSecondary);
         g.drawFittedText (tr ("Fruity Dance's role with LYNX SHARE's own dancer: it makes no sound. Its notes pick the move; drag the dancer to "
@@ -1409,7 +1409,7 @@ juce::String danceWindowSelfTest (juce::String* detail)
         int channel = -1;
         engine.editSongStructural ([&channel] (Song& song) {
             ChannelDef c;
-            c.name = "LYNX Dance";
+            c.name = "Scattah Dance";
             c.instrument = InstrumentKind::fruitydance;
             c.pluginState = dance::toState (dance::Settings()); // (a new channel: FL's default place, a moving dancer)
             channel = (int) song.channels.size();

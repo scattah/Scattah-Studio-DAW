@@ -654,7 +654,7 @@ juce::PopupMenu PresetBar::buildPresetMenu (juce::Component& owner, const FlPres
         if (! flFirst)
             menu.addSectionHeader (tr ("LYNX SHARE presets"));
         else if (menu.getNumItems() > 0)
-            menu.addSectionHeader ("LYNX"); // (the brand: not translated)
+            menu.addSectionHeader ("Scattah Studio"); // (the brand: not translated)
         for (const auto& f : order)
             if (f.empty())
                 for (juce::PopupMenu::MenuItemIterator it (folders[f]); it.next();)

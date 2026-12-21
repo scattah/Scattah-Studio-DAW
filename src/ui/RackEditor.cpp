@@ -4007,7 +4007,7 @@ void saveLivePreset (AudioEngine& engine, RackLocator locate, const juce::String
         if (doc == nullptr)
             return;
         AlsExportOptions options;
-        options.creator = "LYNX SHARE";
+        options.creator = "Scattah Studio";
         auto& host = engine.getPluginHost();
         options.pluginRecord = [&host] (const PluginRef& ref, bool instrument) { return host.flWrapperRecord (ref, instrument); };
         const auto result = exportLiveRackPreset (*doc, name.toStdString(), options);

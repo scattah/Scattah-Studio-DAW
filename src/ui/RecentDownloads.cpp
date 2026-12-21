@@ -52,7 +52,7 @@ juce::File osDownloadsFolder()
    #endif
 }
 
-juce::File linkFolder() { return platform::documentsFolder().getChildFile ("LYNX").getChildFile ("Downloaded"); }
+juce::File linkFolder() { return platform::documentsFolder().getChildFile ("Scattah Studio").getChildFile ("Downloaded"); }
 
 namespace
 {

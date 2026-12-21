@@ -14,7 +14,7 @@ namespace lynx
 {
 juce::File defaultProjectsFolder()
 {
-    return lynx::platform::documentsFolder().getChildFile ("LYNX").getChildFile ("Projects");
+    return lynx::platform::documentsFolder().getChildFile ("Scattah Studio").getChildFile ("Projects");
 }
 
 namespace

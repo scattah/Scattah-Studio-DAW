@@ -133,7 +133,7 @@ juce::String summaryOf (const sessionpack::WriteResult& r, const std::vector<ses
 
 juce::File defaultFolder (const Context& c)
 {
-    return c.projectFile != juce::File() ? c.projectFile.getParentDirectory() : platform::documentsFolder().getChildFile ("LYNX/Projects");
+    return c.projectFile != juce::File() ? c.projectFile.getParentDirectory() : platform::documentsFolder().getChildFile ("Scattah Studio/Projects");
 }
 
 juce::String projectTitle (const Context& c) { return c.projectName.isNotEmpty() ? c.projectName : tr ("Untitled"); }

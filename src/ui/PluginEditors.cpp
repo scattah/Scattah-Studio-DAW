@@ -6415,7 +6415,7 @@ private:
         if (! bank.empty())
         {
             if (menu.getNumItems() > 0)
-                menu.addSectionHeader ("LYNX"); // (the brand: not translated)
+                menu.addSectionHeader ("Scattah Studio"); // (the brand: not translated)
             for (int i = 0; i < (int) bank.size(); ++i)
             {
                 const auto& p = bank[(std::size_t) i];
@@ -6446,7 +6446,7 @@ public:
         addFlPresets (menu);
         const auto& bank = presets::factory (kind);
         if (! bank.empty() && menu.getNumItems() > 0)
-            menu.addSectionHeader ("LYNX");
+            menu.addSectionHeader ("Scattah Studio");
         for (int i = 0; i < (int) bank.size(); ++i)
             menu.addItem (utf8 (bank[(std::size_t) i].name.c_str()), [this, i] {
                 engine.nameNextStep (undonames::Action::presetSelect);

@@ -6655,10 +6655,10 @@ void MainComponent::addPanelMenuItems (Panel panel, juce::PopupMenu& menu)
                 // round 190ol (research190oe P1, owner decision O-1): LYNX's Sections lane, off by default in this layout (the
                 // Simple layout has its title bar button, the Clip-launch layout none)
                 view.addSeparator();
-                view.addItem (tr ("Sections lane") + " (LYNX)", layoutStyle == layoutstyle::Style::pattern, sections::patternLaneOn(),
+                view.addItem (tr ("Sections lane") + " (Scattah)", layoutStyle == layoutstyle::Style::pattern, sections::patternLaneOn(),
                               [] { workflowextras::setExtra ("playlist.sectionsLane", ! sections::patternLaneOn()); });
                 // round 190pf (research190oe P13): LYNX's Chord lane, off by default, in every layout
-                view.addItem (tr ("Chord lane") + " (LYNX)", true, chordlane::laneOn(),
+                view.addItem (tr ("Chord lane") + " (Scattah)", true, chordlane::laneOn(),
                               [] { workflowextras::setExtra ("playlist.chordLane", ! chordlane::laneOn()); });
                 // round 190oo (design review O-1, a LYNX extra): shade the faded part as the Clip-launch layout does
                 view.addItem (tr ("Shade faded audio (LYNX)"), true, PlaylistComponent::shadeFadedAudio, [this] {
@@ -10757,7 +10757,7 @@ void MainComponent::saveToNewProjectFolder()
     // recordings go to <name>/Audio/Recorded). This session's takes still in the global recordings folder move along
     // (copied there, the project uses the copies; the originals are then offered for deletion as unused).
     const auto start = currentFile != juce::File() ? currentFile.getParentDirectory()
-                                                   : lynx::platform::documentsFolder().getChildFile ("LYNX/Projects");
+                                                   : lynx::platform::documentsFolder().getChildFile ("Scattah Studio/Projects");
     start.createDirectory();
     fileChooser = lynx::ui::makeFileChooser (tr ("Save to new project folder"),
                                                        start.getChildFile (projectName.isNotEmpty() ? juce::File::createLegalFileName (projectName) : juce::String ("untitled")),
@@ -11178,7 +11178,7 @@ juce::AlertWindow* MainComponent::buildSaveCopyWindow (const juce::String& json,
                                      tr ("The copy opens in the release you pick. The open project stays as it is."), juce::MessageBoxIconType::NoIcon);
     juce::StringArray names;
     for (const auto& r : releases)
-        names.add ("LYNX SHARE " + r);
+        names.add ("Scattah Studio " + r);
     w->addComboBox ("release", names, tr ("For"));
     list->setMultiLine (true);
     list->setReadOnly (true);
@@ -13346,9 +13346,9 @@ juce::PopupMenu MainComponent::buildBarMenu (int barIndex, const juce::String&)
             exports.addItem (tr ("Project data files..."), [this] { exportDataFiles(); });
             // issue #280 (round 190qr): the LYNX extras' switches
             exports.addSeparator();
-            exports.addItem (tr ("Play a sound when an export finishes") + " (LYNX)", true, exportdone::sound(),
+            exports.addItem (tr ("Play a sound when an export finishes") + " (Scattah)", true, exportdone::sound(),
                              [] { workflowextras::setExtra ("export.doneSound", ! exportdone::sound()); });
-            exports.addItem (tr ("Show a window when an export finishes") + " (LYNX)", true, exportdone::window(),
+            exports.addItem (tr ("Show a window when an export finishes") + " (Scattah)", true, exportdone::window(),
                              [] { workflowextras::setExtra ("export.doneWindow", ! exportdone::window()); });
             menu.addSubMenu (tr ("Export"), exports);
         }
@@ -13713,7 +13713,6 @@ juce::PopupMenu MainComponent::buildBarMenu (int barIndex, const juce::String&)
                           [] { updater::goBack(); });
         }
         // round 190fq (LYNX's own): an optional way to donate, next to About in every layout; it never unlocks anything
-        menu.addItem (tr ("Support LYNX SHARE..."), [] { support::showSupportWindow(); });
         menu.addItem (tr ("About LYNX SHARE"), [this] { showAboutWindow(); });
     }
 
@@ -13883,13 +13882,12 @@ std::unique_ptr<juce::AlertWindow> MainComponent::makeAboutWindow()
                  theme::font (theme::type::body), theme::colour::textPrimary);
             add (credits,
                  juce::String ("Scattah Studio by Mohammed Osmani. The floor is your canvas.\n"
-                               "Built on LYNX SHARE by Ka1-S and its contributors (github.com/Ka1-S/LYNX-SHARE), "
-                               "free software under the GNU AGPL 3.0.")
+                               "Free software under the GNU AGPL 3.0: a modified version of LYNX SHARE by Ka1-S.")
                      // round 190gl: Ableton Link's credit (GPL-2.0-or-later; THIRD_PARTY.md lists every component)
                      + "\n" + tr ("Ableton Link by Ableton AG (GPL 2.0 or later). Every open-source component and its licence: THIRD_PARTY.md"),
                  theme::font (theme::type::small), quiet);
             // round 190fq: one short line under the logo, and a button to the Support window (Help › Support LYNX SHARE...)
-            add (support, juce::String ("Scattah Studio is free and open source. To thank the people who wrote LYNX SHARE, you can support them."), theme::font (theme::type::body), quiet);
+            add (support, juce::String ("Scattah Studio is free and open source."), theme::font (theme::type::body), quiet);
             setSize (width, versionHeight + 14 + logoSize + 14 + height (about) + 10 + height (credits) + 14 + height (support));
         }
         // (each paragraph in lines of balanced length: no lone word on a line of its own)
@@ -13945,7 +13943,6 @@ std::unique_ptr<juce::AlertWindow> MainComponent::makeAboutWindow()
         Body body;
     };
     auto window = std::make_unique<About>();
-    window->addDialogButton (juce::String ("Support LYNX SHARE"), 2).setComponentID ("about.support");
     window->addDialogButton (tr ("OK"), 1, true);
     return std::unique_ptr<juce::AlertWindow> (window.release());
 }

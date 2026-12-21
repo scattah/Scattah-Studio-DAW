@@ -1497,7 +1497,7 @@ class NotesPanel final : public juce::Component
 public:
     explicit NotesPanel (const update::Release& r) : notes (update::releaseNotes (r.body))
     {
-        title.setText (r.name.empty() ? "LYNX SHARE " + versionText (r) : fromUtf8 (r.name), juce::dontSendNotification);
+        title.setText (r.name.empty() ? "Scattah Studio " + versionText (r) : fromUtf8 (r.name), juce::dontSendNotification);
         ui::dialog::styleTitle (title); // (round 190oo, WG-6: the one dialog title row, centred, 44 px)
         addAndMakeVisible (title);
 

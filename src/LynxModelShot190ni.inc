@@ -35,7 +35,7 @@
             c.instrument = InstrumentKind::lynxModel;
             c.mixerTrack = s.channels[0].mixerTrack;
             c.modelParams = lynxModelDefaults();
-            c.name = "LYNX Model";
+            c.name = "Scattah Model";
             s.channels[0] = c;
         }, false);
         offline.dispatchPendingMessages();
@@ -113,11 +113,11 @@
         {
             bool listed = false;
             for (const auto& e : generators::entries (offline))
-                if (e.kind == InstrumentKind::lynxModel && e.label == "LYNX Model" && e.make)
+                if (e.kind == InstrumentKind::lynxModel && e.label == "Scattah Model" && e.make)
                     if (const auto c = e.make())
                         listed = c->instrument == InstrumentKind::lynxModel && (int) c->modelParams.size() == lm::stateSize;
             check ("generator list entry", listed);
-            check ("plugin database folder", plugincatalog::flCategory ("LYNX Model", true) == "Synth special");
+            check ("plugin database folder", plugincatalog::flCategory ("Scattah Model", true) == "Synth special");
         }
         // the Browser's plugin database at Generators › Synth special
         {
@@ -127,7 +127,7 @@
             browser.showPluginDatabase ("FL engines", 1); // (LYNX's own engines sit there, as Tetra, Helix and Braid)
             offline.dispatchPendingMessages();
             const auto labels = browser.rowLabelsForCheck();
-            check ("browser row", labels.contains ("LYNX Model"), labels.joinIntoString (", ").substring (0, 300));
+            check ("browser row", labels.contains ("Scattah Model"), labels.joinIntoString (", ").substring (0, 300));
             const auto image = shot::paint (browser, theme::colour::bg2);
             const auto f = shot::file (juce::File (prefix + "-10-browser.png"));
             f.deleteFile();

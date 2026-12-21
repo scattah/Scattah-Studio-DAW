@@ -751,7 +751,7 @@
         }();
         return files;
     }
-    static juce::File gbStateFolder() { return platform::documentsFolder().getChildFile ("LYNX/Envelope states"); }
+    static juce::File gbStateFolder() { return platform::documentsFolder().getChildFile ("Scattah Studio/Envelope states"); }
 
     bool gbLoadEnvelopeFile (const juce::File& file)
     {

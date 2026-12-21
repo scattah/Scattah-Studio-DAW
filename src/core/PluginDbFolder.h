@@ -27,7 +27,7 @@
 //
 // The tree is what counts: refresh() reads it into the model the rest of LYNX uses (plugincatalog::Folders and the
 // renamed names), apply() writes a change made in LYNX back to it.
-//   - A built-in plugin gets an entry in its default folder (FL's category, or "LYNX SHARE") the first time LYNX sees it.
+//   - A built-in plugin gets an entry in its default folder (FL's category, or "Scattah Studio") the first time LYNX sees it.
 //   - A scanned plugin gets one only where the user files it (as before: unfiled ones are listed under Plugin ›).
 //   - Deleting an entry takes the plugin out of the menus' folders and the picker (FL does the same; it stays in
 //     Installed, in the Browser's lists and in the Plugin manager). Copying its Installed entry back restores it.
@@ -54,7 +54,7 @@ struct Plugin
     std::string format;        // "LYNX", "FL engines", "VFX", "VST3", "CLAP"... (the Installed sub-folder)
     bool instrument = false;
     bool builtin = false;      // one of LYNX's own (it has a default folder)
-    std::string defaultFolder; // built-in: its folder until the user moves it ("Dynamics", "LYNX SHARE")
+    std::string defaultFolder; // built-in: its folder until the user moves it ("Dynamics", "Scattah Studio")
 };
 
 // What the rest of LYNX reads: the user's folders (plus `hidden`: built-in plugins whose entry the user deleted) and

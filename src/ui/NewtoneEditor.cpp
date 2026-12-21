@@ -1216,7 +1216,7 @@ private:
         if (part)
             out = newtonefx::cropped (*out, timeSelA, timeSelB);
         const juce::File src (juce::String::fromUTF8 (samplePath.c_str()));
-        const auto folder = intoFolder != juce::File() ? intoFolder : juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("LYNX/Edits");
+        const auto folder = intoFolder != juce::File() ? intoFolder : juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Scattah Studio/Edits");
         folder.createDirectory();
         const auto title = src.getFileNameWithoutExtension().isNotEmpty() ? src.getFileNameWithoutExtension() : juce::String ("Dragged sample");
         const auto file = folder.getNonexistentChildFile (juce::File::createLegalFileName (title), ".wav");
@@ -2749,7 +2749,7 @@ private:
         if (hasTimeSelection())
             out = newtonefx::cropped (*out, timeSelA, timeSelB);
         const juce::File src (juce::String::fromUTF8 (samplePath.c_str()));
-        const auto file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("LYNX")
+        const auto file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Scattah Studio")
                               .getChildFile (juce::File::createLegalFileName (src.getFileNameWithoutExtension() + " (Newtone).wav"));
         file.getParentDirectory().createDirectory();
         if (writeWav (*out, file))

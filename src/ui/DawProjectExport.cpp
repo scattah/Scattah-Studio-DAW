@@ -264,7 +264,7 @@ bool writeDawProjectOnWorkerForTests (AudioEngine& engine, const juce::File& tar
 
 void showDawProjectExport (AudioEngine& engine, juce::Component* parent, const juce::File& suggestedFolder, const juce::String& projectName)
 {
-    const auto stem = juce::File::createLegalFileName (projectName.isNotEmpty() ? projectName : juce::String ("LYNX SHARE"));
+    const auto stem = juce::File::createLegalFileName (projectName.isNotEmpty() ? projectName : juce::String ("Scattah Studio"));
     auto chooser = std::shared_ptr<juce::FileChooser> (
         ui::makeFileChooser (tr ("Export DAWproject"), suggestedFolder.getChildFile (stem + ".dawproject"), "*.dawproject").release());
     ui::launchChooser (chooser, juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,

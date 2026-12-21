@@ -35,13 +35,13 @@ juce::File modelFolder()
     if (platform::profileOverride() != juce::File())
         return platform::settingsFile ("models"); // (a test profile keeps everything inside it)
    #if JUCE_WINDOWS
-    return juce::File::getSpecialLocation (juce::File::windowsLocalAppData).getChildFile ("LYNX").getChildFile ("models");
+    return juce::File::getSpecialLocation (juce::File::windowsLocalAppData).getChildFile ("Scattah Studio").getChildFile ("models");
    #elif JUCE_MAC
     return platform::settingsFile ("models"); // ~/Library/Application Support/LYNX (Caches may be purged)
    #else
     const auto xdg = juce::SystemStats::getEnvironmentVariable ("XDG_DATA_HOME", {});
     const auto data = xdg.startsWithChar ('/') ? juce::File (xdg) : juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile (".local/share");
-    return data.getChildFile ("LYNX").getChildFile ("models");
+    return data.getChildFile ("Scattah Studio").getChildFile ("models");
    #endif
 }
 

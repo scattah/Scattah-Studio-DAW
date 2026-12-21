@@ -63,7 +63,7 @@ void fallingSaw (std::vector<float>& amplitude, std::vector<float>& phase);
 std::vector<float> sawCycle();
 
 // BassDrum: one cycle of a sine (1024 points, at the plugin's rendered level), and noise samples at 44.1 kHz for its noise section. The names LYNX's own
-// presets use are "LYNX Hiss", "LYNX Crush", "LYNX Metal" and "LYNX Clap"; any other name (a state made with FL's samples)
+// presets use are "Scattah Hiss", "Scattah Crush", "Scattah Metal" and "Scattah Clap"; any other name (a state made with FL's samples)
 // gets the one its words suggest, else the hiss.
 std::vector<float> sineCycle (int points);
 std::vector<float> drumNoise (const std::string& name);
@@ -99,7 +99,7 @@ std::vector<std::int16_t> guitarPick (int index);
 std::vector<int> guitarChord (int root);
 std::vector<float> glideLengths (bool dynamic);
 
-// The name of one of LYNX's own noises ("LYNX Hiss"; a file of the user's would have an extension)
+// The name of one of LYNX's own noises ("Scattah Hiss"; a file of the user's would have an extension)
 bool isOwnNoise (const std::string& name);
 
 // GMS: one cycle (1024 points) of the wave of that name (core/NativeWavesGms.cpp); an unknown name is a saw

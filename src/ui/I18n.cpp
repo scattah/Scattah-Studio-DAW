@@ -74,14 +74,31 @@ juce::String withPlatformKeys (const juce::String& english, const juce::String& 
     return juce::String::fromUTF8 (keytext::platformText (english.toStdString(), shown.toStdString(), modmap::Os::mac).c_str());
 }
 
-// Scattah Studio: the program's name in every shown text. Texts about the LYNX SHARE project itself (its relay, Ko-fi,
-// donations) keep the original name: they are about the people who wrote the program it is built on.
-juce::String branded (const juce::String& text)
+// Scattah Studio: the program's name in every shown text.
+juce::String branded (const juce::String& textIn)
 {
-    if (! text.contains ("LYNX SHARE") || text.contains ("Ko-fi") || text.containsIgnoreCase ("donat")
-        || text.contains ("Support LYNX SHARE") || text.contains ("LYNX SHARE relay"))
-        return text;
-    return text.replace ("LYNX SHARE", "Scattah Studio");
+    if (! textIn.contains ("LYNX"))
+        return textIn;
+    auto text = textIn.replace ("LYNX SHARE", "Scattah Studio");
+    // the word LYNX on its own (not an environment variable LYNX_..., a file name LYNX.exe or the .lynx file type)
+    juce::String out;
+    for (int i = 0; i < text.length();)
+    {
+        const auto at = text.indexOf (i, "LYNX");
+        if (at < 0)
+        {
+            out << text.substring (i);
+            break;
+        }
+        out << text.substring (i, at);
+        const auto before = at > 0 ? text[at - 1] : juce::juce_wchar (' ');
+        const auto after = text[at + 4];
+        const auto word = ! (juce::CharacterFunctions::isLetterOrDigit (before) || before == '_' || before == '.')
+                          && ! (juce::CharacterFunctions::isLetterOrDigit (after) || after == '_' || (after == '.' && text.substring (at + 5, at + 8) == "exe"));
+        out << (word ? "Scattah Studio" : "LYNX");
+        i = at + 4;
+    }
+    return out;
 }
 
 juce::String translated (const juce::String& english)

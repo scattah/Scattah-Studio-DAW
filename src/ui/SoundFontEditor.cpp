@@ -132,7 +132,7 @@ juce::String channelLabel (AudioEngine& engine, const SfTarget& target)
 {
     if (const auto* c = channelOf (engine, target); c != nullptr && ! c->name.empty())
         return u8 (c->name);
-    return "LYNX Soundfont";
+    return "Scattah Soundfont";
 }
 
 // --- controls ----------------------------------------------------------------------------------------------------------

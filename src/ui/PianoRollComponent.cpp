@@ -5995,7 +5995,7 @@ juce::PopupMenu PianoRollComponent::selectMenu()
             g.onOptionsChanged();
     });
     // round 190qe (D2-PL9, LYNX's own): the selection a click replaced or cleared
-    menu.addItem (tr ("Restore selection") + " (LYNX)" + keyText ("pianoRoll.restoreSelection"), selectionHistory.size() > 0, false,
+    menu.addItem (tr ("Restore selection") + " (Scattah)" + keyText ("pianoRoll.restoreSelection"), selectionHistory.size() > 0, false,
                   [this] { runAction ("pianoRoll.restoreSelection"); });
     return menu;
 }

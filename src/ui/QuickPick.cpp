@@ -286,7 +286,7 @@ void addGeneratorMenu (juce::PopupMenu& menu, AudioEngine& engine, std::function
 
 juce::File pluginDatabaseFolder()
 {
-    return platform::documentsFolder().getChildFile ("LYNX").getChildFile ("Plugin database");
+    return platform::documentsFolder().getChildFile ("Scattah Studio").getChildFile ("Plugin database");
 }
 
 juce::File pluginDatabaseFolder (bool instruments, const std::string& userFolder)

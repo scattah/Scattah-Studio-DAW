@@ -236,7 +236,7 @@ juce::File reaperEffectsFolder()
    #endif
 }
 
-juce::File userFolder() { return platform::documentsFolder().getChildFile ("LYNX").getChildFile (userFolderName); }
+juce::File userFolder() { return platform::documentsFolder().getChildFile ("Scattah Studio").getChildFile (userFolderName); }
 juce::File packFolder() { return platform::settingsFolder().getChildFile (packFolderName); }
 
 juce::StringArray userFolders()

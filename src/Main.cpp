@@ -10463,7 +10463,7 @@ private:
                                 || t.contains ("L2 law") || t.startsWith ("Glow") || t.startsWith ("Reeverb 2") || t.startsWith ("Quell")
                                 || t.contains ("audio clip channels") || t.startsWith ("Apex") || t.startsWith ("Sentry") || t.startsWith ("Spiral")
                                 || t.contains ("scene follow") || t.startsWith ("Horizon") || t.startsWith ("Nebula") || t.startsWith ("Orbit")
-                                || t.startsWith ("Compressor's") || t.startsWith ("Gemini") || t.startsWith ("LYNX Tune") || t.contains ("Repeat")
+                                || t.startsWith ("Compressor's") || t.startsWith ("Gemini") || t.startsWith ("Scattah Tune") || t.contains ("Repeat")
                                 || t.startsWith ("Low Lifter") || t.startsWith ("Aether") || t.startsWith ("Ridge Strip's omni") || t.startsWith ("Hush De-esser's Renaissance")
                                 || t.startsWith ("Fruity Multiband") || t.contains ("zipped") || t.contains ("Current mixer track") || t.contains ("window layout")
                                 || t.startsWith ("Effector's Kilohearts") || t.startsWith ("Launched pattern clips");
@@ -27464,7 +27464,7 @@ private:
             for (const auto& c : std::vector<EditorCpuRun::Case> { { K::facetEq, "Facet EQ", 2, demo }, { K::crestCompressor, "Crest Compressor", 1, demo },
                                                                   { K::apexLimiter, "Apex Limiter", 1, demo }, { K::prismMultiband, "Prism Multiband", 1, demo },
                                                                   { K::epochVerb, "Epoch Verb", 0, demo }, { K::glowLeveler, "Glow Leveler", 0, demo },
-                                                                  { K::fruityLimiter, "Fruity Limiter", 0, demo }, { K::lynxTune, "LYNX Tune", 0, demo } })
+                                                                  { K::fruityLimiter, "Fruity Limiter", 0, demo }, { K::lynxTune, "Scattah Tune", 0, demo } })
                 editorCpu->cases.push_back (c);
         editorCpu->done = [this] { juce::MessageManager::callAsync ([this] { editorCpu.reset(); quit(); }); };
         editorCpu->start();
@@ -34687,7 +34687,7 @@ private:
         }(), prefix + "-menu-pad.png");
 
         // kits: saved, the pads cleared, opened again
-        const auto kitFile = lynx::platform::documentsFolder().getChildFile ("LYNX/Sampler kits/Test kit 190fo.lynxkit");
+        const auto kitFile = lynx::platform::documentsFolder().getChildFile ("Scattah Studio/Sampler kits/Test kit 190fo.lynxkit");
         kitFile.deleteFile();
         check ("the pads saved as a kit", dock->saveKitForCheck ("Test kit 190fo") && kitFile.existsAsFile());
         saveMenus ({ "Kit", "My kits" }, [&] {
@@ -36680,7 +36680,7 @@ private:
         // a swap through the Browser itself (the row of LYNX's Reverb, then Enter): the slot keeps its place, its off
         // state and its Mix; the link moves to the new device
         {
-            browser.showPluginDatabase ("LYNX SHARE", 0); // (the folder of LYNX's own effects, opened as a click would)
+            browser.showPluginDatabase ("Scattah Studio", 0); // (the folder of LYNX's own effects, opened as a click would)
             browser.selectRowForSnapshot (lynx::tr (lynx::effectInfo (lynx::EffectKind::reverb).name));
             write ("03a-hotswap-row"); // the candidate's row selected
             check ("swap: Enter on the Reverb row is taken by hot-swap", browser.hotSwapLoadSelected());
@@ -41824,7 +41824,7 @@ private:
             auto item = [this] (juce::PopupMenu& m, int id, const char* text, bool enabled = true) {
                 m.addItem (text, enabled, false, [this, id] { picked = id; });
             };
-            menu.addSectionHeader ("LYNX SHARE");
+            menu.addSectionHeader ("Scattah Studio");
             item (menu, 1, "Echoform");
             item (menu, 2, "EQ");
             item (menu, 3, "Halo");
@@ -43109,7 +43109,7 @@ private:
                 saveWindow (lynx::makeNewProjectPanel(), "-new-project.png");
                 {
                     lynx::SaveProjectSetup setup; // (PR #373: the Save as window, a sample folder that exists on every system)
-                    setup.folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("LYNX Projects");
+                    setup.folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Scattah Studio Projects");
                     setup.name = "Night Drive";
                     saveWindow (lynx::makeSaveProjectPanel (setup), "-save-project.png");
                 }

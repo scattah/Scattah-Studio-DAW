@@ -467,7 +467,7 @@ const std::vector<Spec>& builtInThemes()
             return s;
         };
         return std::vector<Spec> {
-            make ("Scattah Studio", defaultAccent, defaultBackground), make ("LYNX", 0xffe5383b, 0xff15161a), make ("Ocean", 0xff3d8bfd, 0xff12161d), make ("Emerald", 0xff2fbf71, 0xff131715),
+            make ("Scattah Studio", defaultAccent, defaultBackground), make ("Crimson", 0xffe5383b, 0xff15161a), make ("Ocean", 0xff3d8bfd, 0xff12161d), make ("Emerald", 0xff2fbf71, 0xff131715),
             make ("Amber", 0xfff0a020, 0xff17150f),          make ("Violet", 0xff9d6bff, 0xff16141c), make ("Graphite", 0xffd5d8de, 0xff141414),
         };
     }();

@@ -53,7 +53,7 @@ inline const char* genre (int demo) noexcept
     }
 }
 // the file name in resources/demos/
-inline std::string fileName (int demo) { return std::string ("LYNX Demo - ") + name (demo) + ".lynx"; }
+inline std::string fileName (int demo) { return std::string ("Scattah Demo - ") + name (demo) + ".lynx"; }
 
 constexpr const char* credit = "Made by the LYNX SHARE project with LYNX's own instruments and Loop Starter kit. Free to use, change and share.";
 
@@ -174,7 +174,7 @@ inline Song base (double bpm, projectkey::Key key, int demo)
     song.mixer = Song::defaultMixer();
     projectkey::set (song, key);
     song.info.title = name (demo);
-    song.info.author = "LYNX SHARE";
+    song.info.author = "Scattah Studio";
     song.info.genre = genre (demo);
     song.info.comments = credit;
     return song;

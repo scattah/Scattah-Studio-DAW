@@ -29,11 +29,11 @@ bool has (const std::string& text, const char* word) { return text.find (word) !
 std::string engineName (InstrumentKind kind)
 {
     if (kind == InstrumentKind::synth)
-        return "LYNX synth";
+        return "Scattah synth";
     const auto* engine = natives::instrumentEngine (kind);
     return engine != nullptr ? engine->name : kind == InstrumentKind::drumsynth ? "Fruity DrumSynth Live"
-                                             : kind == InstrumentKind::kick ? "LYNX Kick" : kind == InstrumentKind::snare ? "LYNX Snare"
-                                             : kind == InstrumentKind::clap ? "LYNX Clap" : kind == InstrumentKind::hat ? "LYNX Hat" : "LYNX";
+                                             : kind == InstrumentKind::kick ? "Scattah Kick" : kind == InstrumentKind::snare ? "Scattah Snare"
+                                             : kind == InstrumentKind::clap ? "Scattah Clap" : kind == InstrumentKind::hat ? "Scattah Hat" : "LYNX";
 }
 
 bool drumKind (InstrumentKind kind) noexcept

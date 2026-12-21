@@ -91,7 +91,7 @@
                 for (int k = 0; k < fl.size() && k < list.size(); ++k)
                     firstTen.add (list[k]);
                 check ("PL Time markers: FL 2026's ten items in FL's order (live check 11-30)", firstTen == fl, firstTen.joinIntoString (" | "));
-                check ("PL Time markers: LYNX's Add tempo change... after FL's items", list.indexOf (tr ("Add tempo change...") + " (LYNX)") > list.indexOf (tr ("Change to marker loop")));
+                check ("PL Time markers: LYNX's Add tempo change... after FL's items", list.indexOf (tr ("Add tempo change...") + " (Scattah)") > list.indexOf (tr ("Change to marker loop")));
                 const juce::String dorianName ("Other Dorian"); // (FL's scale name, translated by the scale list's own tr)
                 const auto* key = find (tm, tr ("Add key marker"));
                 check ("PL Add key marker is a submenu", key != nullptr && key->subMenu != nullptr && key->isEnabled);

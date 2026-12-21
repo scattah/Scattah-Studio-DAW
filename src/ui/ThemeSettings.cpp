@@ -1320,7 +1320,7 @@ private:
         if (asPreset)
         {
             auto* window = new juce::AlertWindow (tr ("Save theme preset"), tr ("Name of the preset:"), juce::MessageBoxIconType::NoIcon);
-            window->addTextEditor ("name", spec.name == "LYNX" ? tr ("My theme") : juce::String::fromUTF8 (spec.name.c_str()));
+            window->addTextEditor ("name", spec.name == "Scattah Studio" ? tr ("My theme") : juce::String::fromUTF8 (spec.name.c_str()));
             window->addButton (tr ("Save"), 1, juce::KeyPress (juce::KeyPress::returnKey));
             window->addButton (tr ("Cancel"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
             window->enterModalState (true, juce::ModalCallbackFunction::create ([safe, window] (int result) {

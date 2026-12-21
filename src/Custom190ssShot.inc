@@ -474,7 +474,7 @@
                 if (auto* c = juce::Desktop::getInstance().getComponent (i); c != nullptr && c->getName().contains ("Keys"))
                     title = c->getName();
             check ("#307 a middle click opens the instrument the typing keyboard plays (window \"" + title + "\")", title.isNotEmpty());
-            check ("#307 the built-in synth's window names LYNX's instrument", ! title.contains ("Synth settings") || title.contains ("LYNX Synth"));
+            check ("#307 the built-in synth's window names LYNX's instrument", ! title.contains ("Synth settings") || title.contains ("Scattah Synth"));
             ui.openPlayedInstrumentForSnapshot(); // (closes it again)
             pump (100);
         }
