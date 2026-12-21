@@ -34,7 +34,7 @@ is published under **Releases**, where the app's own update check finds it. The 
 
 ## Credits and licence
 
-Scattah Studio is built on **[LYNX SHARE](https://github.com/Ka1-S/LYNX-SHARE)** by Ka1-S and its contributors,
+Scattah Studio is made by **Mohammed Osmani**. It is built on **[LYNX SHARE](https://github.com/Ka1-S/LYNX-SHARE)** by Ka1-S and its contributors,
 with Scattah Studio's own name, disc logo, splash screen, colours and wallpaper. Like LYNX SHARE, it is free software
 under the **GNU Affero General Public License v3** (see [LICENSE](LICENSE)); the full source code is in this
 repository. LYNX SHARE's own README, with its full feature list and documentation, is

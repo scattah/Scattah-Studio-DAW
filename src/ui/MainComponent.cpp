@@ -13882,8 +13882,9 @@ std::unique_ptr<juce::AlertWindow> MainComponent::makeAboutWindow()
                      + "\n" + tr ("Samples: WAV, AIFF, FLAC, OGG, MP3, WavPack, Kontakt .ncw and M4A / AAC (on Linux with ffmpeg)."),
                  theme::font (theme::type::body), theme::colour::textPrimary);
             add (credits,
-                 juce::String ("The floor is your canvas. Scattah Studio is built on LYNX SHARE by Ka1-S and its contributors "
-                               "(github.com/Ka1-S/LYNX-SHARE) and shares its licence, the GNU AGPL 3.0.")
+                 juce::String ("Scattah Studio by Mohammed Osmani. The floor is your canvas.\n"
+                               "Built on LYNX SHARE by Ka1-S and its contributors (github.com/Ka1-S/LYNX-SHARE), "
+                               "free software under the GNU AGPL 3.0.")
                      // round 190gl: Ableton Link's credit (GPL-2.0-or-later; THIRD_PARTY.md lists every component)
                      + "\n" + tr ("Ableton Link by Ableton AG (GPL 2.0 or later). Every open-source component and its licence: THIRD_PARTY.md"),
                  theme::font (theme::type::small), quiet);

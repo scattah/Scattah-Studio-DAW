@@ -618,8 +618,8 @@ if(LYNX_BUILD_APP)
 
     juce_add_gui_app(LYNX
         PRODUCT_NAME "LYNX"
-        COMPANY_NAME "Ka1-S"
-        COMPANY_COPYRIGHT "Copyright (C) 2026 Ka1-S. Licensed under the GNU AGPL-3.0."
+        COMPANY_NAME "Mohammed Osmani"
+        COMPANY_COPYRIGHT "Scattah Studio: Copyright (C) 2026 Mohammed Osmani. Based on LYNX SHARE, Copyright (C) 2026 Ka1-S. Licensed under the GNU AGPL-3.0."
         DESCRIPTION "Scattah Studio digital audio workstation, built on LYNX SHARE"
         # macOS bundle (Info.plist, .icns made from the 1024 and 256 px icons on Apple's icon grid, written by
         # tools/make_logo.py); ignored elsewhere

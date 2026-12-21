@@ -34,7 +34,7 @@ Scattah Studio for macOS (Intel, macOS 11 or newer)
    After that it opens normally.
 3. macOS asks for the microphone the first time you record.
 
-Scattah Studio is built on LYNX SHARE by Ka1-S (https://github.com/Ka1-S/LYNX-SHARE), free software under the GNU
+Scattah Studio by Mohammed Osmani, built on LYNX SHARE by Ka1-S (https://github.com/Ka1-S/LYNX-SHARE), free software under the GNU
 AGPL 3.0 (LICENSE.txt).
 EOF
 
