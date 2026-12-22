@@ -2,7 +2,9 @@
 # Run workflow) and publishes Scattah-Studio-<version>-macos-intel.dmg under Releases (tag v<version>), where the
 # app's own update check finds it.
 #
-# The first build takes 3 to 5 hours (the program is large); later builds reuse the compiler cache and are faster.
+# It builds on GitHub's Apple-silicon Mac (macos-15) for Intel (x86_64), as LYNX SHARE's own workflow did: Homebrew
+# no longer has ready-made tools for GitHub's Intel Macs, so there the tool install alone took over 5 hours and failed.
+# The first build takes 2 to 4 hours (the program is large); later builds reuse the compiler cache and are faster.
 name: Build Scattah Studio for Mac
 
 on:
@@ -24,7 +26,7 @@ env:
 jobs:
   mac:
     name: Mac (Intel)
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 355
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -48,8 +50,8 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: .ccache
-          key: ccache-scattah-mac-${{ github.sha }}
-          restore-keys: ccache-scattah-mac-
+          key: ccache-scattah-mac-x86_64-${{ github.sha }}
+          restore-keys: ccache-scattah-mac-x86_64-
 
       - name: JUCE (checksum verified)
         run: |
@@ -63,7 +65,8 @@ jobs:
             -DCMAKE_OSX_ARCHITECTURES=x86_64 -DLYNX_LTO=OFF -DSCATTAH_REPO="${{ github.repository }}" \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache
-          cmake --build build --target LYNX -- -j 3
+          # (-j 2: the runner has 3 cores and 7 GB, and the largest files need over 2 GB each to compile)
+          cmake --build build --target LYNX -- -k 0 -j 2
           ccache --show-stats || true
 
       # (saved even when the build fails or times out, so the next run picks up where this one stopped)
@@ -71,10 +74,12 @@ jobs:
         if: always()
         with:
           path: .ccache
-          key: ccache-scattah-mac-${{ github.sha }}
+          key: ccache-scattah-mac-x86_64-${{ github.sha }}
 
+      # (the Intel app runs on this Apple-silicon runner through Rosetta; if it can't, the package simply has no demo song)
       - name: Quick check and demo project
         run: |
+          softwareupdate --install-rosetta --agree-to-license > /dev/null 2>&1 || true
           bin="build/LYNX_artefacts/Release/Scattah Studio.app/Contents/MacOS/Scattah Studio"
           "$bin" --selftest "$PWD/selftest.txt" "$PWD/selftest-demo.lynx" || true
           cat selftest.txt || true
