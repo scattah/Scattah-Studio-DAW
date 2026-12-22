@@ -10,6 +10,7 @@ name: Build Scattah Studio for Mac
 on:
   push:
     branches: [main]
+    paths-ignore: ['docs/**', '*.md']   # (website and text changes don't need a new app)
   workflow_dispatch:
 
 permissions:
