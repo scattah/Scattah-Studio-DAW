@@ -14,6 +14,7 @@ namespace lynx::skah
 {
 struct Settings
 {
+    juce::String engine = "local"; // "local": Sk@H's own free, offline brain (ui/SkahLocal.h); "claude": the Claude API
     juce::String apiKey;
     juce::String model = "claude-sonnet-5-5";
     juce::String endpoint = "https://api.anthropic.com/v1/messages";

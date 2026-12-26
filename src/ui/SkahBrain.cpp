@@ -32,6 +32,7 @@ Settings Settings::load()
     if (v.isObject())
     {
         s.apiKey = v["apiKey"].toString().trim();
+        if (v["engine"].toString() == "claude") s.engine = "claude";
         if (v["model"].toString().isNotEmpty()) s.model = v["model"].toString();
         if (v["endpoint"].toString().startsWith ("http")) s.endpoint = v["endpoint"].toString();
     }
@@ -47,7 +48,7 @@ void Settings::save() const
 {
     const auto f = file();
     f.getParentDirectory().createDirectory();
-    auto v = obj ({ { "apiKey", apiKey }, { "model", model } });
+    auto v = obj ({ { "engine", engine }, { "apiKey", apiKey }, { "model", model } });
     if (endpoint != Settings().endpoint) v.getDynamicObject()->setProperty ("endpoint", endpoint);
     f.replaceWithText (juce::JSON::toString (v));
 #if JUCE_MAC || JUCE_LINUX || JUCE_BSD

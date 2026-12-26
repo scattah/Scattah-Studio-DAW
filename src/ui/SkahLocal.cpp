@@ -1,0 +1,1970 @@
+#include "ui/SkahLocal.h"
+
+#include "ui/SkahMusic.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <set>
+
+namespace lynx::skah
+{
+namespace
+{
+juce::var obj (std::initializer_list<std::pair<const char*, juce::var>> fields)
+{
+    auto* o = new juce::DynamicObject();
+    for (const auto& [k, v] : fields) o->setProperty (k, v);
+    return juce::var (o);
+}
+
+int floorDiv (int a, int b) { return (a >= 0) ? a / b : -((-a + b - 1) / b); }
+
+const char* const noteNames[12] = { "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B" };
+const char* const sharpNames[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+// whether a key is written with sharps (G D A E B F# major, E B F# C# G# minor)
+bool sharpKey (int root, bool minorKey)
+{
+    static const std::set<int> majors { 7, 2, 9, 4, 11, 6 }, minors { 4, 11, 6, 1, 8 };
+    return minorKey ? minors.count (root) > 0 : majors.count (root) > 0;
+}
+const char* pcName (int pc, bool sharps) { return (sharps ? sharpNames : noteNames)[((pc % 12) + 12) % 12]; }
+
+// ---- the style library -----------------------------------------------------------------------------------------------
+// Drum lines are two bars of 16ths ('|' between the bars): x hit, X accent, o ghost, r roll (two 32nds), t triplet,
+// f four 64ths, - rest (ui/SkahMusic.h drumSteps). Hats come in three densities.
+
+enum class Bass { follow808, offbeat, bounce, longRoot, logDrum };
+enum class ChordRhythm { sustain, offbeat8, halfBar, pulse, arp };
+enum Scale { minor = 0, major, harmonicMinor, phrygian, dorian };
+
+struct Style
+{
+    const char* id;
+    const char* name;
+    int bpmLo, bpmHi, bpm;
+    Scale scale;
+    float swing;
+    const char* backbeat;               // "clap" or "snare"
+    std::vector<const char*> kicks, backbeats, hats0, hats1, hats2, openHats, percs;
+    Bass bass;
+    const char* bassSound;              // "808" or "reese"
+    bool slides, heavySlides;
+    ChordRhythm chordRhythm;
+    const char* chordSound;             // sound ids (soundTable)
+    const char* melodySound;            // "" = no melody by default
+    std::vector<const char*> melodyRhythms; // one bar of 16ths
+    int extension;                      // 3 triads, 4 sevenths, 5 ninths
+    float drumLevel;                    // drum velocity scale
+    const char* feel;                   // a phrase for the summary
+};
+
+const std::vector<Style>& styles()
+{
+    static const std::vector<Style> list {
+        { "trap", "trap", 130, 160, 140, minor, 0.0f, "clap",
+          { "x-------x-x-----|x-----x---x--x--", "x-----x-------x-|--x---x---------", "x--x------x-----|x-----x-x-------" },
+          { "--------x-------|--------x-------", "--------x-------|--------x-----x-" },
+          { "x-x-x-x-x-x-x-x-|x-x-x-x-x-x-x-x-" },
+          { "x-x-x-x-x-x-rrx-|x-x-x-x-x-txx-x-", "x-xxx-x-x-x-x-x-|x-x-x-rrx-x-ttx-" },
+          { "XxoxXxoxXxrrXxox|XxoxXxoxXttxXfff", "xxrrxxxxtxxxrrxx|xxxxffxxtttxrrrr" },
+          { "--------------x-|----------x-----" }, {},
+          Bass::follow808, "808", true, false, ChordRhythm::sustain, "piano", "bell",
+          { "x--x--x-x---x---", "x-x---x-x-x-----", "x---x-x---x-x---", "x--x--x---x-x-x-" }, 3, 1.0f,
+          "hard kick and claps, rolling hats, sliding 808s" },
+        { "drill", "drill", 138, 146, 142, minor, 0.0f, "snare",
+          { "x------x--x-----|--x----x---x----", "x-----x----x----|---x--x---------" },
+          { "--------x-------|------x-----x---" },
+          { "x--x--x-x--x--x-|x--x--x-x--x--x-" },
+          { "x--x--x-x--x--x-|x--x--x-x-t-x-x-", "x--x--x-x--x-x--|x--x--x-x-rrx-x-" },
+          { "x-xx-xx-x-xx-xx-|x-xx-xx-x-ttxxff" },
+          {}, {},
+          Bass::follow808, "808", true, true, ChordRhythm::sustain, "strings", "piano",
+          { "x--x--x-x--x----", "x---x--x--x-x---", "x--x---x-x---x--" }, 3, 1.0f,
+          "bouncy drill drums, triplet hats, gliding 808s" },
+        { "boombap", "boom bap", 84, 96, 90, minor, 0.35f, "snare",
+          { "x-------x-x-----|x-------x-----x-", "x-----x---x-----|x-x-------x-----" },
+          { "----x--o----x---|----x-------x--o", "----x-------x---|----x-------x---" },
+          { "x-x-x-x-x-x-x-x-|x-x-x-x-x-x-x-x-" },
+          { "x-xox-x-x-xox-xo|x-xox-x-x-xox-x-" },
+          { "xoxoxoxoxoxoxoxo|xoxoxoxoxoxoxrxo" },
+          { "--------------x-|----------------" }, {},
+          Bass::follow808, "808", false, false, ChordRhythm::halfBar, "rhodes", "",
+          { "x-----x---x-----", "--x---x-x-------" }, 4, 0.95f,
+          "dusty swung drums, deep bass on the kick" },
+        { "lofi", "lo-fi", 70, 90, 80, major, 0.4f, "snare",
+          { "x-------x-------|x-----x---x-----", "x------x--x-----|x-------x-------" },
+          { "----x-------x---|----x-------x---" },
+          { "x-x-x-x-x-x-x-x-|x-x-x-x-x-x-x-x-" },
+          { "x-xox-x-x-xox-x-|x-xox-x-x-xox-xo" },
+          { "xoxoxoxoxoxoxoxo|xoxoxoxoxoxoxoxo" },
+          {}, {},
+          Bass::longRoot, "808", false, false, ChordRhythm::sustain, "rhodes", "pluck",
+          { "x-----x---x-----", "--x---x-x-------", "x---x-----x-----" }, 5, 0.75f,
+          "lazy swung drums, jazzy chords" },
+        { "rnb", "R&B", 62, 80, 72, major, 0.15f, "clap",
+          { "x------x-x------|x-----x----x----", "x-----x---x-----|x--x-----x------" },
+          { "----x-------x---|----x-------x---" },
+          { "x-x-x-x-x-x-x-x-|x-x-x-x-x-x-x-x-" },
+          { "x-x-x-xxx-x-x-x-|x-x-x-x-x-x-rrx-" },
+          { "xxxxxxxxxxxxxxxx|xxxxxxrrxxxxtttx" },
+          {}, {},
+          Bass::longRoot, "808", false, false, ChordRhythm::sustain, "rhodes", "pluck",
+          { "x---x-x---x-----", "--x-x---x-------", "x-----x-x---x---" }, 5, 0.85f,
+          "smooth drums, lush 9th chords, a warm sub" },
+        { "toronto", "Toronto R&B (OVO sound)", 130, 145, 136, minor, 0.0f, "clap",
+          { "x---------x-----|x-----x---------", "x-------x-------|--x-------x-----" },
+          { "--------x-------|--------x-------" },
+          { "x---x---x---x---|x---x---x---x---" },
+          { "x-x-x-x-x-x-x-x-|x-x-x-x-x-x-x-x-" },
+          { "x-x-x-x-x-x-rrx-|x-x-x-x-x-x-x-x-" },
+          {}, {},
+          Bass::follow808, "808", true, false, ChordRhythm::sustain, "pad", "piano",
+          { "x-------x---x---", "--x-----x-------", "x-----x-------x-" }, 5, 0.9f,
+          "sparse half-time drums, moody pads, long 808s" },
+        { "afrobeats", "afrobeats", 98, 116, 106, major, 0.2f, "clap",
+          { "x-----x-x-----x-|x-----x-x-------", "x---x---x---x---|x---x---x---x---" },
+          { "----x-------x---|----x-------x--x" },
+          { "xoxoxoxoxoxoxoxo|xoxoxoxoxoxoxoxo" },
+          { "xoxxxoxoxoxxxoxo|xoxxxoxoxoxxxoxo" },
+          { "xxxxxxxxxxxxxxxx|xxxxxxxxxxxxxxxx" },
+          {}, { "---x--x----x--x-|---x--x----x-x--" },
+          Bass::bounce, "808", false, false, ChordRhythm::pulse, "guitar", "pluck",
+          { "x-x---x-x---x---", "--x-x---x-x-x---", "x--x--x---x-----" }, 4, 0.9f,
+          "bouncy drums, shakers and rims, a rolling bass" },
+        { "amapiano", "amapiano", 110, 116, 113, minor, 0.15f, "clap",
+          { "x---x---x---x---|x---x---x---x---" },
+          { "----x-------x---|----x-------x---" },
+          { "xoxoxoxoxoxoxoxo|xoxoxoxoxoxoxoxo" },
+          { "xoxxxoxoxoxxxoxo|xoxxxoxoxoxxxoxo" },
+          { "xxxxxxxxxxxxxxxx|xxxxxxxxxxxxxxxx" },
+          { "--x---x---x---x-|--x---x---x---x-" }, {},
+          Bass::logDrum, "808", false, false, ChordRhythm::halfBar, "rhodes", "pluck",
+          { "x-----x---x-----", "--x-----x---x---" }, 4, 0.85f,
+          "four-on-the-floor kick, log drum bass, jazzy keys" },
+        { "house", "house", 120, 128, 124, minor, 0.0f, "clap",
+          { "x---x---x---x---|x---x---x---x---" },
+          { "----x-------x---|----x-------x---" },
+          { "o-o-o-o-o-o-o-o-|o-o-o-o-o-o-o-o-" },
+          { "xoxoxoxoxoxoxoxo|xoxoxoxoxoxoxoxo" },
+          { "xxxxxxxxxxxxxxxx|xxxxxxxxxxxxxxxx" },
+          { "--x---x---x---x-|--x---x---x---x-" }, {},
+          Bass::offbeat, "reese", false, false, ChordRhythm::offbeat8, "piano", "pluck",
+          { "x--x--x-x--x--x-", "--x--x--x-x-----" }, 4, 0.95f,
+          "four-on-the-floor kick, off-beat hats and bass" },
+        { "jersey", "Jersey club", 132, 145, 140, minor, 0.0f, "clap",
+          { "x--x--x-x-x--x--|x--x--x-x-x--x--" },
+          { "----x-------x---|----x-------x---" },
+          { "--x---x---x---x-|--x---x---x---x-" },
+          { "x-x-x-x-x-x-x-x-|x-x-x-x-x-x-x-x-" },
+          { "x-xxx-xxx-xxx-xx|x-xxx-xxx-xxrrxx" },
+          {}, {},
+          Bass::follow808, "808", false, false, ChordRhythm::sustain, "pad", "lead",
+          { "x-x-x---x-x-----", "x--x--x-x--x--x-" }, 3, 1.0f,
+          "Jersey kick bounce, claps, 808s" },
+        { "reggaeton", "reggaeton", 88, 100, 94, minor, 0.0f, "snare",
+          { "x---x---x---x---|x---x---x---x---" },
+          { "---x--x----x--x-|---x--x----x--x-" },
+          { "x-x-x-x-x-x-x-x-|x-x-x-x-x-x-x-x-" },
+          { "xoxoxoxoxoxoxoxo|xoxoxoxoxoxoxoxo" },
+          { "xxxxxxxxxxxxxxxx|xxxxxxxxxxxxxxxx" },
+          {}, {},
+          Bass::bounce, "808", false, false, ChordRhythm::pulse, "pluck", "lead",
+          { "x--x--x-x--x----", "x-x-x---x--x----" }, 3, 0.95f,
+          "the dembow groove, a bouncing bass" },
+        { "pop", "pop", 100, 124, 112, major, 0.0f, "clap",
+          { "x-------x-x-----|x-------x-------" },
+          { "----x-------x---|----x-------x---" },
+          { "x-x-x-x-x-x-x-x-|x-x-x-x-x-x-x-x-" },
+          { "xoxoxoxoxoxoxoxo|xoxoxoxoxoxoxoxo" },
+          { "xxxxxxxxxxxxxxxx|xxxxxxxxxxxxxrrx" },
+          { "--------------x-|----------------" }, {},
+          Bass::bounce, "808", false, false, ChordRhythm::sustain, "piano", "lead",
+          { "x-x-x---x-x-----", "x---x-x-x---x---", "--x-x-x-x-------" }, 3, 0.95f,
+          "punchy drums, a bouncing bass" },
+        { "rage", "rage", 145, 165, 155, minor, 0.0f, "clap",
+          { "x-----x---x-----|x-----x-x-------", "x-------x-x-----|x-----x---x--x--" },
+          { "--------x-------|--------x-------" },
+          { "x-x-x-x-x-x-x-x-|x-x-x-x-x-x-x-x-" },
+          { "x-x-x-x-x-x-rrx-|x-x-x-x-x-txx-x-" },
+          { "XxoxXxoxXxrrXxox|XxoxXxoxXttxXfff" },
+          { "--------------x-|----------x-----" }, {},
+          Bass::follow808, "808", true, true, ChordRhythm::sustain, "pad", "supersaw",
+          { "x-x-x-x-x-x-x-x-", "x--x--x-x--x--x-" }, 3, 1.0f,
+          "hard drums, big sliding 808s, a supersaw lead" },
+        { "phonk", "phonk", 130, 150, 140, phrygian, 0.0f, "clap",
+          { "x-----x---x-----|x-x---x---x-----" },
+          { "----x-------x---|----x-------x---" },
+          { "x-x-x-x-x-x-x-x-|x-x-x-x-x-x-x-x-" },
+          { "x-x-x-x-x-x-x-x-|x-x-x-x-x-x-rrx-" },
+          { "xxxxxxxxxxxxxxxx|xxxxxxxxxxxxtttx" },
+          { "--x---x---x---x-|--x---x---x---x-" }, {},
+          Bass::follow808, "808", true, false, ChordRhythm::sustain, "pad", "cowbell",
+          { "x--x--x-x--x--x-", "x-x--x--x-x--x--" }, 3, 1.0f,
+          "pounding drums, cowbell melody, heavy 808s" },
+    };
+    return list;
+}
+
+const Style& styleById (const juce::String& id)
+{
+    for (const auto& s : styles())
+        if (id == s.id) return s;
+    return styles().front();
+}
+
+// ---- sounds ---------------------------------------------------------------------------------------------------------
+
+struct Sound
+{
+    const char* id;
+    const char* channelName;
+    std::vector<const char*> instruments; // preferred instruments, first available wins ("Synth" uses the preset)
+    const char* preset;                   // the built-in Synth's preset
+    int lo, hi;                           // the register for a melody / chords
+    bool shortNotes;
+};
+
+const std::vector<Sound>& sounds()
+{
+    static const std::vector<Sound> list {
+        { "piano", "Piano", { "FL Keys", "Scattah Soundfont" }, "Pluck", 60, 84, false },
+        { "rhodes", "Keys", { "FL Keys" }, "Pad", 60, 84, false },
+        { "organ", "Organ", { "FL Keys" }, "Pad", 60, 82, false },
+        { "bell", "Bells", { "Synth" }, "Bell", 72, 88, true },
+        { "cowbell", "Cowbell", { "Synth" }, "Bell", 70, 86, true },
+        { "pad", "Pad", { "Synth" }, "Pad", 55, 79, false },
+        { "strings", "Strings", { "Synth" }, "Pad", 55, 79, false },
+        { "lead", "Lead", { "Synth" }, "Lead", 67, 86, false },
+        { "supersaw", "Supersaw", { "Synth" }, "Supersaw", 62, 81, false },
+        { "pluck", "Pluck", { "Synth" }, "Pluck", 64, 84, true },
+        { "guitar", "Guitar", { "Plucked!", "Synth" }, "Pluck", 57, 79, true },
+        { "flute", "Flute", { "Synth" }, "Lead", 69, 88, false },
+        { "808", "808", { "Synth" }, "808 Bass", 40, 51, false },
+        { "reese", "Bass", { "Synth" }, "Reese Bass", 52, 63, false },
+    };
+    return list;
+}
+
+const Sound& soundById (const juce::String& id)
+{
+    for (const auto& s : sounds())
+        if (id == s.id) return s;
+    return sounds().front();
+}
+
+// ---- music theory ---------------------------------------------------------------------------------------------------
+
+std::array<int, 7> intervalsOf (int scale)
+{
+    switch (scale)
+    {
+        case major: return { 0, 2, 4, 5, 7, 9, 11 };
+        case harmonicMinor: return { 0, 2, 3, 5, 7, 8, 11 };
+        case phrygian: return { 0, 1, 3, 5, 7, 8, 10 };
+        case dorian: return { 0, 2, 3, 5, 7, 9, 10 };
+        default: return { 0, 2, 3, 5, 7, 8, 10 };
+    }
+}
+
+const char* scaleName (int scale)
+{
+    switch (scale)
+    {
+        case major: return "major";
+        case harmonicMinor: return "harmonic minor";
+        case phrygian: return "phrygian";
+        case dorian: return "dorian";
+        default: return "minor";
+    }
+}
+
+bool isMinorScale (int scale) { return scale != major; }
+
+// the pitch (MIDI) of scale step `step` (step 0 = the root at MIDI root pc, octave 0)
+int stepPitch (int root, const std::array<int, 7>& iv, int step)
+{
+    const auto octave = floorDiv (step, 7);
+    return root + iv[(std::size_t) (step - octave * 7)] + 12 * octave;
+}
+
+// A chord: degree 0..6 of the scale (100 + 4 = the dominant V of harmonic minor in a minor key)
+struct Chord
+{
+    int rootPc = 0;
+    std::vector<int> pcs; // pitch classes, root first
+};
+
+Chord chordOf (int root, int scale, int degree, int extension)
+{
+    auto iv = intervalsOf (scale);
+    if (degree >= 100)
+    {
+        degree -= 100;
+        if (isMinorScale (scale)) iv = intervalsOf (harmonicMinor);
+    }
+    Chord c;
+    std::vector<int> steps { degree, degree + 2, degree + 4 };
+    if (extension >= 4) steps.push_back (degree + 6);
+    if (extension >= 5)
+    {
+        steps.erase (steps.begin() + 2); // (a 9th chord without its 5th: root, 3rd, 7th, 9th)
+        steps.push_back (degree + 8);
+    }
+    for (auto s : steps)
+        c.pcs.push_back (((stepPitch (root, iv, s) % 12) + 12) % 12);
+    c.rootPc = c.pcs.front();
+    return c;
+}
+
+juce::String chordName (const Chord& c, bool sharps)
+{
+    std::set<int> rel;
+    for (auto pc : c.pcs) rel.insert (((pc - c.rootPc) % 12 + 12) % 12);
+    const bool m3 = rel.count (3) > 0, M3 = rel.count (4) > 0, b5 = rel.count (6) > 0, s5 = rel.count (8) > 0;
+    const bool b7 = rel.count (10) > 0, M7 = rel.count (11) > 0, n9 = rel.count (2) > 0;
+    juce::String name = pcName (c.rootPc, sharps);
+    if (m3 && b5 && b7) return name + "m7b5";
+    if (m3 && b5) return name + "dim";
+    if (M3 && s5 && ! b7) return name + "aug";
+    if (m3) name << "m";
+    if (M7) name << (n9 ? "maj9" : "maj7");
+    else if (b7) name << (n9 ? "9" : "7");
+    else if (n9) name << "add9";
+    return name;
+}
+
+// The chord's notes between lo and hi, voiced close to `previous` (smooth voice leading)
+std::vector<int> voice (const std::vector<int>& pcs, const std::vector<int>& previous, int lo, int hi)
+{
+    std::vector<int> best;
+    double bestCost = 1e9;
+    const auto centre = (lo + hi) / 2.0;
+    for (std::size_t r = 0; r < pcs.size(); ++r)
+        for (int base = lo; base < lo + 12; ++base)
+        {
+            if (((base % 12) + 12) % 12 != pcs[r]) continue;
+            std::vector<int> v { base };
+            for (std::size_t k = 1; k < pcs.size(); ++k)
+            {
+                auto pitch = v.back() + 1;
+                while (((pitch % 12) + 12) % 12 != pcs[(r + k) % pcs.size()]) ++pitch;
+                v.push_back (pitch);
+            }
+            if (v.back() > hi) continue;
+            double cost = 0.0;
+            if (previous.empty())
+            {
+                double mean = 0.0;
+                for (auto p : v) mean += p;
+                cost = std::abs (mean / (double) v.size() - centre);
+            }
+            else
+            {
+                for (auto p : v)
+                {
+                    int d = 99;
+                    for (auto q : previous) d = std::min (d, std::abs (p - q));
+                    cost += d;
+                }
+                for (auto q : previous)
+                {
+                    int d = 99;
+                    for (auto p : v) d = std::min (d, std::abs (p - q));
+                    cost += d;
+                }
+            }
+            if (cost < bestCost)
+            {
+                bestCost = cost;
+                best = v;
+            }
+        }
+    if (best.empty())
+        for (auto pc : pcs) best.push_back (lo + ((pc - lo) % 12 + 12) % 12);
+    return best;
+}
+
+int pitchInRange (int pc, int lo, int hi)
+{
+    for (int p = lo; p <= hi; ++p)
+        if (((p % 12) + 12) % 12 == pc) return p;
+    return lo;
+}
+
+// Progressions (scale degrees, a chord a bar; 104 = harmonic V)
+std::vector<std::vector<int>> progressionsFor (int scale, int extension, bool sad)
+{
+    if (scale == phrygian) return { { 0, 1, 0, 6 }, { 0, 1, 0, 1 }, { 0, 5, 1, 0 }, { 0, 6, 5, 1 } };
+    if (isMinorScale (scale))
+    {
+        if (extension >= 5) return { { 0, 3, 6, 2 }, { 3, 6, 0, 0 }, { 0, 5, 3, 6 }, { 0, 3, 0, 5 } };
+        if (sad) return { { 5, 6, 0, 0 }, { 0, 5, 2, 6 }, { 3, 5, 0, 6 }, { 0, 6, 3, 5 } };
+        return { { 0, 5, 2, 6 }, { 0, 3, 5, 104 }, { 0, 6, 5, 6 }, { 0, 0, 5, 5 }, { 0, 3, 0, 5 }, { 0, 5, 3, 104 }, { 0, 2, 6, 3 } };
+    }
+    if (extension >= 4) return { { 1, 4, 0, 5 }, { 3, 2, 1, 0 }, { 3, 4, 2, 5 }, { 0, 5, 1, 4 } };
+    return { { 0, 4, 5, 3 }, { 5, 3, 0, 4 }, { 0, 3, 5, 4 }, { 0, 5, 3, 4 }, { 3, 4, 0, 5 } };
+}
+
+// ---- the request ----------------------------------------------------------------------------------------------------
+
+struct Spec
+{
+    juce::String style = "trap";
+    double bpm = 0.0;        // 0 = the style's
+    int root = -1;           // pitch class, -1 = pick
+    int scale = -1;          // -1 = the style's / mood's
+    juce::StringArray moods;
+    juce::String chordSound, melodySound; // sound ids, empty = the style's
+    bool noMelody = false, wantMelody = false;
+    int hatDensity = 1;
+    float swing = -1.0f;
+    int seed = 1, drumSeed = 1, chordSeed = 1, melodySeed = 1;
+    juce::String artist; // as written, for the summary
+};
+
+struct Section
+{
+    juce::String name;
+    int pattern = -1;
+    bool drums = true, bass = true, chords = true, melody = true, openHat = true;
+    int hatShift = 0;
+    float melodyLevel = 1.0f;
+};
+} // namespace
+
+struct LocalBrain::Memory
+{
+    Spec spec;
+    bool built = false;
+    std::map<juce::String, int> channels;        // role → channel
+    std::map<juce::String, juce::String> roleSound;
+    std::vector<Section> sections;
+    std::vector<int> progression;
+    std::map<juce::String, juce::String> catalog; // instrument name (lower case) → id
+    bool catalogLoaded = false, mixed = false, limiter = false;
+    int arrangeStartBar = 0, arrangeTrack = 0;
+    bool pending = false;
+    Spec pendingSpec;
+    bool flipped = false, flipRunning = false;
+    FlipResult flip;
+    juce::String context = "beat"; // what the edits apply to: "beat" or "flip"
+    int errors = 0;
+    juce::String lastError;
+};
+
+namespace
+{
+// ---- reading the message ----------------------------------------------------------------------------------------------
+
+juce::String normalise (const juce::String& text)
+{
+    auto t = text.toLowerCase().replace ("r&b", "rnb").replace ("r & b", "rnb").replace ("hi-hat", "hihat").replace ("hi hat", "hihat")
+                 .replace ("lo-fi", "lofi").replace ("lo fi", "lofi").replace ("boom bap", "boombap").replace ("boom-bap", "boombap")
+                 .replace ("e-piano", "rhodes").replace ("electric piano", "rhodes").replace ("type beat", "typebeat")
+                 .replace ("’", "'");
+    juce::String out;
+    for (auto c : t)
+        out << (juce::CharacterFunctions::isLetterOrDigit (c) || c == '#' || c == '\'' ? juce::String::charToString (c) : juce::String (" "));
+    out = out.replace ("'", "").trim();
+    while (out.contains ("  ")) out = out.replace ("  ", " ");
+    return " " + out + " ";
+}
+
+bool has (const juce::String& n, const juce::String& phrase) { return n.contains (" " + phrase + " "); }
+
+bool hasAny (const juce::String& n, std::initializer_list<const char*> phrases)
+{
+    for (auto p : phrases)
+        if (has (n, p)) return true;
+    return false;
+}
+
+struct Alias
+{
+    const char* style;
+    std::vector<const char*> words;
+};
+
+const std::vector<Alias>& styleAliases()
+{
+    static const std::vector<Alias> list {
+        { "drill", { "drill", "uk drill", "ny drill", "bronx drill", "central cee", "pop smoke", "headie one", "digga d", "fivio", "fivio foreign", "sheff g", "kay flock", "unknown t", "dthang", "sha ek" } },
+        { "toronto", { "drake", "ovo", "toronto", "partynextdoor", "pnd", "majid jordan", "noah 40", "40 shebib", "6ix", "the 6" } },
+        { "rage", { "rage", "carti", "playboi carti", "uzi", "lil uzi", "lil uzi vert", "ken carson", "destroy lonely", "yeat", "trippie redd" } },
+        { "phonk", { "phonk", "drift phonk", "memphis", "kordhell", "dvrst", "ghostface playa" } },
+        { "jersey", { "jersey", "jersey club", "club bounce", "bandmanrill", "cookiee kawaii", "sexyy red" } },
+        { "amapiano", { "amapiano", "log drum", "kabza", "kabza de small", "maphorisa", "uncle waffles", "tyla" } },
+        { "afrobeats", { "afro", "afrobeats", "afrobeat", "afropop", "afroswing", "afro swing", "burna", "burna boy", "wizkid", "davido", "rema", "tems", "ayra starr", "asake", "ckay", "fireboy" } },
+        { "reggaeton", { "reggaeton", "dembow", "latin", "perreo", "bad bunny", "daddy yankee", "karol g", "j balvin", "feid", "ozuna" } },
+        { "house", { "house", "deep house", "tech house", "edm", "dance", "disco", "fisher", "disclosure", "fred again", "calvin harris", "chris lake", "kaytranada" } },
+        { "boombap", { "boombap", "90s", "old school", "oldschool", "golden era", "nas", "wu tang", "mf doom", "doom", "pete rock", "dj premier", "premo", "griselda", "westside gunn", "conway", "joey badass", "j cole", "kendrick" } },
+        { "lofi", { "lofi", "chillhop", "study", "study beat", "nujabes", "j dilla", "dilla", "jinsang" } },
+        { "rnb", { "rnb", "soul", "neo soul", "slow jam", "sza", "frank ocean", "brent faiyaz", "daniel caesar", "the weeknd", "weeknd", "bryson tiller", "summer walker", "6lack", "giveon", "usher", "her", "jhene aiko" } },
+        { "pop", { "pop", "taylor swift", "dua lipa", "ariana", "ariana grande", "justin bieber", "bieber", "the kid laroi", "olivia rodrigo", "sabrina carpenter" } },
+        { "trap", { "trap", "atl", "metro", "metro boomin", "future", "21 savage", "travis", "travis scott", "young thug", "thug", "lil baby", "gunna", "southside", "wheezy", "migos", "offset", "quavo", "nba youngboy", "youngboy", "kodak", "lil durk", "durk", "rod wave", "lil wayne", "808 mafia", "zaytoven", "pierre bourne", "tay keith", "trap soul" } },
+    };
+    return list;
+}
+
+// The first style named (and the words that named it)
+juce::String findStyle (const juce::String& n, juce::String* matched = nullptr)
+{
+    // longest phrase first, so "jersey club" beats "club" and "trap soul" beats "trap"
+    juce::String best, bestWord;
+    for (const auto& a : styleAliases())
+        for (auto w : a.words)
+            if (has (n, w) && juce::String (w).length() > bestWord.length())
+            {
+                best = a.style;
+                bestWord = w;
+            }
+    if (matched != nullptr) *matched = bestWord;
+    return best;
+}
+
+const char* const artistWords[] = { "metro boomin", "metro", "future", "21 savage", "travis scott", "young thug", "lil baby", "gunna", "drake", "central cee",
+                                    "pop smoke", "carti", "playboi carti", "lil uzi", "uzi", "burna boy", "wizkid", "rema", "tems", "bad bunny", "sza",
+                                    "frank ocean", "the weeknd", "weeknd", "j dilla", "nujabes", "nas", "kendrick", "j cole", "fred again", "kaytranada",
+                                    "partynextdoor", "brent faiyaz", "daniel caesar", "southside", "wheezy", "pierre bourne", "headie one", "digga d",
+                                    "ken carson", "yeat", "dua lipa", "taylor swift", "ariana grande", "lil durk", "nba youngboy", "rod wave", "tyla" };
+
+juce::String findArtist (const juce::String& n)
+{
+    juce::String best;
+    for (auto a : artistWords)
+        if (has (n, a) && juce::String (a).length() > best.length()) best = a;
+    if (best.isEmpty()) return {};
+    // capitalised for the summary
+    juce::StringArray words;
+    words.addTokens (best, " ", "");
+    for (auto& w : words) w = w.substring (0, 1).toUpperCase() + w.substring (1);
+    return words.joinIntoString (" ");
+}
+
+// Moods: what they set
+void readMoods (const juce::String& n, Spec& spec)
+{
+    auto add = [&] (const char* m) { spec.moods.addIfNotAlreadyThere (m); };
+    if (hasAny (n, { "dark", "evil", "sinister", "menacing", "grimy", "gritty", "aggressive", "hard", "angry", "villain", "gangsta", "street" })) add ("dark");
+    if (hasAny (n, { "eerie", "spooky", "scary", "creepy", "horror", "haunting", "haunted", "ominous", "mysterious" })) add ("eerie");
+    if (hasAny (n, { "sad", "emotional", "pain", "melancholy", "depressing", "heartbreak", "heartbroken", "lonely", "crying", "deep", "sentimental" })) add ("sad");
+    if (hasAny (n, { "happy", "upbeat", "bright", "summer", "uplifting", "joyful", "fun", "feel good", "feelgood", "sunny", "party", "positive" })) add ("happy");
+    if (hasAny (n, { "chill", "smooth", "dreamy", "relaxed", "relaxing", "mellow", "calm", "vibey", "ambient", "soft", "laid back", "laidback", "wavy" })) add ("chill");
+    if (hasAny (n, { "romantic", "love", "sensual", "sexy", "intimate", "late night" })) add ("love");
+    if (hasAny (n, { "energetic", "hype", "crazy", "turnt", "turn up", "lit", "rage", "intense", "banger", "hard hitting" })) add ("hype");
+    if (hasAny (n, { "epic", "cinematic", "orchestral", "movie" })) add ("epic");
+    if (hasAny (n, { "bouncy", "bounce", "groovy", "swing", "swingy" })) add ("bouncy");
+}
+
+// Sounds named: chords sounds and melody sounds
+void readSounds (const juce::String& n, Spec& spec)
+{
+    struct Word
+    {
+        const char* word;
+        const char* sound;
+        bool chords;
+    };
+    static const Word words[] {
+        { "piano", "piano", true }, { "pianos", "piano", true }, { "keys", "rhodes", true }, { "rhodes", "rhodes", true }, { "organ", "organ", true },
+        { "pad", "pad", true }, { "pads", "pad", true }, { "strings", "strings", true }, { "string", "strings", true }, { "violin", "strings", true },
+        { "violins", "strings", true }, { "orchestra", "strings", true }, { "choir", "pad", true }, { "guitar", "guitar", true }, { "guitars", "guitar", true },
+        { "bell", "bell", false }, { "bells", "bell", false }, { "glockenspiel", "bell", false }, { "music box", "bell", false }, { "lead", "lead", false },
+        { "synth", "lead", false }, { "synths", "lead", false }, { "supersaw", "supersaw", false }, { "pluck", "pluck", false }, { "plucks", "pluck", false },
+        { "flute", "flute", false }, { "flutes", "flute", false }, { "cowbell", "cowbell", false }, { "arp", "pluck", false },
+    };
+    // in the order written: the first chords sound plays the chords, a second one the melody
+    std::vector<std::pair<int, const Word*>> found;
+    for (const auto& w : words)
+    {
+        const auto at = n.indexOf (" " + juce::String (w.word) + " ");
+        if (at >= 0) found.push_back ({ at, &w });
+    }
+    std::sort (found.begin(), found.end(), [] (auto& a, auto& b) { return a.first < b.first; });
+    for (const auto& [at, w] : found)
+    {
+        juce::ignoreUnused (at);
+        if (w->chords && spec.chordSound.isEmpty()) spec.chordSound = w->sound;
+        else if (spec.melodySound.isEmpty() && juce::String (w->sound) != spec.chordSound) spec.melodySound = w->sound;
+    }
+    if (hasAny (n, { "no melody", "without melody", "without a melody", "just drums", "only drums" })) spec.noMelody = true;
+    if (hasAny (n, { "melody", "melodic", "melodies" }) && ! spec.noMelody) spec.wantMelody = true;
+}
+
+std::optional<double> readTempo (const juce::String& n)
+{
+    juce::StringArray tokens;
+    tokens.addTokens (n, " ", "");
+    tokens.removeEmptyStrings();
+    for (int i = 0; i < tokens.size(); ++i)
+    {
+        auto t = tokens[i];
+        if (t.endsWith ("bpm")) t = t.dropLastCharacters (3);
+        if (! t.containsOnly ("0123456789") || t.isEmpty()) continue;
+        const auto v = t.getIntValue();
+        const auto next = tokens[i + 1];
+        if (next == "bars" || next == "bar" || next == "minutes" || next == "seconds" || next == "steps") continue;
+        if (v >= 50 && v <= 220) return (double) v;
+    }
+    return std::nullopt;
+}
+
+int notePc (const juce::String& token)
+{
+    if (token.isEmpty()) return -1;
+    static const int letters[7] = { 9, 11, 0, 2, 4, 5, 7 }; // a b c d e f g
+    const auto c = token[0];
+    if (c < 'a' || c > 'g') return -1;
+    auto pc = letters[c - 'a'];
+    const auto rest = token.substring (1);
+    if (rest == "#" || rest == "sharp") pc += 1;
+    else if (rest == "b" || rest == "flat") pc -= 1;
+    else if (rest.isNotEmpty()) return -1;
+    return (pc + 12) % 12;
+}
+
+// "in A minor", "F# minor", "Eb major", "key of D", "in Bbm", "C#m": the root and whether minor (-1 = not said)
+bool readKey (const juce::String& n, int& root, int& minorFlag)
+{
+    juce::StringArray t;
+    t.addTokens (n, " ", "");
+    t.removeEmptyStrings();
+    for (int i = 0; i < t.size(); ++i)
+    {
+        auto note = t[i];
+        auto next = t[i + 1];
+        // "c sharp minor"
+        if ((next == "sharp" || next == "flat") && notePc (note) >= 0)
+        {
+            note = note + (next == "sharp" ? "#" : "b");
+            next = t[i + 2];
+        }
+        const auto pc = notePc (note);
+        if (pc >= 0 && (next == "minor" || next == "min" || next == "major" || next == "maj"))
+        {
+            root = pc;
+            minorFlag = next.startsWith ("mi") ? 1 : 0;
+            return true;
+        }
+        if (pc >= 0 && (t[i - 1] == "key" || (t[i - 1] == "of" && t[i - 2] == "key")))
+        {
+            root = pc;
+            minorFlag = -1;
+            return true;
+        }
+        // "F#m", "Ebm", "Am" (only after "in" / "key" when it has no sharp or flat: "am" is a word)
+        for (auto suffix : { "min", "m", "maj" })
+            if (t[i].endsWith (suffix) && t[i].length() > juce::String (suffix).length())
+            {
+                const auto stem = t[i].dropLastCharacters (juce::String (suffix).length());
+                const auto p = notePc (stem);
+                if (p >= 0 && (stem.length() > 1 || t[i - 1] == "in" || t[i - 1] == "key"))
+                {
+                    root = p;
+                    minorFlag = juce::String (suffix) == "maj" ? 0 : 1;
+                    return true;
+                }
+            }
+    }
+    return false;
+}
+
+bool readKey (const juce::String& n, int& root, int& minorFlag);
+
+// Everything a message says about the beat it wants
+Spec specFromMessage (const juce::String& n, const juce::String& style)
+{
+    Spec s;
+    if (style.isNotEmpty()) s.style = style;
+    s.artist = findArtist (n);
+    readMoods (n, s);
+    readSounds (n, s);
+    if (const auto bpm = readTempo (n)) s.bpm = *bpm;
+    int root = -1, minorFlag = -1;
+    if (readKey (n, root, minorFlag))
+    {
+        s.root = root;
+        if (minorFlag >= 0) s.scale = minorFlag ? minor : major;
+    }
+    if (hasAny (n, { "busy hats", "crazy hats", "hard hats", "rolls", "hat rolls" })) s.hatDensity = 2;
+    s.seed = juce::Random().nextInt (100000);
+    s.drumSeed = s.seed % 7;
+    s.chordSeed = s.seed % 11;
+    s.melodySeed = s.seed % 13;
+    return s;
+}
+
+bool isYes (const juce::String& n)
+{
+    return hasAny (n, { "yes", "yeah", "yea", "yep", "yup", "ya", "go", "go ahead", "do it", "sure", "ok", "okay", "bet", "sounds good", "perfect", "lets go",
+                        "run it", "your pick", "you pick", "you choose", "whatever", "surprise me", "surprise", "just go", "cook", "send it", "fine", "cool" });
+}
+
+bool wantsBuild (const juce::String& n)
+{
+    return hasAny (n, { "make", "create", "build", "cook", "cook up", "produce", "generate", "give me", "i want", "i need", "can you make", "beat", "beats",
+                        "instrumental", "song", "track", "loop", "typebeat", "riddim", "new beat", "another beat", "start" });
+}
+
+// ---- answers -----------------------------------------------------------------------------------------------------------
+
+struct HowTo
+{
+    std::vector<const char*> keys;
+    const char* answer;
+};
+
+const std::vector<HowTo>& howTos()
+{
+    static const std::vector<HowTo> list {
+        { { "piano roll", "draw notes", "write notes", "edit notes", "melody by hand" },
+          "The Piano Roll is where you write notes. Select a channel in the Channel Rack and press F7 (or right-click the channel > Piano roll). Draw notes with the pencil (click), drag their ends to make them longer, right-click to delete, and Cmd+Z undoes. The keyboard on the left is the pitch, left to right is time." },
+        { { "channel rack", "step sequencer", "steps", "program drums", "drum pattern" },
+          "The Channel Rack (F6) holds your instruments, one row each. The little buttons on each row are 16th-note steps: click them to program drums (a kick on 1, 5, 9, 13 is four-on-the-floor). Each pattern has its own steps; pick patterns in the pattern box on the toolbar." },
+        { { "playlist", "arrange", "arrangement", "song mode", "place patterns" },
+          "The Playlist (F5) is your song's timeline. Pick a pattern, click on a track to place it, drag to move, drag its end to make it longer. Switch the toolbar from PAT to SONG so Play runs the whole arrangement instead of looping one pattern." },
+        { { "mixer", "mix", "effects", "insert", "levels", "eq" },
+          "The Mixer (F9) has a track per sound. Each Channel Rack channel sends to a mixer track (the number at the right of its row). Click a mixer track and use its effect slots to add EQ, compression, reverb and more; track 0 is the master. Tip: keep the kick and 808 loudest, hats and melody lower." },
+        { { "add instrument", "add a synth", "new instrument", "plugin", "vst", "add sound" },
+          "To add an instrument: Add menu (or the + at the bottom of the Channel Rack, or F8 for the plugin picker) and pick one. It becomes a new channel. Installed VST/AU plugins show there too after a scan in Options > Plugin settings." },
+        { { "sample", "samples", "browser", "drag", "drum kit", "drumkit", "load a sound", "import" },
+          "Open the Browser (the panel on the left; View > Browser) and go to your folders. Click a sample to hear it, then drag it onto the Channel Rack (it becomes a sampler channel you can program) or straight onto the Playlist (an audio clip). Or say \"flip a sample\" and I'll remake it for you." },
+        { { "record", "recording", "vocals", "mic", "microphone", "record my voice" },
+          "To record vocals: pick your microphone in Options > Audio settings, then click the record button on the toolbar and choose to record audio. A new audio clip lands on the Playlist. Add Scattah Tune on that mixer track for pitch correction." },
+        { { "autotune", "auto tune", "pitch correction", "tune my vocals" },
+          "Use Scattah Tune: open the Mixer (F9), click the vocal's mixer track and add Scattah Tune in an empty effect slot. Set the key and scale of your beat (I tell you the key when I make one), then raise the speed for that hard auto-tune sound." },
+        { { "midi keyboard", "midi controller", "controller", "keyboard", "pads", "synido", "akai", "launchkey" },
+          "Plug the MIDI keyboard or pads in, then go to Options > MIDI settings and enable the device. Select a channel in the Channel Rack and play: it plays that instrument. Press record on the toolbar to record what you play into the pattern." },
+        { { "export", "mp3", "wav", "render", "bounce", "save the song", "download the beat" },
+          "To export: File > Export and pick WAV or MP3 for the whole song (switch to SONG mode first so it exports the arrangement), or export stems to get each mixer track as its own file. You can also export an FL Studio project or Ableton Live set." },
+        { { "save", "open project", "save project", "open a project", "load project" },
+          "File > Save (Cmd+S) saves your project; File > Open (Cmd+O) opens one. Scattah Studio also opens FL Studio (.flp), Ableton Live (.als) and FL Studio Mobile projects." },
+        { { "tempo", "bpm", "speed" },
+          "The tempo is the number on the toolbar next to the time display: drag it up or down or double-click to type it. Or tell me, e.g. \"tempo 145\" or \"faster\"." },
+        { { "stems", "split", "separate", "extract stems", "acapella", "instrumental from" },
+          "Right-click an audio clip on the Playlist > Extract stems from sample. It splits it into drums, bass, instruments and vocals with the HT-Demucs AI model (downloaded once, then offline). Or just say \"flip a sample\" and I'll split it and remake it with Scattah's instruments." },
+        { { "convert to midi", "audio to midi", "midi from audio", "transcribe" },
+          "Right-click an audio clip on the Playlist > Convert to MIDI (melody, harmony or drums). Scattah Studio turns what it plays into a pattern of notes on a new channel, right under the clip." },
+        { { "quantize", "quantise", "on grid", "timing" },
+          "In the Piano Roll, select the notes (Cmd+A) and use the quantize command in the Piano Roll's menu (or press Q in many layouts) to snap them to the grid. Pick the grid size in the snap box on the toolbar first." },
+        { { "automation", "automate", "filter sweep", "fade" },
+          "Right-click any knob or slider > Create automation clip. An automation lane appears on the Playlist: draw points on it to move that control over time (filter sweeps, volume fades, and so on)." },
+        { { "metronome", "click track" },
+          "The metronome button is on the toolbar (the little pyramid). Turn it on and it clicks while you play or record." },
+        { { "sidechain", "side chain", "pump" },
+          "For sidechain pumping, open the Mixer, add a compressor on the track you want to duck (pads, 808), and set the kick's mixer track as its sidechain input, or use Pocket Autoduck on that track for an easy pump." },
+        { { "undo", "go back", "mistake" },
+          "Cmd+Z undoes, Cmd+Shift+Z redoes (Edit menu too). Everything I do can be undone the same way, or tell me \"undo\"." },
+        { { "shortcut", "shortcuts", "hotkeys", "keys to" },
+          "Handy keys: Space play/stop, F5 Playlist, F6 Channel Rack, F7 Piano Roll, F9 Mixer, F8 plugin picker, Cmd+S save, Cmd+Z undo. On a Mac laptop hold fn for the F keys." },
+    };
+    return list;
+}
+
+juce::String capabilities()
+{
+    return "Here's what I can do, all free and offline inside Scattah Studio:\n"
+           "- Make a beat from a description: \"dark trap 140 with eerie piano like Metro\", \"afrobeats in F major\", \"lo-fi study beat\", \"drill with sliding 808s\". "
+           "Styles: trap, drill, rage, phonk, boom bap, lo-fi, R&B, dark Toronto R&B, afrobeats, amapiano, house, Jersey club, reggaeton and pop.\n"
+           "- Tweak it: \"hats busier\", \"new chords\", \"new melody\", \"new drums\", \"808 louder\", \"darker\", \"in G minor\", \"tempo 150\", \"more swing\", \"mute the melody\", \"another one\".\n"
+           "- Flip a sample: say \"flip a sample\", pick an audio file, and I'll find its tempo and key, split it into stems, turn them into MIDI and remake it with Scattah's instruments. Then remix it: \"make it drill\", \"up 2 semitones\".\n"
+           "- Answer how-to questions: \"how do I export\", \"how do I record vocals\", \"how does the piano roll work\".";
+}
+} // namespace
+
+juce::String howToAnswer (const juce::String& question)
+{
+    const auto n = normalise (question);
+    const HowTo* best = nullptr;
+    int bestScore = 0;
+    for (const auto& h : howTos())
+    {
+        int score = 0;
+        for (auto k : h.keys)
+            if (has (n, k)) score += 1 + juce::String (k).containsChar (' ');
+        if (score > bestScore)
+        {
+            bestScore = score;
+            best = &h;
+        }
+    }
+    return best != nullptr ? juce::String (best->answer) : juce::String();
+}
+
+// ---- the brain ----------------------------------------------------------------------------------------------------------
+
+LocalBrain::LocalBrain (ToolRunner runner, Callbacks cb) : run (std::move (runner)), callbacks (std::move (cb)), mem (std::make_unique<Memory>()) {}
+
+LocalBrain::~LocalBrain() { stopTimer(); }
+
+void LocalBrain::say (const juce::String& text)
+{
+    if (callbacks.text) callbacks.text (text);
+}
+
+juce::var LocalBrain::tool (const juce::String& name, const juce::var& input)
+{
+    const auto r = run ? run (name, input) : juce::var();
+    if (r.hasProperty ("error"))
+    {
+        ++mem->errors;
+        mem->lastError = name + ": " + r["error"].toString();
+        DBG ("Sk@H local: " + mem->lastError);
+    }
+    return r;
+}
+
+void LocalBrain::queue (const juce::String& activity, std::function<void()> action) { steps.push_back ({ activity, std::move (action) }); }
+
+void LocalBrain::startSteps()
+{
+    if (runImmediately)
+    {
+        while (! steps.empty())
+        {
+            auto s = std::move (steps.front());
+            steps.pop_front();
+            if (s.activity.isNotEmpty() && callbacks.activity) callbacks.activity (s.activity);
+            if (s.action) s.action();
+        }
+        finishTurn();
+        return;
+    }
+    if (steps.empty())
+    {
+        finishTurn();
+        return;
+    }
+    startTimer (45);
+}
+
+void LocalBrain::timerCallback()
+{
+    if (stopRequested)
+    {
+        steps.clear();
+        stopTimer();
+        say ("Stopped. What's there so far stays (Cmd+Z undoes it).");
+        finishTurn();
+        return;
+    }
+    if (steps.empty())
+    {
+        stopTimer();
+        finishTurn();
+        return;
+    }
+    auto s = std::move (steps.front());
+    steps.pop_front();
+    if (s.activity.isNotEmpty() && callbacks.activity) callbacks.activity (s.activity);
+    if (s.action) s.action();
+    if (steps.empty())
+    {
+        stopTimer();
+        finishTurn();
+    }
+}
+
+void LocalBrain::finishTurn()
+{
+    stopRequested = false;
+    if (callbacks.finished) callbacks.finished();
+}
+
+void LocalBrain::stop() { stopRequested = true; }
+
+void LocalBrain::newChat()
+{
+    stopTimer();
+    steps.clear();
+    mem = std::make_unique<Memory>();
+}
+
+void LocalBrain::send (const juce::String& message)
+{
+    if (busy() || message.trim().isEmpty()) return;
+    stopRequested = false;
+    handle (message.trim());
+    startSteps();
+}
+
+juce::String LocalBrain::instrumentIdFor (const juce::StringArray& names)
+{
+    for (const auto& name : names)
+    {
+        const auto it = mem->catalog.find (name.toLowerCase());
+        if (it != mem->catalog.end()) return it->second;
+    }
+    return {};
+}
+
+int LocalBrain::channelFor (const juce::String& role)
+{
+    const auto it = mem->channels.find (role);
+    return it == mem->channels.end() ? -1 : it->second;
+}
+
+// ---- composing ----------------------------------------------------------------------------------------------------------
+
+namespace
+{
+struct Composer
+{
+    const Style& style;
+    const Spec& spec;
+    int root, scale;
+    std::vector<Chord> chords; // one per bar of a 4-bar pattern
+
+    juce::var note (int key, double start, double length, double velocity, bool slide = false) const
+    {
+        auto n = obj ({ { "note", key }, { "start", start }, { "length", std::max (0.05, length) }, { "velocity", juce::jlimit (0.05, 1.0, velocity) } });
+        if (slide) n.getDynamicObject()->setProperty ("slide", true);
+        return n;
+    }
+
+    const char* pick (const std::vector<const char*>& list, int seed) const
+    {
+        if (list.empty()) return "";
+        return list[(std::size_t) (std::abs (seed) % (int) list.size())];
+    }
+
+    juce::String kickSteps() const { return pick (style.kicks, spec.drumSeed); }
+    juce::String backbeatSteps() const { return pick (style.backbeats, spec.drumSeed / 2 + spec.drumSeed); }
+    juce::String hatSteps (int density) const
+    {
+        density = juce::jlimit (0, 2, density);
+        const auto& list = density == 0 ? style.hats0 : density == 1 ? style.hats1 : style.hats2;
+        return pick (list, spec.drumSeed * 3 + 1);
+    }
+
+    // the 808 / bass line over the 4 bars
+    juce::Array<juce::var> bass() const
+    {
+        juce::Array<juce::var> out;
+        const auto& sound = soundById (style.bassSound);
+        const int lo = sound.lo, hi = sound.hi;
+        juce::Random r (spec.seed * 131 + spec.drumSeed * 7 + spec.chordSeed);
+        auto rootAt = [&] (double beat) { return pitchInRange (chords[(std::size_t) juce::jlimit (0, 3, (int) (beat / 4.0))].rootPc, lo, hi); };
+        switch (style.bass)
+        {
+            case Bass::follow808:
+            {
+                // on the kick: each hit holds until the next
+                const auto hits = music::drumSteps (kickSteps(), 64, false);
+                std::vector<double> starts;
+                for (const auto& h : hits)
+                    starts.push_back ((double) h.start / (double) music::ticksPerBeat);
+                if (starts.empty()) starts = { 0.0, 4.0, 8.0, 12.0 };
+                for (std::size_t i = 0; i < starts.size(); ++i)
+                {
+                    const auto start = starts[i];
+                    const auto end = i + 1 < starts.size() ? starts[i + 1] : 16.0;
+                    auto length = std::min (juce::String (style.id) == "toronto" ? 4.0 : 3.0, end - start) - 0.03;
+                    auto key = rootAt (start);
+                    bool slide = false;
+                    if (style.heavySlides && i > 0 && (int) (start / 4.0) == (int) (starts[i - 1] / 4.0) && r.nextFloat() < 0.45f)
+                    {
+                        // drill / rage: glide to a chord tone
+                        const auto& c = chords[(std::size_t) juce::jlimit (0, 3, (int) (start / 4.0))];
+                        const int choices[] = { 12, 7, c.pcs.size() > 3 ? ((c.pcs[3] - c.rootPc + 12) % 12) : 7 };
+                        key = juce::jlimit (lo - 2, hi + 12, key + choices[r.nextInt (3)]);
+                        slide = true;
+                    }
+                    out.add (note (key, start, length, 0.92, slide));
+                }
+                if (style.slides && ! style.heavySlides)
+                    for (int bar : { 1, 3 })
+                    {
+                        // a slide up an octave into the next bar, where the kick leaves room
+                        const auto at = bar * 4 + 3.5;
+                        bool clear = true;
+                        for (auto s : starts)
+                            if (s > at - 0.6 && s < at + 0.5) clear = false;
+                        if (clear) out.add (note (rootAt (bar * 4.0) + 12, at, 0.45, 0.85, true));
+                    }
+                break;
+            }
+            case Bass::offbeat:
+                for (int beat = 0; beat < 16; ++beat)
+                    out.add (note (rootAt (beat) + (beat % 4 == 3 && r.nextFloat() < 0.4f ? 12 : 0), beat + 0.5, 0.4, beat % 2 == 0 ? 0.85 : 0.75));
+                break;
+            case Bass::bounce:
+                for (int bar = 0; bar < 4; ++bar)
+                {
+                    const auto rootKey = rootAt (bar * 4.0);
+                    const auto fifth = rootKey + 7 > hi + 5 ? rootKey - 5 : rootKey + 7;
+                    const double starts[] = { 0.0, 0.75, 1.5, 2.0, 3.0, 3.5 };
+                    const int keys[] = { rootKey, rootKey, fifth, rootKey, rootKey, bar % 2 == 1 ? rootKey + 12 : fifth };
+                    const double lengths[] = { 0.6, 0.6, 0.45, 0.9, 0.45, 0.45 };
+                    for (int k = 0; k < 6; ++k)
+                        if (k != 4 || bar % 2 == 0) out.add (note (keys[k], bar * 4 + starts[k], lengths[k], k == 0 ? 0.95 : 0.8));
+                }
+                break;
+            case Bass::longRoot:
+                for (int bar = 0; bar < 4; ++bar)
+                {
+                    const auto rootKey = rootAt (bar * 4.0);
+                    out.add (note (rootKey, bar * 4.0, 2.9, 0.9));
+                    // an approach note into the next chord
+                    const auto next = rootAt (((bar + 1) % 4) * 4.0);
+                    out.add (note (next + (next > rootKey ? -1 : 1), bar * 4 + 3.0, 0.9, 0.75));
+                }
+                break;
+            case Bass::logDrum:
+                for (int bar = 0; bar < 4; ++bar)
+                {
+                    const auto rootKey = rootAt (bar * 4.0);
+                    const double starts[] = { 0.5, 1.25, 2.25, 2.75, 3.5 };
+                    const int keys[] = { rootKey, rootKey, rootKey + 7 > hi + 5 ? rootKey - 5 : rootKey + 7, rootKey, rootKey + 12 };
+                    for (int k = 0; k < 5; ++k)
+                        out.add (note (keys[k], bar * 4 + starts[k], 0.35, 0.88));
+                }
+                break;
+        }
+        return out;
+    }
+
+    // the chords over the 4 bars, voice-led
+    juce::Array<juce::var> chordNotes (const Sound& sound) const
+    {
+        juce::Array<juce::var> out;
+        std::vector<int> previous;
+        const int lo = juce::jmax (48, sound.lo - 8), hi = juce::jmin (79, sound.hi - 4);
+        juce::Random r (spec.chordSeed * 17 + spec.seed);
+        for (int bar = 0; bar < 4; ++bar)
+        {
+            const auto v = voice (chords[(std::size_t) bar].pcs, previous, lo, hi);
+            previous = v;
+            const double t = bar * 4.0;
+            auto hit = [&] (double at, double length, double velocity) {
+                for (auto p : v) out.add (note (p, t + at, length, velocity + (r.nextFloat() - 0.5f) * 0.06));
+            };
+            switch (style.chordRhythm)
+            {
+                case ChordRhythm::sustain: hit (0.0, 3.92, 0.62); break;
+                case ChordRhythm::offbeat8: for (double a : { 0.5, 1.5, 2.5, 3.5 }) hit (a, 0.32, 0.6); break;
+                case ChordRhythm::halfBar:
+                    hit (0.0, 1.4, 0.64);
+                    hit (1.5, 0.9, 0.55);
+                    hit (2.5, 1.4, 0.6);
+                    break;
+                case ChordRhythm::pulse:
+                    for (double a : { 0.0, 0.75, 1.5, 2.5, 3.25 }) hit (a, 0.4, a == 0.0 ? 0.62 : 0.52);
+                    break;
+                case ChordRhythm::arp:
+                {
+                    auto arp = v;
+                    arp.push_back (v.front() + 12);
+                    for (int s = 0; s < 16; ++s)
+                        out.add (note (arp[(std::size_t) (s % (int) arp.size())], t + s * 0.25, 0.23, s % 4 == 0 ? 0.62 : 0.5));
+                    break;
+                }
+            }
+        }
+        return out;
+    }
+
+    // a 4-bar melody: a motif, its answer, the motif again over the third chord, and a cadence
+    juce::Array<juce::var> melody (const Sound& sound, float level) const
+    {
+        juce::Array<juce::var> out;
+        const auto iv = intervalsOf (scale);
+        juce::Random r (spec.melodySeed * 977 + spec.seed * 31 + spec.chordSeed);
+        const int lo = sound.lo, hi = sound.hi;
+        // the steps inside the register
+        int minStep = -100, maxStep = 100;
+        while (stepPitch (root, iv, minStep) < lo) ++minStep;
+        while (stepPitch (root, iv, maxStep) > hi) --maxStep;
+        if (maxStep <= minStep) return out;
+        auto isChordTone = [&] (int step, int bar) {
+            const auto pc = ((stepPitch (root, iv, step) % 12) + 12) % 12;
+            const auto& c = chords[(std::size_t) bar];
+            return std::find (c.pcs.begin(), c.pcs.end(), pc) != c.pcs.end();
+        };
+        auto snap = [&] (int step, int bar) {
+            for (int d = 0; d < 4; ++d)
+            {
+                if (step + d <= maxStep && isChordTone (step + d, bar)) return step + d;
+                if (step - d >= minStep && isChordTone (step - d, bar)) return step - d;
+            }
+            return juce::jlimit (minStep, maxStep, step);
+        };
+        const juce::String rhythmA = pick (style.melodyRhythms, spec.melodySeed);
+        const juce::String rhythmB = pick (style.melodyRhythms, spec.melodySeed + 1);
+        auto onsets = [] (const juce::String& rhythm) {
+            std::vector<int> o;
+            for (int i = 0; i < juce::jmin (16, rhythm.length()); ++i)
+                if (rhythm[i] == 'x') o.push_back (i);
+            if (o.empty()) o = { 0, 6, 10 };
+            return o;
+        };
+        auto motifOn = onsets (rhythmA);
+        // the motif's steps (bar 0)
+        std::vector<int> motif;
+        int cur = snap ((minStep + maxStep) / 2, 0);
+        for (std::size_t i = 0; i < motifOn.size(); ++i)
+        {
+            if (i > 0)
+            {
+                const int moves[] = { -2, -1, -1, 1, 1, 2, 0, 3, -3, 1 };
+                cur += moves[r.nextInt (10)];
+                if (cur < minStep) cur = minStep + (minStep - cur);
+                if (cur > maxStep) cur = maxStep - (cur - maxStep);
+            }
+            if (motifOn[i] % 4 == 0) cur = snap (cur, 0);
+            motif.push_back (juce::jlimit (minStep, maxStep, cur));
+        }
+        auto emit = [&] (int bar, const std::vector<int>& on, const std::vector<int>& st, bool cadence) {
+            for (std::size_t i = 0; i < on.size(); ++i)
+            {
+                const auto next = i + 1 < on.size() ? on[i + 1] : 16;
+                auto gapBeats = (next - on[i]) * 0.25;
+                double length = sound.shortNotes ? std::min (gapBeats, 0.5) * 0.9 : gapBeats * 0.95;
+                if (i + 1 == on.size()) length = cadence ? std::min (2.0, (16 - on[i]) * 0.25) : std::min (length, 1.0);
+                const auto velocity = (on[i] % 4 == 0 ? 0.9 : 0.75) * level + (r.nextFloat() - 0.5f) * 0.06;
+                out.add (note (stepPitch (root, iv, st[i]), bar * 4 + on[i] * 0.25, length, velocity));
+            }
+        };
+        // bar 1: the motif
+        emit (0, motifOn, motif, false);
+        // bar 2: its first half, then an answer
+        {
+            std::vector<int> st;
+            int c = motif.empty() ? cur : motif.back();
+            for (std::size_t i = 0; i < motifOn.size(); ++i)
+            {
+                if (motifOn[i] < 8) st.push_back (motifOn[i] % 4 == 0 ? snap (motif[i], 1) : motif[i]);
+                else
+                {
+                    c = juce::jlimit (minStep, maxStep, c + (r.nextBool() ? 1 : -1) * (1 + r.nextInt (2)));
+                    st.push_back (motifOn[i] % 4 == 0 ? snap (c, 1) : c);
+                }
+            }
+            emit (1, motifOn, st, false);
+        }
+        // bar 3: the motif over the third chord
+        {
+            std::vector<int> st;
+            for (std::size_t i = 0; i < motifOn.size(); ++i)
+                st.push_back (motifOn[i] % 4 == 0 ? snap (motif[i], 2) : motif[i]);
+            emit (2, motifOn, st, false);
+        }
+        // bar 4: the second rhythm's first half, ending long on a chord tone
+        {
+            auto on = onsets (rhythmB);
+            std::vector<int> keep;
+            for (auto o : on)
+                if (o < 10) keep.push_back (o);
+            if (keep.empty()) keep = { 0 };
+            std::vector<int> st;
+            int c = motif.empty() ? cur : motif.front();
+            for (std::size_t i = 0; i < keep.size(); ++i)
+            {
+                c = juce::jlimit (minStep, maxStep, c + (i == 0 ? 0 : (r.nextBool() ? -1 : 1)));
+                st.push_back (i + 1 == keep.size() ? snap (c, 3) : c);
+            }
+            emit (3, keep, st, true);
+        }
+        return out;
+    }
+};
+
+juce::String describeProgression (const std::vector<Chord>& chords, bool sharps)
+{
+    juce::StringArray names;
+    for (const auto& c : chords) names.add (chordName (c, sharps));
+    return names.joinIntoString (" - ");
+}
+
+juce::String keyName (int root, int scale) { return juce::String (pcName (root, sharpKey (root, isMinorScale (scale)))) + " " + scaleName (scale); }
+} // namespace
+
+// ---- turns --------------------------------------------------------------------------------------------------------------
+
+void LocalBrain::handle (const juce::String& message)
+{
+    auto& m = *mem;
+    const auto n = normalise (message);
+
+    // a flip still running
+    if (m.flipRunning && hasAny (n, { "cancel", "stop" }))
+    {
+        m.flipRunning = false;
+        say ("OK, I stopped waiting for the flip. If a window is still open, cancel it there.");
+        return;
+    }
+
+    // greetings and thanks
+    juce::StringArray tokens;
+    tokens.addTokens (n, " ", "");
+    tokens.removeEmptyStrings();
+    const bool shortMessage = tokens.size() <= 3;
+    if (shortMessage && hasAny (n, { "hi", "hey", "yo", "hello", "sup", "wassup", "whats up", "wsg", "hola" }) && ! m.pending)
+    {
+        say ("Yo! What are we making today? Tell me the style, artists it should feel like, the mood, tempo and sounds, and I'll cook it up. Or say \"flip a sample\".");
+        return;
+    }
+    if (hasAny (n, { "thanks", "thank you", "thx", "appreciate it", "ty" }) && tokens.size() <= 6)
+    {
+        say ("Anytime. Say the word when you want to change something or start the next one.");
+        return;
+    }
+    if (hasAny (n, { "what can you do", "help", "commands", "what do you do", "how do you work", "what can i say" }) && tokens.size() <= 8)
+    {
+        say (capabilities());
+        return;
+    }
+
+    // flip a sample
+    if (hasAny (n, { "flip", "remake", "recreate", "re create", "upload", "sample flip", "chop", "remix this", "remix my sample", "remix the sample", "remix a sample" })
+        && ! (m.flipped && hasAny (n, { "make it", "as" }) && findStyle (n).isNotEmpty()))
+    {
+        if (startFlip == nullptr)
+        {
+            say ("Flipping samples isn't available here.");
+            return;
+        }
+        const bool onPlaylist = hasAny (n, { "this", "playlist", "the sample", "my sample", "that sample", "the clip", "this clip" });
+        const bool quick = hasAny (n, { "quick", "quick flip", "without stems", "no stems", "fast flip", "skip stems", "skip the stems" });
+        m.flipRunning = true;
+        say ((onPlaylist ? juce::String ("Let's flip it. I'll take the last audio clip on your Playlist.") : juce::String ("Let's flip a sample. Pick an audio file (WAV, MP3, AIFF, FLAC)."))
+             + (quick ? " Quick mode: I'll convert the whole mix without splitting it into stems." : " I'll find its tempo, split it into stems, then turn each stem into MIDI."));
+        startFlip (! onPlaylist, ! quick);
+        return;
+    }
+
+    // how-to questions
+    const bool question = message.containsChar ('?') || hasAny (n, { "how", "how do i", "how to", "where", "where is", "what is", "whats", "explain", "show me how", "teach me" });
+    const auto answer = howToAnswer (message);
+    const auto namedStyle = findStyle (n);
+    if (question && answer.isNotEmpty() && ! (wantsBuild (n) && namedStyle.isNotEmpty()))
+    {
+        say (answer);
+        return;
+    }
+
+    // remix a flipped sample
+    if (m.flipped && (m.context == "flip" || hasAny (n, { "sample", "flip", "remake", "original" })))
+    {
+        auto& f = m.flip;
+        bool did = false;
+        if (hasAny (n, { "unmute the sample", "hear the original", "unmute the original", "unmute original", "original back", "play the original" }))
+        {
+            for (auto c : f.audioChannels)
+                queue ("Unmuting the sample", [this, c] { tool ("mix", obj ({ { "channel", c }, { "muted", false } })); });
+            say ("The original sample and its stems are back on. Say \"mute the original\" to hear only the remake.");
+            did = true;
+        }
+        else if (hasAny (n, { "mute the sample", "mute the original", "mute original", "only the remake", "just the remake" }))
+        {
+            for (auto c : f.audioChannels)
+                queue ("Muting the sample", [this, c] { tool ("mix", obj ({ { "channel", c }, { "muted", true } })); });
+            say ("Muted the original. You're hearing only the remake.");
+            did = true;
+        }
+        // transpose: "up 2", "down 3 semitones", "in F minor"
+        int shift = 0;
+        {
+            for (int i = 0; i < tokens.size(); ++i)
+                if ((tokens[i] == "up" || tokens[i] == "down") && tokens[i + 1].containsOnly ("0123456789") && tokens[i + 1].isNotEmpty())
+                    shift = tokens[i + 1].getIntValue() * (tokens[i] == "up" ? 1 : -1);
+            if (shift == 0 && hasAny (n, { "octave up", "up an octave" })) shift = 12;
+            if (shift == 0 && hasAny (n, { "octave down", "down an octave" })) shift = -12;
+            int newRoot = -1, minorFlag = -1;
+            if (shift == 0 && f.keyRoot >= 0 && readKey (n, newRoot, minorFlag))
+            {
+                shift = ((newRoot - f.keyRoot) % 12 + 12) % 12;
+                if (shift > 6) shift -= 12;
+            }
+        }
+        if (shift != 0)
+        {
+            const auto amount = shift;
+            for (const auto& [part, channel] : f.parts)
+            {
+                if (part.startsWith ("drums")) continue;
+                for (auto pattern : f.patterns)
+                    queue ("Transposing the " + part, [this, pattern, channel = channel, amount] {
+                        const auto notes = tool ("get_notes", obj ({ { "pattern", pattern }, { "channel", channel } }))["notes"];
+                        if (! notes.isArray() || notes.size() == 0) return;
+                        juce::Array<juce::var> moved;
+                        for (const auto& nn : *notes.getArray())
+                        {
+                            const auto key = music::parseNote (nn["note"].toString());
+                            if (! key) continue;
+                            moved.add (obj ({ { "note", juce::jlimit (0, 127, *key + amount) }, { "start", nn["start"] }, { "length", nn["length"] },
+                                              { "velocity", nn["velocity"] }, { "slide", nn["slide"] } }));
+                        }
+                        tool ("write_notes", obj ({ { "pattern", pattern }, { "channel", channel }, { "notes", moved }, { "mode", "replace" } }));
+                    });
+            }
+            if (f.keyRoot >= 0)
+            {
+                f.keyRoot = ((f.keyRoot + amount) % 12 + 12) % 12;
+                f.key = juce::String (pcName (f.keyRoot, sharpKey (f.keyRoot, f.keyMinor))) + (f.keyMinor ? " minor" : " major");
+            }
+            for (auto c : f.audioChannels)
+                queue ({}, [this, c] { tool ("mix", obj ({ { "channel", c }, { "muted", true } })); });
+            say (juce::String ("Moved the remake ") + (amount > 0 ? "up " : "down ") + juce::String (std::abs (amount)) + " semitone" + (std::abs (amount) == 1 ? "" : "s")
+                 + (f.key.isNotEmpty() ? ", now in " + f.key : juce::String()) + ". The original audio is muted since it can't follow.");
+            did = true;
+        }
+        const auto remixStyle = namedStyle;
+        if (remixStyle.isNotEmpty() || hasAny (n, { "new drums", "different drums", "redo the drums", "my drums", "your drums" }))
+        {
+            // new drums in a style, over the flip; the flip's own drums go quiet
+            const auto& st = styleById (remixStyle.isNotEmpty() ? remixStyle : m.spec.style);
+            m.spec.style = st.id;
+            ++m.spec.drumSeed;
+            const auto bars = juce::jlimit (4, 64, (int) std::ceil (f.bars / 4.0) * 4);
+            const auto styleId = juce::String (st.id);
+            queue ("Loading drums", [this] {
+                if (! mem->catalogLoaded)
+                {
+                    const auto all = tool ("find_instruments", obj ({ { "query", "" } }))["instruments"];
+                    if (const auto* list = all.getArray())
+                        for (const auto& e : *list) mem->catalog[e["name"].toString().toLowerCase()] = e["instrument_id"].toString();
+                    mem->catalogLoaded = true;
+                }
+            });
+            const juce::StringArray drumRoles { "kick", st.backbeat, "hats" };
+            for (const auto& role : drumRoles)
+                queue ("Adding " + role, [this, role] {
+                    if (channelFor ("remix " + role) >= 0) return;
+                    const auto id = instrumentIdFor ({ role == "hats" ? "Hat" : role.substring (0, 1).toUpperCase() + role.substring (1) });
+                    if (id.isEmpty()) return;
+                    const auto r = tool ("add_instrument", obj ({ { "instrument_id", id }, { "name", "Sk@H " + role } }));
+                    if (r.hasProperty ("channel")) mem->channels["remix " + role] = (int) r["channel"];
+                });
+            queue ("Programming " + juce::String (st.name) + " drums", [this, bars, styleId] {
+                const auto& s = styleById (styleId);
+                Composer c { s, mem->spec, 0, s.scale, {} };
+                const auto pattern = (int) tool ("new_pattern", obj ({ { "name", juce::String ("Sk@H ") + s.name + " drums" }, { "bars", bars } }))["pattern"];
+                auto drums = [&] (const juce::String& role, const juce::String& stepsText, double velocity) {
+                    const auto ch = channelFor ("remix " + role);
+                    if (ch < 0 || stepsText.isEmpty()) return;
+                    tool ("write_drums", obj ({ { "pattern", pattern }, { "channel", ch }, { "steps", stepsText }, { "bars", bars }, { "velocity", velocity }, { "mode", "replace" } }));
+                };
+                drums ("kick", c.kickSteps(), s.drumLevel);
+                drums (s.backbeat, c.backbeatSteps(), 0.9 * s.drumLevel);
+                drums ("hats", c.hatSteps (mem->spec.hatDensity), 0.65 * s.drumLevel);
+                for (const auto& [part, channel] : mem->flip.parts)
+                    if (part.startsWith ("drums")) tool ("mix", obj ({ { "channel", channel }, { "muted", true } }));
+                tool ("arrange", obj ({ { "clips", juce::Array<juce::var> { obj ({ { "pattern", pattern }, { "start_bar", 0 }, { "bars", bars }, { "track", 30 } }) } } }));
+                tool ("play", obj ({ { "what", "song" } }));
+            });
+            say ("Swapped in " + juce::String (st.name) + " drums under your flip (the flip's own drums are muted, unmute them in the Channel Rack anytime). "
+                 + (std::abs (f.bpm - st.bpm) > 12 && f.bpm > 0 ? "Tip: " + juce::String (st.name) + " usually sits around " + juce::String (st.bpm) + " BPM; say \"tempo " + juce::String (st.bpm) + "\" to try it." : juce::String()));
+            did = true;
+        }
+        if (const auto bpm = readTempo (n); bpm && ! did)
+        {
+            queue ("Setting the tempo", [this, v = *bpm] { tool ("set_tempo", obj ({ { "bpm", v } })); });
+            for (auto c : f.audioChannels)
+                queue ({}, [this, c] { tool ("mix", obj ({ { "channel", c }, { "muted", true } })); });
+            say ("Tempo set to " + juce::String ((int) *bpm) + " BPM. The remade parts follow it; the original audio is muted since it doesn't stretch.");
+            did = true;
+        }
+        if (did) return;
+    }
+
+    // answers to my questions
+    if (m.pending)
+    {
+        Spec s = m.pendingSpec;
+        const auto style = findStyle (n);
+        bool gaveDetails = false;
+        if (style.isNotEmpty()) { s.style = style; gaveDetails = true; }
+        if (const auto artist = findArtist (n); artist.isNotEmpty()) s.artist = artist;
+        const auto moodsBefore = s.moods.size();
+        readMoods (n, s);
+        if (s.moods.size() != moodsBefore) gaveDetails = true;
+        Spec sounds;
+        readSounds (n, sounds);
+        if (sounds.chordSound.isNotEmpty()) { s.chordSound = sounds.chordSound; gaveDetails = true; }
+        if (sounds.melodySound.isNotEmpty()) { s.melodySound = sounds.melodySound; gaveDetails = true; }
+        if (sounds.noMelody) s.noMelody = true;
+        if (const auto bpm = readTempo (n)) { s.bpm = *bpm; gaveDetails = true; }
+        int root = -1, minorFlag = -1;
+        if (readKey (n, root, minorFlag)) { s.root = root; if (minorFlag >= 0) s.scale = minorFlag ? minor : major; gaveDetails = true; }
+        if (gaveDetails || isYes (n))
+        {
+            if (hasAny (n, { "surprise", "surprise me", "random", "anything" }))
+            {
+                juce::Random r;
+                s.style = styles()[(std::size_t) r.nextInt ((int) styles().size())].id;
+                s.chordSound = s.melodySound = {};
+                s.moods.clear();
+                s.bpm = 0.0;
+                s.seed = r.nextInt (10000);
+            }
+            m.pending = false;
+            m.spec = s;
+            build (true);
+            return;
+        }
+    }
+
+    // edits of the beat
+    if (m.built)
+    {
+        auto& s = m.spec;
+        juce::StringArray roles;
+        juce::StringArray said;
+        bool did = false;
+        auto roleOf = [&] () -> juce::StringArray {
+            juce::StringArray r;
+            if (hasAny (n, { "kick", "kicks" })) r.add ("kick");
+            if (hasAny (n, { "snare", "snares", "clap", "claps" })) r.add (styleById (s.style).backbeat);
+            if (hasAny (n, { "hat", "hats", "hihat", "hihats" })) r.add ("hats");
+            if (hasAny (n, { "open hat", "open hats" })) r.add ("openhat");
+            if (hasAny (n, { "perc", "percs", "percussion", "rim", "rims", "shaker" })) { r.add ("perc"); r.add ("hats"); }
+            if (hasAny (n, { "808", "808s", "bass", "sub" })) r.add ("bass");
+            if (hasAny (n, { "chords", "chord", "piano", "keys", "pad", "pads", "strings", "rhodes", "organ", "guitar" })) r.add ("chords");
+            if (hasAny (n, { "melody", "lead", "bell", "bells", "flute", "synth", "pluck", "cowbell", "supersaw", "top line", "topline" })) r.add ("melody");
+            if (hasAny (n, { "drums", "drum" })) { r.add ("kick"); r.add (styleById (s.style).backbeat); r.add ("hats"); }
+            r.removeDuplicates (false);
+            return r;
+        };
+        const auto named = roleOf();
+
+        if (hasAny (n, { "another one", "another", "new beat", "different beat", "start over", "again", "next one", "try again", "redo it", "one more" })
+            && ! hasAny (n, { "chords", "melody", "drums", "808", "bass", "hats" }))
+        {
+            const auto style = findStyle (n);
+            if (style.isNotEmpty() && style != s.style)
+            {
+                m.spec = specFromMessage (n, style);
+                build (true);
+                return;
+            }
+            s.seed += 7;
+            s.drumSeed += 1;
+            s.chordSeed += 1;
+            s.melodySeed += 1;
+            s.root = -1;
+            build (false);
+            return;
+        }
+        // a different style named: a fresh beat in it
+        if (const auto style = findStyle (n); style.isNotEmpty() && style != s.style && (wantsBuild (n) || hasAny (n, { "make it", "switch to", "turn it into", "change it to" })))
+        {
+            // a new beat in that style (what the message says, nothing carried over but the key when it isn't named)
+            auto fresh = specFromMessage (n, style);
+            if (fresh.root < 0 && hasAny (n, { "make it", "switch to", "turn it into", "change it to" }))
+            {
+                fresh.root = s.root; // (the key note; the scale follows the new style and mood)
+            }
+            m.spec = fresh;
+            build (true);
+            return;
+        }
+        if (const auto bpm = readTempo (n))
+        {
+            s.bpm = *bpm;
+            queue ("Setting the tempo", [this, v = *bpm] { tool ("set_tempo", obj ({ { "bpm", v } })); });
+            said.add ("tempo is " + juce::String ((int) *bpm) + " BPM");
+            did = true;
+        }
+        else if (hasAny (n, { "faster", "speed it up", "speed up", "more energy", "quicker" }))
+        {
+            s.bpm = juce::jlimit (50.0, 220.0, (s.bpm > 0 ? s.bpm : styleById (s.style).bpm) + 8.0);
+            queue ("Speeding up", [this, v = s.bpm] { tool ("set_tempo", obj ({ { "bpm", v } })); });
+            said.add ("sped it up to " + juce::String ((int) s.bpm) + " BPM");
+            did = true;
+        }
+        else if (hasAny (n, { "slower", "slow it down", "slow down", "less fast" }))
+        {
+            s.bpm = juce::jlimit (50.0, 220.0, (s.bpm > 0 ? s.bpm : styleById (s.style).bpm) - 8.0);
+            queue ("Slowing down", [this, v = s.bpm] { tool ("set_tempo", obj ({ { "bpm", v } })); });
+            said.add ("slowed it to " + juce::String ((int) s.bpm) + " BPM");
+            did = true;
+        }
+        int root = -1, minorFlag = -1;
+        if (readKey (n, root, minorFlag))
+        {
+            s.root = root;
+            if (minorFlag >= 0) s.scale = minorFlag ? minor : major;
+            roles.addArray ({ "bass", "chords", "melody" });
+            said.add ("moved it to " + keyName (root, s.scale >= 0 ? s.scale : styleById (s.style).scale));
+            did = true;
+        }
+        if (hasAny (n, { "darker", "more evil", "scarier", "more sinister", "sadder", "more emotional", "more minor" }))
+        {
+            s.scale = hasAny (n, { "scarier", "more evil", "more sinister" }) ? harmonicMinor : minor;
+            s.moods.removeString ("happy");
+            s.moods.addIfNotAlreadyThere (hasAny (n, { "sadder", "more emotional" }) ? "sad" : "dark");
+            ++s.chordSeed;
+            roles.addArray ({ "bass", "chords", "melody" });
+            said.add ("took it darker in " + keyName (s.root >= 0 ? s.root : 9, s.scale));
+            did = true;
+        }
+        else if (hasAny (n, { "happier", "brighter", "more uplifting", "more positive", "major" }))
+        {
+            s.scale = major;
+            s.moods.removeString ("dark");
+            s.moods.removeString ("sad");
+            s.moods.addIfNotAlreadyThere ("happy");
+            ++s.chordSeed;
+            roles.addArray ({ "bass", "chords", "melody" });
+            said.add ("brightened it up in a major key");
+            did = true;
+        }
+        if (hasAny (n, { "new chords", "different chords", "change the chords", "change chords", "other chords", "new progression", "different progression" }))
+        {
+            ++s.chordSeed;
+            roles.addArray ({ "bass", "chords", "melody" });
+            said.add ("wrote new chords (the 808 and melody follow them)");
+            did = true;
+        }
+        if (hasAny (n, { "new melody", "different melody", "change the melody", "change melody", "another melody", "new lead", "redo the melody" }))
+        {
+            ++s.melodySeed;
+            roles.add ("melody");
+            said.add ("wrote a new melody");
+            did = true;
+        }
+        if (hasAny (n, { "add a melody", "add melody", "add a lead", "put a melody" }))
+        {
+            s.noMelody = false;
+            s.wantMelody = true;
+            Spec sounds;
+            readSounds (n, sounds);
+            if (sounds.melodySound.isNotEmpty()) s.melodySound = sounds.melodySound;
+            roles.add ("melody");
+            said.add ("added a melody");
+            did = true;
+        }
+        if (hasAny (n, { "new drums", "different drums", "change the drums", "change drums", "new drum pattern", "redo the drums", "new kick pattern" }))
+        {
+            ++s.drumSeed;
+            roles.addArray ({ "kick", styleById (s.style).backbeat, "hats", "openhat", "perc", "bass" });
+            said.add ("reprogrammed the drums (the 808 follows the new kick)");
+            did = true;
+        }
+        if (hasAny (n, { "busier", "more hats", "more rolls", "more bounce on the hats", "faster hats", "crazier hats", "hats harder", "more hat rolls" }))
+        {
+            s.hatDensity = juce::jmin (2, s.hatDensity + 1);
+            roles.add ("hats");
+            said.add (s.hatDensity == 2 ? "made the hats go crazy with rolls" : "made the hats busier");
+            did = true;
+        }
+        else if (hasAny (n, { "simpler", "less busy", "fewer hats", "calmer hats", "less hats", "simpler hats", "chill the hats" }))
+        {
+            s.hatDensity = juce::jmax (0, s.hatDensity - 1);
+            roles.add ("hats");
+            said.add ("simplified the hats");
+            did = true;
+        }
+        if (hasAny (n, { "more slides", "slide", "slides", "glide", "glides", "sliding" }) && named.contains ("bass"))
+        {
+            ++s.seed;
+            roles.add ("bass");
+            said.add ("reworked the 808 with more movement");
+            did = true;
+        }
+        if (hasAny (n, { "more swing", "swing", "more bounce", "bouncier", "groovier" }) && ! hasAny (n, { "less swing", "no swing", "straight" }))
+        {
+            s.swing = juce::jmin (0.6f, (s.swing >= 0 ? s.swing : styleById (s.style).swing) + 0.15f);
+            queue ("Adding swing", [this, v = s.swing] { tool ("set_swing", obj ({ { "amount", v } })); });
+            said.add ("added swing (" + juce::String (juce::roundToInt (s.swing * 100)) + "%)");
+            did = true;
+        }
+        else if (hasAny (n, { "less swing", "no swing", "straight", "straighter" }))
+        {
+            s.swing = 0.0f;
+            queue ("Straightening the groove", [this] { tool ("set_swing", obj ({ { "amount", 0.0 } })); });
+            said.add ("made the groove straight");
+            did = true;
+        }
+        // levels
+        const bool up = hasAny (n, { "louder", "turn up", "boost", "more", "hit harder", "harder", "up" });
+        const bool down = hasAny (n, { "quieter", "softer", "turn down", "lower", "less", "down", "too loud" });
+        const bool muteIt = hasAny (n, { "mute", "remove", "take out", "drop the", "no", "without", "get rid of", "delete" });
+        const bool unmute = hasAny (n, { "unmute", "bring back", "put back" });
+        if (! named.isEmpty() && (unmute || muteIt || up || down) && roles.isEmpty())
+        {
+            for (const auto& role : named)
+            {
+                const auto ch = channelFor (role);
+                if (ch < 0) continue;
+                if (unmute) queue ("Bringing back the " + role, [this, ch] { tool ("mix", obj ({ { "channel", ch }, { "muted", false } })); });
+                else if (muteIt) queue ("Muting the " + role, [this, ch] { tool ("mix", obj ({ { "channel", ch }, { "muted", true } })); });
+                else
+                {
+                    const auto delta = up ? 0.1 : -0.12;
+                    queue ("Adjusting the " + role, [this, ch, delta] {
+                        const auto session = tool ("get_session", obj ({}));
+                        double volume = 0.78;
+                        if (const auto* list = session["channels"].getArray())
+                            for (const auto& c : *list)
+                                if ((int) c["channel"] == ch) volume = (double) c["volume"];
+                        tool ("mix", obj ({ { "channel", ch }, { "volume", juce::jlimit (0.05, 1.0, volume + delta) } }));
+                    });
+                }
+            }
+            juce::StringArray shown;
+            for (const auto& role : named)
+                shown.add (role == "bass" ? juce::String (styleById (s.style).bassSound) == "808" ? "808" : "bass" : role == "openhat" ? "open hat" : role);
+            said.add (juce::String (unmute ? "brought back" : muteIt ? "muted" : up ? "turned up" : "turned down") + " the " + shown.joinIntoString (" and "));
+            did = true;
+        }
+        if (hasAny (n, { "play", "play it", "let me hear", "lets hear" }) && ! did)
+        {
+            queue ("Playing", [this] { tool ("play", obj ({ { "what", "song" } })); });
+            say ("Playing it from the top.");
+            return;
+        }
+        if (hasAny (n, { "stop", "pause", "shut up" }) && ! did && tokens.size() <= 3)
+        {
+            queue ("Stopping", [this] { tool ("stop", obj ({})); });
+            say ("Stopped.");
+            return;
+        }
+        if (hasAny (n, { "undo", "go back", "revert" }) && ! did)
+        {
+            queue ("Undoing", [this] { tool ("undo", obj ({ { "steps", 1 } })); });
+            say ("Undid the last change. Say \"undo\" again to go further back.");
+            return;
+        }
+        if (did)
+        {
+            roles.removeDuplicates (false);
+            if (! roles.isEmpty())
+            {
+                renderParts (roles);
+                queue ({}, [this] { tool ("play", obj ({ { "what", "song" } })); });
+            }
+            const auto changes = said.joinIntoString (", ");
+            say ("Done: " + changes + ". " + juce::String (juce::Random().nextBool() ? "What next?" : "How's that feel?"));
+            return;
+        }
+    }
+
+    // a new beat
+    const auto style = findStyle (n);
+    auto s = specFromMessage (n, style);
+    const bool details = style.isNotEmpty() || ! s.moods.isEmpty() || s.chordSound.isNotEmpty() || s.melodySound.isNotEmpty() || s.bpm > 0 || s.root >= 0;
+    const bool surprise = hasAny (n, { "surprise me", "surprise", "anything", "random", "you pick", "your choice", "dealers choice" });
+
+    if (surprise)
+    {
+        juce::Random r;
+        s.style = styles()[(std::size_t) r.nextInt ((int) styles().size())].id;
+        m.spec = s;
+        build (true);
+        return;
+    }
+    if (details)
+    {
+        // a mood but no style: the closest style
+        if (style.isEmpty())
+        {
+            if (s.moods.contains ("love") || (s.moods.contains ("chill") && s.moods.contains ("sad"))) s.style = "rnb";
+            else if (s.moods.contains ("chill")) s.style = "lofi";
+            else if (s.moods.contains ("happy")) s.style = s.bpm > 0 && s.bpm < 100 ? "reggaeton" : "afrobeats";
+            else if (s.moods.contains ("eerie")) s.style = "drill";
+            else s.style = s.bpm >= 118 && s.bpm <= 128 ? "house" : "trap";
+        }
+        m.spec = s;
+        build (true);
+        return;
+    }
+    if (wantsBuild (n))
+    {
+        m.pending = true;
+        m.pendingSpec = s;
+        m.pendingSpec.style = "trap";
+        m.pendingSpec.moods = { "dark" };
+        say ("Let's cook. A few quick questions so it comes out right, or just say \"go\" and I'll use my picks:\n"
+             "1. Style, or artists it should feel like? (my pick: dark trap, like Metro Boomin)\n"
+             "2. Mood and tempo? (my pick: dark, 140 BPM)\n"
+             "3. Sounds? (my pick: piano chords, a bell melody, sliding 808s)\n"
+             "Tell me what it's for too (rapping, singing, a video) if you want. The more detail, the better it comes out.");
+        return;
+    }
+
+    say ("I didn't catch that one. " + capabilities());
+}
+
+void LocalBrain::build (bool fresh)
+{
+    auto& m = *mem;
+    auto& s = m.spec;
+    const auto& st = styleById (s.style);
+
+    // fill in the gaps from the style and the mood
+    if (s.bpm <= 0) s.bpm = st.bpm + (juce::Random (s.seed).nextInt (5) - 2);
+    if (s.scale < 0)
+    {
+        if (s.moods.contains ("eerie")) s.scale = juce::String (st.id) == "drill" ? phrygian : harmonicMinor;
+        else if (s.moods.contains ("happy")) s.scale = major;
+        else if (s.moods.contains ("dark") || s.moods.contains ("sad")) s.scale = st.scale == phrygian ? phrygian : minor;
+        else if (s.moods.contains ("love") || s.moods.contains ("chill")) s.scale = st.scale;
+        else s.scale = st.scale;
+    }
+    if (s.root < 0)
+    {
+        // keys producers reach for
+        static const int minorRoots[] = { 9, 4, 7, 2, 11, 0, 5, 1, 6 }; // A E G D B C F C# F#
+        static const int majorRoots[] = { 0, 7, 5, 2, 9, 10, 3, 4 };    // C G F D A Bb Eb E
+        juce::Random r (s.seed + 3);
+        s.root = isMinorScale (s.scale) ? minorRoots[r.nextInt (9)] : majorRoots[r.nextInt (8)];
+    }
+    if (s.moods.contains ("hype")) s.hatDensity = 2;
+    if (s.moods.contains ("chill") && s.hatDensity > 0 && ! s.moods.contains ("hype")) s.hatDensity = juce::jmin (s.hatDensity, 1);
+    if (s.swing < 0) s.swing = st.swing + (s.moods.contains ("bouncy") ? 0.12f : 0.0f);
+    if (s.chordSound.isEmpty()) s.chordSound = s.moods.contains ("epic") || s.moods.contains ("eerie") ? "strings" : st.chordSound;
+    if (s.melodySound.isEmpty() && ! s.noMelody) s.melodySound = (juce::String (st.melodySound).isEmpty() && ! s.wantMelody) ? juce::String() : juce::String (juce::String (st.melodySound).isEmpty() ? "pluck" : st.melodySound);
+    if (s.melodySound == s.chordSound) s.melodySound = s.chordSound == "piano" ? "bell" : "piano";
+
+    const bool newSet = fresh || ! m.built;
+    if (newSet)
+    {
+        m.channels.clear();
+        m.roleSound.clear();
+        m.sections.clear();
+        m.mixed = false;
+    }
+    m.context = "beat";
+
+    // the session: where the arrangement goes, the instruments that can load
+    if (newSet)
+        queue ("Looking at your session", [this] {
+            const auto session = tool ("get_session", obj ({}));
+            int endBar = 0, maxTrack = -1;
+            if (const auto* clips = session["playlist_pattern_clips"].getArray())
+                for (const auto& c : *clips)
+                {
+                    endBar = juce::jmax (endBar, (int) std::ceil ((double) c["start_bar"] + (double) c["bars"]));
+                    maxTrack = juce::jmax (maxTrack, (int) c["track"]);
+                }
+            mem->arrangeStartBar = endBar > 0 ? endBar + 1 : 0;
+            mem->arrangeTrack = maxTrack + 1;
+            if (! mem->catalogLoaded)
+            {
+                const auto all = tool ("find_instruments", obj ({ { "query", "" } }))["instruments"];
+                if (const auto* list = all.getArray())
+                    for (const auto& e : *list) mem->catalog[e["name"].toString().toLowerCase()] = e["instrument_id"].toString();
+                mem->catalogLoaded = true;
+            }
+        });
+    queue ("Setting the tempo to " + juce::String ((int) s.bpm) + " BPM", [this, bpm = s.bpm, swing = s.swing] {
+        tool ("set_tempo", obj ({ { "bpm", bpm } }));
+        tool ("set_swing", obj ({ { "amount", swing } }));
+    });
+
+    // the progression
+    {
+        const auto pool = progressionsFor (s.scale, st.extension, s.moods.contains ("sad"));
+        m.progression = pool[(std::size_t) juce::Random ((juce::int64) s.seed * 1000 + s.chordSeed).nextInt ((int) pool.size())];
+    }
+
+    // the instruments
+    juce::StringArray roles { "kick", st.backbeat, "hats" };
+    if (! st.openHats.empty()) roles.add ("openhat");
+    if (! st.percs.empty()) roles.add ("perc");
+    roles.addArray ({ "bass", "chords" });
+    if (s.melodySound.isNotEmpty()) roles.add ("melody");
+    for (const auto& role : roles)
+    {
+        juce::String soundId = role == "bass" ? juce::String (st.bassSound) : role == "chords" ? s.chordSound : role == "melody" ? s.melodySound : juce::String();
+        if (channelFor (role) >= 0 && m.roleSound[role] == soundId) continue;
+        const auto label = role == "bass" ? (soundId == "808" ? juce::String ("808") : juce::String ("bass")) : role == "chords" ? soundById (soundId).channelName
+                         : role == "melody" ? soundById (soundId).channelName : role == "openhat" ? juce::String ("open hat") : role;
+        queue ("Adding the " + label.toLowerCase(), [this, role, soundId] {
+            juce::String name, instrument, preset;
+            if (soundId.isNotEmpty())
+            {
+                const auto& snd = soundById (soundId);
+                name = snd.channelName;
+                for (auto inst : snd.instruments)
+                {
+                    const auto id = instrumentIdFor ({ inst });
+                    if (id.isNotEmpty())
+                    {
+                        instrument = id;
+                        if (juce::String (inst) == "Synth") preset = snd.preset;
+                        break;
+                    }
+                }
+                if (instrument.isEmpty())
+                {
+                    instrument = instrumentIdFor ({ "Synth" });
+                    preset = snd.preset;
+                }
+            }
+            else
+            {
+                static const std::map<juce::String, std::pair<const char*, const char*>> drums {
+                    { "kick", { "Kick", "Kick" } }, { "snare", { "Snare", "Snare" } }, { "clap", { "Clap", "Clap" } },
+                    { "hats", { "Hat", "Hats" } }, { "openhat", { "Hat", "Open Hat" } }, { "perc", { "Snare", "Perc" } } };
+                const auto it = drums.find (role);
+                if (it == drums.end()) return;
+                instrument = instrumentIdFor ({ it->second.first });
+                name = it->second.second;
+            }
+            if (instrument.isEmpty()) return;
+            auto in = obj ({ { "instrument_id", instrument }, { "name", name } });
+            if (preset.isNotEmpty()) in.getDynamicObject()->setProperty ("preset", preset);
+            const auto r = tool ("add_instrument", in);
+            if (r.hasProperty ("channel"))
+            {
+                mem->channels[role] = (int) r["channel"];
+                mem->roleSound[role] = soundId;
+            }
+        });
+    }
+
+    // the sections
+    if (newSet)
+    {
+        const bool melody = s.melodySound.isNotEmpty();
+        m.sections = {
+            { "Intro", -1, false, false, true, melody, false, 0, 0.75f },
+            { "Hook", -1, true, true, true, melody, true, 0, 1.0f },
+            { "Verse", -1, true, true, true, false, false, -1, 0.8f },
+            { "Outro", -1, false, false, true, melody, false, 0, 0.6f },
+        };
+        for (std::size_t i = 0; i < m.sections.size(); ++i)
+            queue ("Making the " + m.sections[i].name + " pattern", [this, i] {
+                auto& sec = mem->sections[i];
+                const auto r = tool ("new_pattern", obj ({ { "name", juce::String ("Sk@H ") + sec.name }, { "bars", 4 } }));
+                if (r.hasProperty ("pattern")) sec.pattern = (int) r["pattern"];
+            });
+    }
+    else
+    {
+        // (the sections' melody follows the request)
+        for (auto& sec : m.sections)
+            if (sec.name != "Verse") sec.melody = s.melodySound.isNotEmpty();
+    }
+
+    renderParts (roles);
+
+    // the mix
+    if (! m.mixed)
+    {
+        queue ("Mixing", [this] {
+            static const std::map<juce::String, std::pair<double, double>> levels {
+                { "kick", { 0.9, 0.0 } }, { "clap", { 0.78, 0.0 } }, { "snare", { 0.78, 0.0 } }, { "hats", { 0.55, 0.12 } },
+                { "openhat", { 0.42, -0.15 } }, { "perc", { 0.45, -0.22 } }, { "bass", { 0.86, 0.0 } }, { "chords", { 0.6, 0.0 } },
+                { "melody", { 0.66, 0.0 } } };
+            for (const auto& [role, channel] : mem->channels)
+            {
+                const auto it = levels.find (role);
+                if (it != levels.end()) tool ("mix", obj ({ { "channel", channel }, { "volume", it->second.first }, { "pan", it->second.second } }));
+            }
+            mem->mixed = true;
+            if (! mem->limiter)
+            {
+                const auto fx = tool ("find_effects", obj ({ { "query", "limiter" } }))["effects"];
+                juce::String id;
+                if (const auto* list = fx.getArray())
+                {
+                    for (auto preferred : { "Apex Limiter", "Limiter", "Fruity Limiter", "Pocket Limiter" })
+                        for (const auto& e : *list)
+                            if (id.isEmpty() && e["name"].toString() == preferred) id = e["effect_id"].toString();
+                    if (id.isEmpty() && ! list->isEmpty()) id = (*list)[0]["effect_id"].toString();
+                }
+                if (id.isNotEmpty() && ! tool ("add_effect", obj ({ { "mixer_track", 0 }, { "effect_id", id } })).hasProperty ("error")) mem->limiter = true;
+            }
+        });
+    }
+
+    // the arrangement
+    if (newSet)
+        queue ("Arranging the song", [this] {
+            const int order[] = { 0, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 3 }; // Intro, Hook x2, Verse x2, Hook x2, Verse x2, Hook x2, Outro
+            juce::Array<juce::var> clips;
+            int bar = mem->arrangeStartBar;
+            for (auto k : order)
+            {
+                const auto& sec = mem->sections[(std::size_t) k];
+                if (sec.pattern >= 0)
+                    clips.add (obj ({ { "pattern", sec.pattern }, { "start_bar", bar }, { "bars", 4 }, { "track", mem->arrangeTrack + k } }));
+                bar += 4;
+            }
+            tool ("arrange", obj ({ { "clips", clips } }));
+        });
+    queue ("Playing it", [this] { tool ("play", obj ({ { "what", "song" } })); });
+
+    // what I made
+    queue ({}, [this, fresh] {
+        auto& mm = *mem;
+        auto& sp = mm.spec;
+        const auto& sty = styleById (sp.style);
+        std::vector<Chord> chords;
+        for (auto d : mm.progression) chords.push_back (chordOf (sp.root, sp.scale, d, sty.extension));
+        juce::String text;
+        const auto mood = sp.moods.isEmpty() ? juce::String() : sp.moods.joinIntoString (", ") + " ";
+        text << (fresh ? "Here it is: " : "New version: ") << mood << sty.name << " at " << (int) sp.bpm << " BPM in " << keyName (sp.root, sp.scale);
+        if (sp.artist.isNotEmpty()) text << ", with a " << sp.artist << " feel";
+        text << ".\n- Drums: " << sty.feel << ".\n- Chords on " << juce::String (soundById (sp.chordSound).channelName).toLowerCase() << ": " << describeProgression (chords, sharpKey (sp.root, isMinorScale (sp.scale))) << ".";
+        if (sp.melodySound.isNotEmpty()) text << "\n- Melody on " << juce::String (soundById (sp.melodySound).channelName).toLowerCase() << ".";
+        text << "\n- Arranged: Intro, Hook, Verse, Hook, Verse, Hook, Outro (48 bars). Playing now.";
+        if (mm.errors > 0) text << "\n(Some steps didn't go through: " << mm.lastError << ")";
+        text << "\n\nWant the hats busier, the 808 louder, new chords, a new melody, or a different key? Cmd+Z undoes anything.";
+        mm.errors = 0;
+        mm.built = true;
+        say (text);
+    });
+}
+
+void LocalBrain::renderParts (const juce::StringArray& roles)
+{
+    for (std::size_t i = 0; i < mem->sections.size(); ++i)
+        for (const auto& role : roles)
+            queue (i == 0 ? juce::String ("Writing the ") + (role == "hats" ? "hats" : role == "bass" ? "808" : role) : juce::String(), [this, i, role] {
+                auto& m = *mem;
+                const auto& sec = m.sections[i];
+                const auto ch = channelFor (role);
+                if (sec.pattern < 0 || ch < 0) return;
+                const auto& sty = styleById (m.spec.style);
+                Composer c { sty, m.spec, m.spec.root, m.spec.scale, {} };
+                for (auto d : m.progression) c.chords.push_back (chordOf (m.spec.root, m.spec.scale, d, sty.extension));
+                while (c.chords.size() < 4) c.chords.push_back (c.chords.empty() ? chordOf (m.spec.root, m.spec.scale, 0, 3) : c.chords.back());
+                auto clear = [&] { tool ("clear_notes", obj ({ { "pattern", sec.pattern }, { "channel", ch } })); };
+                auto drums = [&] (const juce::String& stepsText, double velocity) {
+                    if (stepsText.isEmpty()) { clear(); return; }
+                    tool ("write_drums", obj ({ { "pattern", sec.pattern }, { "channel", ch }, { "steps", stepsText }, { "bars", 4 },
+                                                { "velocity", juce::jlimit (0.05, 1.0, velocity) }, { "mode", "replace" } }));
+                };
+                auto notes = [&] (const juce::Array<juce::var>& list) {
+                    if (list.isEmpty()) { clear(); return; }
+                    tool ("write_notes", obj ({ { "pattern", sec.pattern }, { "channel", ch }, { "notes", list }, { "mode", "replace" } }));
+                };
+                const auto level = sty.drumLevel;
+                if (role == "kick") sec.drums ? drums (c.kickSteps(), level) : clear();
+                else if (role == "clap" || role == "snare") sec.drums ? drums (c.backbeatSteps(), 0.9 * level) : clear();
+                else if (role == "hats") sec.drums ? drums (c.hatSteps (m.spec.hatDensity + sec.hatShift), 0.68 * level) : clear();
+                else if (role == "openhat") sec.drums && sec.openHat ? drums (c.pick (sty.openHats, m.spec.drumSeed), 0.5 * level) : clear();
+                else if (role == "perc") sec.drums ? drums (c.pick (sty.percs, m.spec.drumSeed), 0.45 * level) : clear();
+                else if (role == "bass") sec.bass ? notes (c.bass()) : clear();
+                else if (role == "chords") sec.chords ? notes (c.chordNotes (soundById (m.spec.chordSound))) : clear();
+                else if (role == "melody")
+                    sec.melody && m.spec.melodySound.isNotEmpty() ? notes (c.melody (soundById (m.spec.melodySound), sec.melodyLevel)) : clear();
+            });
+}
+
+void LocalBrain::flipDone (bool ok, const FlipResult& result)
+{
+    mem->flipRunning = false;
+    if (! ok) return;
+    mem->flipped = true;
+    mem->flip = result;
+    mem->context = "flip";
+    juce::String text = "Flipped \"" + result.name + "\".";
+    if (result.bpm > 0) text << " Tempo: " << juce::String (result.bpm, 1) << " BPM (the project follows it).";
+    if (result.key.isNotEmpty()) text << " Key: " << result.key << ".";
+    juce::StringArray parts;
+    for (const auto& [part, ch] : result.parts)
+        if (! part.startsWith ("drums")) parts.add (part);
+    text << "\nI split it into stems, turned them into MIDI and remade them with Scattah's instruments";
+    if (! parts.isEmpty()) text << " (" << parts.joinIntoString (", ") << " and the drums)";
+    text << ". The original audio is muted so you hear the remake; say \"unmute the original\" to compare.\n\n"
+            "Now remix it: \"make it drill\", \"new drums\", \"up 2 semitones\", \"in F minor\", \"tempo 150\". Everything is editable in the Piano Roll.";
+    say (text);
+}
+} // namespace lynx::skah

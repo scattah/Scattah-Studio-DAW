@@ -4,6 +4,7 @@
 #include "engine/RemoteControl.h"
 #include "engine/RemoteNotes.h"
 #include "ui/SkahMusic.h"
+#include "core/SynthPresets.h"
 
 #include <cmath>
 #include <stdexcept>
@@ -187,14 +188,74 @@ juce::var Tools::runTool (const juce::String& name, const juce::var& in)
         return obj ({ { instruments ? "instruments" : "effects", out }, { "total_matches", r["count"] } });
     }
 
+    if (name == "set_instrument")
+    {
+        // another instrument (and/or Synth preset) on an existing channel: its notes stay
+        const auto at = requiredInt (in, "channel");
+        if (at >= (int) engine.getSong().channels.size()) fail ("No channel " + juce::String (at));
+        if (in.hasProperty ("instrument_id"))
+            call ("instrument.replace", obj ({ { "channelIndex", at }, { "instrumentId", strArg (in, "instrument_id") } }));
+        if (in.hasProperty ("name"))
+            engine.editSong ([at, name = strArg (in, "name").toStdString()] (Song& s) {
+                if (at < (int) s.channels.size()) s.channels[(std::size_t) at].name = name;
+            });
+        juce::String presetApplied;
+        if (const auto preset = strArg (in, "preset"); preset.isNotEmpty())
+        {
+            if (engine.getSong().channels[(std::size_t) at].instrument != InstrumentKind::synth)
+                fail ("preset needs the built-in Synth instrument on that channel");
+            bool found = false;
+            for (const auto& [presetName, settings] : synthPresets())
+                if (juce::String (presetName).equalsIgnoreCase (preset))
+                {
+                    found = true;
+                    presetApplied = presetName;
+                    engine.editSong ([at, settings = settings] (Song& s) {
+                        if (at < (int) s.channels.size()) s.channels[(std::size_t) at].synth = settings;
+                    });
+                    break;
+                }
+            if (! found) fail ("Unknown Synth preset: " + preset);
+        }
+        return obj ({ { "channel", at }, { "name", juce::String (engine.getSong().channels[(std::size_t) at].name) }, { "preset", presetApplied } });
+    }
+
     if (name == "add_instrument")
     {
         juce::var args = obj ({ { "instrumentId", strArg (in, "instrument_id") } });
         if (in.hasProperty ("name")) args.getDynamicObject()->setProperty ("name", strArg (in, "name"));
         call ("channel.create", args);
+        const auto at = (int) engine.getSong().channels.size() - 1;
+        juce::String presetApplied;
+        if (const auto preset = strArg (in, "preset"); preset.isNotEmpty())
+        {
+            // (Synth's presets: core/SynthPresets.h; only on a channel that plays the built-in Synth)
+            if (engine.getSong().channels[(std::size_t) at].instrument != InstrumentKind::synth)
+                fail ("preset needs the built-in Synth instrument (the channel was added without it)");
+            bool found = false;
+            for (const auto& [presetName, settings] : synthPresets())
+                if (juce::String (presetName).equalsIgnoreCase (preset))
+                {
+                    found = true;
+                    presetApplied = presetName;
+                    engine.editSong ([at, settings = settings] (Song& s) {
+                        if (at < (int) s.channels.size()) s.channels[(std::size_t) at].synth = settings;
+                    });
+                    break;
+                }
+            if (! found) fail ("Unknown Synth preset: " + preset + " (808 Bass, Reese Bass, Lead, Supersaw, Pad, Pluck, Bell)");
+        }
         const auto s = session();
-        const auto count = s["channels"].size();
-        return obj ({ { "channel", count - 1 }, { "name", s["channels"][count - 1]["name"] } });
+        auto r = obj ({ { "channel", at }, { "name", s["channels"][at]["name"] } });
+        if (presetApplied.isNotEmpty()) r.getDynamicObject()->setProperty ("preset", presetApplied);
+        return r;
+    }
+
+    if (name == "set_swing")
+    {
+        const auto amount = (float) numArg (in, "amount", 0.0, 0.0, 1.0);
+        engine.editSong ([amount] (Song& s) { s.swing = amount; });
+        return obj ({ { "swing", amount } });
     }
 
     if (name == "set_tempo")
@@ -411,6 +472,8 @@ juce::String Tools::describe (const juce::String& name, const juce::var& in)
     if (name == "find_effects") return "Looking for effects: " + in["query"].toString();
     if (name == "add_instrument") return "Adding " + (in.hasProperty ("name") ? in["name"].toString() : juce::String ("an instrument"));
     if (name == "set_tempo") return "Setting the tempo to " + in["bpm"].toString() + " BPM";
+    if (name == "set_swing") return "Setting the swing";
+    if (name == "set_instrument") return "Changing the sound on channel " + in["channel"].toString();
     if (name == "new_pattern") return "Making a new pattern" + (in.hasProperty ("name") ? ": " + in["name"].toString() : juce::String());
     if (name == "write_drums") return "Programming drums on channel " + in["channel"].toString() + pattern;
     if (name == "write_notes") return "Writing notes on channel " + in["channel"].toString() + pattern;
@@ -444,8 +507,15 @@ juce::var Tools::definitions()
               schema (obj ({ { "query", prop ("string", "Words to match, e.g. 'kick', '808', 'bass', 'keys', 'pad', 'drum'. Empty lists everything.") } }), {})),
         tool ("add_instrument", "Add a new Channel Rack channel with an instrument from find_instruments. Returns its channel index.",
               schema (obj ({ { "instrument_id", prop ("string", "An instrument_id from find_instruments, exactly") },
-                             { "name", prop ("string", "The channel's name, e.g. 'Kick', '808', 'Hi-hat', 'Keys'") } }), { "instrument_id" })),
+                             { "name", prop ("string", "The channel's name, e.g. 'Kick', '808', 'Hi-hat', 'Keys'") },
+                             { "preset", prop ("string", "Only with the built-in 'Synth': its sound preset: '808 Bass', 'Reese Bass', 'Lead', 'Supersaw', 'Pad', 'Pluck' or 'Bell'") } }), { "instrument_id" })),
+        tool ("set_instrument", "Put another instrument (from find_instruments) and/or a built-in Synth preset on an existing channel, keeping its notes; or rename it.",
+              schema (obj ({ { "channel", prop ("integer", "Channel index") }, { "instrument_id", prop ("string", "An instrument_id from find_instruments") },
+                             { "preset", prop ("string", "With the built-in Synth: '808 Bass', 'Reese Bass', 'Lead', 'Supersaw', 'Pad', 'Pluck' or 'Bell'") },
+                             { "name", prop ("string", "A new channel name") } }), { "channel" })),
         tool ("set_tempo", "Set the song tempo.", schema (obj ({ { "bpm", prop ("number", "Beats per minute") } }), { "bpm" })),
+        tool ("set_swing", "Set the song's swing (delays the off-beat 16ths, for boom bap, lo-fi, R&B, afrobeats bounce): 0 straight, 0.2-0.35 a light groove, 0.5+ heavy.",
+              schema (obj ({ { "amount", prop ("number", "0 to 1") } }), { "amount" })),
         tool ("new_pattern", "Create a new pattern (a loop of notes for several channels, like FL Studio's patterns) and select it. Returns its index.",
               schema (obj ({ { "name", prop ("string", "e.g. 'Hook drums', 'Verse', 'Intro'") },
                              { "bars", prop ("integer", "Length in bars (e.g. 2, 4 or 8); 0 follows the notes") } }), {})),

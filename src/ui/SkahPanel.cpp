@@ -1,6 +1,8 @@
 #include "ui/SkahPanel.h"
 
 #include "ui/SkahBrain.h"
+#include "ui/SkahFlip.h"
+#include "ui/SkahLocal.h"
 #include "ui/SkahTools.h"
 #include "ui/Theme.h"
 #include "ui/ToolWindow.h"
@@ -17,9 +19,9 @@ std::atomic<int> workingPanels { 0 };
 // the prompts shown under an empty chat
 const char* starters[] = {
     "Dark trap beat, 140 BPM, eerie piano and hard 808s, like Metro Boomin",
-    "Make a UK drill beat with sliding 808s",
-    "Add a melody to my pattern",
-    "How do I use the Piano Roll?",
+    "Afrobeats in F major with guitar, like Burna Boy",
+    "Flip a sample",
+    "How do I record vocals?",
 };
 
 class Pill final : public juce::TextButton
@@ -39,18 +41,20 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
     AudioEngine& engine;
     skah::Tools tools;
     skah::Settings settings = skah::Settings::load();
-    std::unique_ptr<skah::Brain> brain;
+    std::unique_ptr<skah::Brain> brain;      // the Claude API (optional)
+    std::unique_ptr<skah::LocalBrain> local; // Sk@H's own free, offline brain (the default)
+    std::unique_ptr<skah::Flip> flip;
 
     juce::Label title, subtitle, status;
     juce::TextEditor transcript, input;
-    juce::TextButton send { "Send" }, stopButton { "Stop" }, newChat { "New chat" }, gear { "Settings" };
+    juce::TextButton send { "Send" }, stopButton { "Stop" }, newChat { "New chat" }, gear { "Settings" }, flipButton { "Flip a sample" };
     juce::OwnedArray<Pill> starterButtons;
 
     // settings view
     juce::Component settingsView;
-    juce::Label keyLabel, modelLabel, keyHelp;
+    juce::Label engineLabel, keyLabel, modelLabel, keyHelp;
     juce::TextEditor keyField;
-    juce::ComboBox modelBox;
+    juce::ComboBox engineBox, modelBox;
     juce::TextButton saveSettings { "Save" }, cancelSettings { "Cancel" };
     juce::HyperlinkButton getKey { "Get an API key at console.anthropic.com", juce::URL ("https://console.anthropic.com/settings/keys") };
     bool showingSettings = false;
@@ -66,11 +70,24 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
                 [this] (const juce::String& a) { setStatus (a + "..."); activity (a); },
                 [this] (const juce::String& err) { append ("Sk@H", err, theme::colour::warning); },
                 [this] { setBusy (false); } });
+        local = std::make_unique<skah::LocalBrain> (
+            [this] (const juce::String& name, const juce::var& in) { return tools.run (name, in); },
+            skah::LocalBrain::Callbacks {
+                [this] (const juce::String& t) { append ("Sk@H", t, theme::colour::textPrimary); },
+                [this] (const juce::String& a) { setStatus (a + "..."); activity (a); },
+                [this] (const juce::String& err) { append ("Sk@H", err, theme::colour::warning); },
+                [this] { setBusy (false); } });
+        flip = std::make_unique<skah::Flip> (
+            e, [this] (const juce::String& name, const juce::var& in) { return tools.run (name, in); },
+            [this] (const juce::String& t) { append ("Sk@H", t, theme::colour::textPrimary); },
+            [this] (const juce::String& a) { setStatus (a + "..."); activity (a); },
+            [this] (bool ok, const skah::FlipResult& r) { local->flipDone (ok, r); setStatus ({}); });
+        local->startFlip = [this] (bool chooseFile, bool useStems) { flip->start (chooseFile, useStems); };
 
         title.setText ("Sk@H", juce::dontSendNotification);
         title.setFont (theme::font (22.0f, true));
         title.setColour (juce::Label::textColourId, skahRed);
-        subtitle.setText ("Your producer. Ask for a beat, a change, or how to do anything.", juce::dontSendNotification);
+        subtitle.setText ("Your producer. Free and offline: beats, tweaks, sample flips, how-tos.", juce::dontSendNotification);
         subtitle.setFont (theme::font (13.0f));
         subtitle.setColour (juce::Label::textColourId, theme::colour::textSecondary);
         status.setFont (theme::font (12.5f));
@@ -97,15 +114,24 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
 
         send.setColour (juce::TextButton::buttonColourId, skahRed);
         send.onClick = [this] { submit(); };
-        stopButton.onClick = [this] { brain->stop(); setStatus ("Stopping after this step..."); };
+        stopButton.onClick = [this] { brain->stop(); local->stop(); setStatus ("Stopping after this step..."); };
+        flipButton.onClick = [this] {
+            if (busy()) return;
+            append ("You", "Flip a sample", theme::colour::textPrimary);
+            setBusy (true);
+            local->send ("flip a sample");
+        };
         newChat.onClick = [this] {
             brain->newChat();
+            local->newChat();
             transcript.clear();
             greet();
             setBusy (false);
         };
         gear.onClick = [this] { showSettings (true); };
-        for (auto* b : { &send, &stopButton, &newChat, &gear }) owner.addAndMakeVisible (b);
+        flipButton.setColour (juce::TextButton::buttonColourId, theme::colour::bg4);
+        flipButton.setTooltip ("Pick an audio file: Sk@H splits it into stems, turns them into MIDI and remakes it with Scattah's instruments");
+        for (auto* b : { &send, &stopButton, &newChat, &gear, &flipButton }) owner.addAndMakeVisible (b);
 
         for (const auto* s : starters)
         {
@@ -115,10 +141,15 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
         }
 
         // settings view
-        keyLabel.setText ("Anthropic API key", juce::dontSendNotification);
-        modelLabel.setText ("Model", juce::dontSendNotification);
-        keyHelp.setText ("Sk@H thinks with Claude, by Anthropic. Paste your API key here; it stays on this Mac, in "
-                         "Scattah Studio's settings. Each request uses a little API credit (usually a few cents a beat).",
+        engineLabel.setText ("Sk@H's brain", juce::dontSendNotification);
+        engineBox.addItem ("Built in: free, offline, no key (recommended)", 1);
+        engineBox.addItem ("Claude API: understands anything, needs a paid key", 2);
+        engineBox.setTitle ("Sk@H's brain");
+        keyLabel.setText ("Anthropic API key (only for the Claude option)", juce::dontSendNotification);
+        modelLabel.setText ("Claude model", juce::dontSendNotification);
+        keyHelp.setText ("Sk@H's built-in brain is free and runs on this Mac with no internet. Optionally, Sk@H can think with Claude "
+                         "(by Anthropic) instead, which understands any request but costs API credit (roughly 15 to 40 cents a beat). "
+                         "The key stays on this Mac.",
                          juce::dontSendNotification);
         keyHelp.setFont (theme::font (13.0f));
         keyHelp.setColour (juce::Label::textColourId, theme::colour::textSecondary);
@@ -130,6 +161,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
         modelBox.setTitle ("Model");
         saveSettings.setColour (juce::TextButton::buttonColourId, skahRed);
         saveSettings.onClick = [this] {
+            settings.engine = engineBox.getSelectedId() == 2 ? "claude" : "local";
             settings.apiKey = keyField.getText().trim();
             const auto index = modelBox.getSelectedItemIndex();
             if (index >= 0) settings.model = skah::modelChoices()[(std::size_t) index].id;
@@ -137,7 +169,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
             showSettings (false);
         };
         cancelSettings.onClick = [this] { showSettings (false); };
-        for (juce::Component* c : { (juce::Component*) &keyLabel, (juce::Component*) &modelLabel, (juce::Component*) &keyHelp,
+        for (juce::Component* c : { (juce::Component*) &engineLabel, (juce::Component*) &engineBox, (juce::Component*) &keyLabel, (juce::Component*) &modelLabel, (juce::Component*) &keyHelp,
                                     (juce::Component*) &keyField, (juce::Component*) &modelBox, (juce::Component*) &saveSettings,
                                     (juce::Component*) &cancelSettings, (juce::Component*) &getKey })
             settingsView.addAndMakeVisible (c);
@@ -145,16 +177,18 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
 
         greet();
         setBusy (false);
-        if (settings.apiKey.isEmpty())
-            showSettings (true);
     }
+
+    bool useClaude() const { return settings.engine == "claude" && settings.apiKey.isNotEmpty(); }
+    bool busy() const { return brain->busy() || local->busy(); }
 
     void greet()
     {
-        append ("Sk@H", "Yo, I'm Sk@H, your producer. Tell me what we're making, and the more you tell me the better it comes out: the style, "
-                        "artists it should feel like, the mood, tempo, key, the sounds you want, and what it's for. I'll build it right here in "
-                        "your session, then we keep tweaking it together. Say \"surprise me\" and I'll just go.\n\nYou can also ask me how to do "
-                        "anything in Scattah Studio. Everything I do can be undone (Cmd+Z).",
+        append ("Sk@H", "Yo, I'm Sk@H, your producer, built into Scattah Studio: free, offline, no account. Tell me what we're making, and the more "
+                        "you tell me the better it comes out: the style, artists it should feel like, the mood, tempo, key and the sounds you want. "
+                        "I'll build it right here in your session, then we keep tweaking it together. Say \"surprise me\" and I'll just go.\n\n"
+                        "Got a sample? Hit \"Flip a sample\": I'll split it into stems, turn them into MIDI and remake it with Scattah's instruments. "
+                        "You can also ask me how to do anything in Scattah Studio. Everything I do can be undone (Cmd+Z).",
                 theme::colour::textPrimary);
     }
 
@@ -193,7 +227,8 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
         send.setEnabled (! busy);
         stopButton.setEnabled (busy);
         input.setReadOnly (false);
-        setStatus (busy ? "Sk@H is working..." : (settings.apiKey.isEmpty() ? "Add your API key in Settings to start." : ""));
+        setStatus (busy ? "Sk@H is working..." : (settings.engine == "claude" && settings.apiKey.isEmpty() ? "Claude is picked but has no key: using the built-in brain." : ""));
+        flipButton.setEnabled (! busy);
         for (auto* p : starterButtons) p->setVisible (! busy && ! showingSettings && transcriptIsJustTheGreeting());
         owner.resized();
     }
@@ -203,16 +238,14 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
     void submit()
     {
         const auto text = input.getText().trim();
-        if (text.isEmpty() || brain->busy()) return;
-        if (settings.apiKey.isEmpty())
-        {
-            showSettings (true);
-            return;
-        }
+        if (text.isEmpty() || busy()) return;
         input.clear();
         append ("You", text, theme::colour::textPrimary);
         setBusy (true);
-        brain->send (text, {}, settings);
+        if (useClaude())
+            brain->send (text, {}, settings);
+        else
+            local->send (text);
     }
 
     void textEditorReturnKeyPressed (juce::TextEditor&) override { submit(); }
@@ -222,6 +255,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
         showingSettings = show;
         if (show)
         {
+            engineBox.setSelectedId (settings.engine == "claude" ? 2 : 1, juce::dontSendNotification);
             keyField.setText (settings.apiKey, false);
             int index = 0;
             for (std::size_t i = 0; i < skah::modelChoices().size(); ++i)
@@ -232,8 +266,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
         for (juce::Component* c : { (juce::Component*) &transcript, (juce::Component*) &input, (juce::Component*) &send,
                                     (juce::Component*) &stopButton, (juce::Component*) &newChat })
             c->setVisible (! show);
-        setBusy (brain->busy());
-        if (show) keyField.grabKeyboardFocus();
+        setBusy (busy());
     }
 
     void layout (juce::Rectangle<int> r)
@@ -243,6 +276,9 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
         gear.setBounds (header.removeFromRight (84).reduced (0, 2));
         header.removeFromRight (6);
         newChat.setBounds (header.removeFromRight (90).reduced (0, 2));
+        header.removeFromRight (6);
+        flipButton.setBounds (header.removeFromRight (116).reduced (0, 2));
+        flipButton.setVisible (! showingSettings);
         title.setBounds (header);
         subtitle.setBounds (r.removeFromTop (22));
         r.removeFromTop (8);
@@ -250,7 +286,10 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
         {
             settingsView.setBounds (r);
             auto s = settingsView.getLocalBounds();
-            keyHelp.setBounds (s.removeFromTop (64));
+            engineLabel.setBounds (s.removeFromTop (22));
+            engineBox.setBounds (s.removeFromTop (32).withWidth (juce::jmin (440, s.getWidth())));
+            s.removeFromTop (10);
+            keyHelp.setBounds (s.removeFromTop (72));
             s.removeFromTop (8);
             keyLabel.setBounds (s.removeFromTop (22));
             keyField.setBounds (s.removeFromTop (34));
