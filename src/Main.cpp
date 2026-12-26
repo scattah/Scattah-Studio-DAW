@@ -240,6 +240,7 @@ namespace juce { extern bool lynxXdndRelayOn; unsigned long lynxXdndRelayTargetF
 #include "core/ExtrasDefaults.h"
 #include "core/ExtrasDefaults.h" // round 190qk (--selftest extras190qk)
 #include "ui/Notices.h" // round 190qx (--selftest optionsux190qx)
+#include "ui/SkahTools.h" // (--skahtest: Sk@H's tools)
 #include "ui/HowTo.h"
 #include "ui/ExtendedHintPanel.h"
 #include "core/FlSettings.h"
@@ -1674,6 +1675,22 @@ public:
             const auto i = args.indexOf ("--picturetest");
             juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
             runPictureTest (juce::File (args[i + 1].unquoted()), i + 2 < args.size() ? juce::File (args[i + 2].unquoted()) : juce::File());
+            return;
+        }
+
+        if (args.contains ("--skahtest"))
+        {
+            // Scattah Studio --skahtest report.txt: Sk@H's tools build a whole beat on an engine with no window and no
+            // audio device (ui/SkahTools.h); the report's first line is OK or FAIL
+            const auto report = juce::File::getCurrentWorkingDirectory().getChildFile (args[args.indexOf ("--skahtest") + 1].unquoted());
+            juce::String result;
+            {
+                lynx::AudioEngine skahEngine (false);
+                result = lynx::skah::Tools::selfTest (skahEngine);
+            }
+            report.replaceWithText (result);
+            setApplicationReturnValue (result.startsWith ("OK") ? 0 : 1);
+            quit();
             return;
         }
 

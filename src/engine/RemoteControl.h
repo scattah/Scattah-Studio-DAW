@@ -25,8 +25,25 @@ public:
     static void setExtension (juce::StringArray operations, Extension handler);
 
 private:
+    friend class LocalControl;
     struct Impl;
     explicit RemoteControl (std::unique_ptr<Impl>);
     std::unique_ptr<Impl> impl;
+};
+
+// Sk@H, Scattah Studio's built-in producer (ui/Skah.h): the same operations as Remote Control, called in process, with
+// no listener, discovery file or token. `call` fills the project, epoch and revision guards from the project as it is
+// now (the producer acts on what the person sees), stops playback first where an edit needs it, and returns Remote
+// Control's own result shape: {"ok":true,"result":…} or {"ok":false,"error":…,"code":…}. Message thread.
+class LocalControl final
+{
+public:
+    explicit LocalControl (AudioEngine&, std::function<juce::String()> projectName = {});
+    ~LocalControl();
+    juce::var call (const juce::String& op, const juce::var& args);
+
+private:
+    struct Holder;
+    std::unique_ptr<Holder> holder;
 };
 } // namespace lynx

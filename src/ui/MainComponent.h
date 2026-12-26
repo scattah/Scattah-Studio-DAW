@@ -40,6 +40,7 @@
 #include "ui/SupportLynx.h"
 #include "ui/LiveSessionUi.h"
 #include "ui/HintBar.h"
+#include "ui/SkahPanel.h"
 #include "ui/Splash.h"
 #include "ui/FrameTicker.h"
 #include "ui/Motion.h"
@@ -1313,6 +1314,7 @@ private:
     // hint bar: what the control under the mouse does, its live value, and markers for
     // "can be automated" and "has a right-click menu"
     ui::HintBar hintBar;
+    SkahLogoButton skahLogo { engine }; // Scattah Studio: the disc at the top-left corner opens Sk@H (ui/SkahPanel.h)
     ui::TweakReadout tweakReadout; // FL's Tools › Last tweaked, at the hint bar's right end (round 162d)
     void refreshTweakReadout();
     void updateHoverValue (juce::Component* hovered, const ui::Hint& hint, bool live, std::optional<juce::Point<float>> mouseAt);

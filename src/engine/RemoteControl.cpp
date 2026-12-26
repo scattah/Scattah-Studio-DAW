@@ -638,6 +638,54 @@ struct RemoteControl::Impl final : juce::Thread
     juce::String token;
 };
 
+struct LocalControl::Holder
+{
+    std::shared_ptr<RemoteControl::Impl::State> state;
+};
+
+LocalControl::LocalControl (AudioEngine& engine, std::function<juce::String()> projectName)
+    : holder (std::make_unique<Holder>())
+{
+    if (! projectName) projectName = [] { return juce::String(); };
+    holder->state = std::make_shared<RemoteControl::Impl::State> (engine, std::move (projectName), std::function<juce::String()> {});
+}
+
+LocalControl::~LocalControl() = default;
+
+juce::var LocalControl::call (const juce::String& op, const juce::var& argsIn)
+{
+    jassert (juce::MessageManager::getInstance()->isThisTheMessageThread());
+    auto& state = *holder->state;
+    auto& engine = state.engine;
+    static const juce::StringArray reads { "api.describe", "status", "changes", "session.inspect", "device.state", "project.read",
+        "pattern.notes", "plugin.inspect", "effect.catalog", "instrument.catalog", "playlist.inspect", "transport.play", "transport.stop" };
+    // (these edits may run during playback, as in Remote Control; every other edit needs the transport stopped)
+    static const juce::StringArray whilePlaying { "tempo.set", "mixer.set", "channel.set" };
+    try
+    {
+        auto args = argsIn.getDynamicObject() != nullptr ? argsIn.clone() : juce::var (new juce::DynamicObject());
+        if (! reads.contains (op))
+        {
+            if (! whilePlaying.contains (op) && engine.getTransport().playing.load())
+                engine.stop();
+            auto* properties = args.getDynamicObject();
+            properties->setProperty ("expectedProjectId", text (engine.getSong().projectId));
+            properties->setProperty ("expectedEpoch", state.controlEpoch);
+            properties->setProperty ("expectedRevision", (juce::int64) engine.getSongStamp());
+        }
+        auto result = state.dispatch (op, args, [] { return false; });
+        if (auto* properties = result.getDynamicObject())
+        {
+            state.observe (op);
+            if (! properties->hasProperty ("revision")) properties->setProperty ("revision", (juce::int64) engine.getSongStamp());
+        }
+        return success (std::move (result));
+    }
+    catch (const RemoteError& e) { return failure (e.what(), e.code, e.uncertain); }
+    catch (const std::exception& e) { return failure (e.what()); }
+    catch (...) { return failure ("Control operation failed"); }
+}
+
 RemoteControl::RemoteControl (std::unique_ptr<Impl> value) : impl (std::move (value)) {}
 RemoteControl::~RemoteControl() = default;
 

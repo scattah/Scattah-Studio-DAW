@@ -1,4 +1,5 @@
 #include "ui/AutoLookEditor.h"
+#include "ui/SkahPanel.h" // Sk@H, Scattah Studio's built-in producer
 #include "core/StartupGuard.h" // round 190vu (issue #433): the safe start
 #include "ui/FlMods.h"
 #include "ui/ReusedPaths.h" // round 190vf (QUEUE-0.1.34 #16)
@@ -1037,7 +1038,7 @@ MainComponent::MainComponent (AudioEngine& e, bool restoreUserSettings)
     for (auto* c : std::initializer_list<juce::Component*> { &newButton, &openButton, &saveButton, &exportButton, &undoButton, &redoButton, &audioEditorButton, &playButton, &stopButton,
                                                              &recordButton, &recordMenuButton, &patternModeButton, &songModeButton, &metronomeButton, &typingPianoButton, &countInButton, &waitInputButton,
                                                              &blendButton, &tapTempoButton, &loopRecordButton, &stepEditButton, &punchButton, &tempoDisplay, &patternBox, &newPatternButton, &patternMenuButton, &pluginPickerButton, &timeDisplay,
-                                                             &songPosition, &masterVolume, &masterPitch, &perfMeter, &chordPanel, &keyPanel, &output, &hintBar, &tweakReadout, &workspace, &midiLight,
+                                                             &songPosition, &masterVolume, &masterPitch, &perfMeter, &chordPanel, &keyPanel, &output, &hintBar, &skahLogo, &tweakReadout, &workspace, &midiLight,
                                                              &multilinkButton, &linkToggle })
     {
         addAndMakeVisible (c);
@@ -2202,13 +2203,22 @@ void MainComponent::resized()
         put (menuBar, menu);
         titleArea = {};
         paletteButton.setVisible (false);
-        placeHintBar (row.withTrimmedLeft (menu.getWidth() + 12).withWidth (juce::jmin (900, row.getWidth() - menu.getWidth() - 12)).reduced (0, 1));
+        auto hintRow = row.withTrimmedLeft (menu.getWidth() + 12).withWidth (juce::jmin (900, row.getWidth() - menu.getWidth() - 12)).reduced (0, 1);
+        skahLogo.setBounds (hintRow.removeFromLeft (hintRow.getHeight())); // (Sk@H's disc, before the hint)
+        hintRow.removeFromLeft (4);
+        placeHintBar (hintRow);
         fixedToolbarArea = bar;
     }
     else
     {
         laidOutHint = hintWidth; // (round 190ss: the edit mode's grip starts from it)
         auto column = take (hintWidth);
+        // Scattah Studio: Sk@H's disc in the top-left corner, as tall as the two rows beside it (click: Sk@H's chat)
+        {
+            const auto discSide = juce::jlimit (24, 80, row2 + h - row1);
+            skahLogo.setBounds (column.removeFromLeft (discSide).withY (row1).withHeight (row2 + h - row1).withSizeKeepingCentre (discSide, discSide));
+            column.removeFromLeft (6);
+        }
         const auto menu = column.withY (row1).withHeight (h).removeFromLeft (juce::jmin (menuWidth + 8, column.getWidth()));
         put (menuBar, menu);
         titleArea = column.withY (row1).withHeight (h).withTrimmedLeft (menu.getWidth() + 12).withTrimmedRight (4);
@@ -13085,7 +13095,9 @@ juce::PopupMenu MainComponent::buildBarMenu (int barIndex, const juce::String&)
 
     if (index == 11)
     {
-        // FL's TOOLS menu, with the tools LYNX has (REA round 139)
+        // FL's TOOLS menu, with the tools LYNX has (REA round 139); first, Sk@H, Scattah Studio's built-in producer
+        menu.addItem (juce::String ("Sk@H producer..."), [this] { SkahPanel::open (engine); });
+        menu.addSeparator();
         menu.addItem (tr ("Browser find") + shortcutText ("browser.search"), [this] {
             showPanel (Panel::browser);
             browser.focusSearch();
