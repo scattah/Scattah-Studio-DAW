@@ -34,6 +34,7 @@
 #include "core/FlpImport.h"
 #include "engine/FlStudio.h"
 #include "core/FlEffects.h"
+#include "core/ChainPresets.h"
 #include "core/ProjectContents.h"
 #include "core/FruityVocoder.h"
 #include "core/LiveInput.h"
@@ -4590,6 +4591,29 @@ juce::PopupMenu MixerStrips::buildMenu (int t)
     ui::addItemHeader (menu, several ? juce::String() : t == 0 ? tr ("Master") : isCurrent ? tr ("Mixer track (Current)") : tr ("Mixer track {0}", { juce::String (t) }),
                        several ? tr ("Mixer tracks ({0} selected)", { juce::String ((int) targets.size()) }) : trackName,
                        song.mixer[(std::size_t) t].colour != 0 ? juce::Colour (song.mixer[(std::size_t) t].colour) : juce::Colour(), rename);
+
+    // Scattah: the chain presets on any insert (AutoPitch, vocal chains, Master it...), as the Simple layout's preset box
+    {
+        juce::PopupMenu presets;
+        const auto current = song.mixer[(std::size_t) t].chainPreset;
+        for (const auto* category : chains::categories())
+        {
+            // the master track lists its Master chains first
+            if (t == 0 && std::string (category) != "Master")
+                continue;
+            juce::PopupMenu sub;
+            for (const auto& p : chains::factory())
+                if (std::string (p.category) == category)
+                    sub.addItem (juce::String::fromUTF8 (p.name) + juce::String::fromUTF8 (" \xe2\x80\x94 ") + juce::String::fromUTF8 (p.description), true,
+                                 current == p.name, [this, t, name = std::string (p.name)] {
+                                     if (const auto* pr = chains::find (name); pr != nullptr && t < (int) engine.getSong().mixer.size())
+                                         engine.editSongStructural ([t, pr] (Song& s) { chains::apply (s, t, *pr); });
+                                 });
+            presets.addSubMenu (juce::String::fromUTF8 (category), sub);
+        }
+        menu.addSubMenu (t == 0 ? juce::String ("Master it (Scattah presets)") : juce::String ("Scattah presets: AutoPitch, vocals..."), presets);
+        menu.addSeparator();
+    }
 
     // FL's first section: name and colour (REA_rodada115)
     menu.addItem (tr ("Rename, color and icon...") + "\tF2", rename); // (FL's text; round 190ng: the dialog sets the icon too)

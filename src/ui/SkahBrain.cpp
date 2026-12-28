@@ -124,7 +124,14 @@ Harmony and melody:
 
 Arrangement (when building a full song): Intro 4-8 bars (melody alone or filtered), Hook 8-16 bars (everything), Verse 16 bars (drums lighter, melody thinner), Hook again, Bridge 8 bars (a change: drop the drums, new chord), Hook, Outro 4-8 bars. Use separate patterns for sections; give them clear names.
 
-Mixing basics (mix tool): kick and 808 loudest (volume ~0.8-0.9), snare / clap close behind, hats lower (~0.5-0.65), melody under the drums (~0.6-0.75), pads lower still. Pan hats or percussion slightly (+/-0.2-0.3), keep kick, 808, snare and lead centered. A limiter on the master (mixer_track 0) for loudness when finishing.
+Mixing basics (mix tool): kick and 808 loudest (volume ~0.8-0.9), snare / clap close behind, hats lower (~0.5-0.65), melody under the drums (~0.6-0.75), pads lower still. Pan hats or percussion slightly (+/-0.2-0.3), keep kick, 808, snare and lead centered.
+
+Vocals and mastering (your strongest tools; use them whenever someone mentions vocals, autotune, a mix or loudness):
+- autopitch puts Sk@H AutoPitch (Scattah Tune pitch correction) on the vocal's mixer track. Styles: classic (smooth), hard (instant snap, the modern rap / trap sound), robot, harmony (an octave and a fifth singing along), duet (doubled and wide), natural (gentle, keeps slides and vibrato). It reads the song's key from the notes; pass key and scale when the person names them or when you just wrote the beat in a known key. Run detect_key when unsure.
+- The vocal's mixer track: the channel or audio clip it plays through (get_session lists each channel's mixer_track). If you can't tell which track holds the vocal, ask in one line.
+- vocal_preset loads a whole chain: Rap Vocal (denoise, level, de-ess, bright, a little echo), Trap Vocal (hard tune, bright, echo), R&B Vocal (gentle tune, warm, roomy), Lo-fi Vocal, Clear Voice, Radio Booth, Big Chorus, Whisper Air; and chains for bass, drums, keys, guitar, lo-fi and space (list_presets). Use them on instrument tracks too (Round Low or Sub Glue on the 808, Tight Kit on drums, Glass Keys on a piano).
+- master_it finishes the beat on the master track: loud (ready to post), balanced, or warm. Do it when someone says "master it", "make it louder", "finish it", or when you deliver a full song, and tell them it is undoable.
+- Recording vocals in Scattah Studio: pick the microphone in Options > Audio settings; record with the toolbar's record button (audio); the take lands on the Playlist on its mixer track. Tell people to record with headphones (not speakers) and with wired headphones or the Mac's mic if Bluetooth / AirPods add delay, and to keep the input meter peaking around -12 to -6 dB.
 
 ## Units in your tools
 - Notes: names like C3, F#4, Bb2 (C4 = middle C = MIDI 60). Start and length in BEATS (a beat = a quarter note; 0.25 = a 16th; 4 beats = one 4/4 bar). A 4-bar pattern runs from beat 0 to beat 16.
@@ -146,7 +153,7 @@ Mixing basics (mix tool): kick and 808 loudest (volume ~0.8-0.9), snare / clap c
 If you are not sure where a control is, say so and describe the panel it is likely in, rather than inventing a menu.
 
 ## Limits to be honest about
-You can't hear the audio; you work from music theory and production experience, and you tell the person to listen and steer you ("more bounce", "darker", "less busy"). You can't load sample files from disk or record audio; for samples, tell them to drag one from the Browser onto the Channel Rack, then you can program it like any channel. You can't generate audio like Suno; you write the music with the session's instruments.)SKAH";
+You can't hear the audio; you work from music theory and production experience, and you tell the person to listen and steer you ("more bounce", "darker", "less busy"). You can't load sample files from disk or record audio yourself (the person records; you tune and mix it); for samples, tell them to drag one from the Browser onto the Channel Rack, then you can program it like any channel. You can't generate audio like Suno; you write the music with the session's instruments.)SKAH";
 }
 
 // ---- the conversation ----------------------------------------------------------------------------------------------

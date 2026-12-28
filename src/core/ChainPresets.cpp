@@ -96,6 +96,47 @@ const std::vector<Preset>& factory()
         { "Worn Cassette", "Lo-fi", TR_NOOP ("Soft highs and a short room"), 0.90f,
           { knob (warm, 0.65f), knob (level, 0.35f), knob (room, 0.20f) } },
 
+        // Sk@H AutoPitch: Scattah Tune in the styles people ask for, on the Chromatic scale (the nearest note, so it fits any
+        // key; set Key / Scale on the Tune, or let Sk@H set them from the song). Retune is 400·v² ms.
+        { "AutoPitch Classic", "AutoPitch", TR_NOOP ("The classic tuned vocal: smooth and in tune"), 1.0f,
+          { plain (K::lynxTune, 1.0f, { { "Scale", 0.0f }, { "Retune", 0.25f }, { "Humanize", 0.15f } }), knob (level, 0.40f), knob (room, 0.15f) } },
+        { "AutoPitch Hard", "AutoPitch", TR_NOOP ("Instant snap, the modern rap sound"), 1.0f,
+          { plain (K::lynxTune, 1.0f, { { "Scale", 0.0f }, { "Retune", 0.0f }, { "Humanize", 0.0f } }), plain (K::hushDeEsser, 1.0f),
+            knob (level, 0.50f), knob (echo, 0.15f) } },
+        { "AutoPitch Robot", "AutoPitch", TR_NOOP ("Snapped and robotic"), 1.0f,
+          { plain (K::lynxTune, 1.0f, { { "Scale", 0.0f }, { "Retune", 0.0f } }), plain (K::voiceShift, 1.0f, { { "Mode", 1.0f }, { "Mix", 0.35f } }),
+            knob (level, 0.55f) } },
+        { "AutoPitch Big Harmony", "AutoPitch", TR_NOOP ("Tuned, with an octave and a fifth singing along"), 1.0f,
+          { plain (K::lynxTune, 1.0f, { { "Scale", 0.0f }, { "Retune", 0.2f } }), plain (K::geminiDoubler, 0.35f, { { "V1 octave", 1.0f } }),
+            plain (K::voiceShift, 1.0f, { { "Pitch", 19.0f / 24.0f }, { "Mix", 0.28f } }), knob (room, 0.30f) } },
+        { "AutoPitch Duet", "AutoPitch", TR_NOOP ("Tuned and doubled, wide"), 1.0f,
+          { plain (K::lynxTune, 1.0f, { { "Scale", 0.0f }, { "Retune", 0.22f } }), plain (K::geminiDoubler, 0.50f), knob (room, 0.20f) } },
+        { "AutoPitch Natural", "AutoPitch", TR_NOOP ("Gentle: keeps your slides and vibrato"), 1.0f,
+          { plain (K::lynxTune, 1.0f, { { "Scale", 0.0f }, { "Retune", 0.45f }, { "Humanize", 0.60f }, { "Flex-Tune", 0.40f } }),
+            knob (level, 0.35f) } },
+
+        { "Rap Vocal", "Voice", TR_NOOP ("Clean, upfront and punchy"), 1.0f,
+          { plain (K::quellDenoiser, 1.0f), knob (level, 0.55f), plain (K::hushDeEsser, 1.0f), knob (brighter, 0.25f), knob (echo, 0.12f) } },
+        { "Trap Vocal", "Voice", TR_NOOP ("Tuned hard, bright, with echo"), 1.0f,
+          { plain (K::lynxTune, 1.0f, { { "Scale", 0.0f }, { "Retune", 0.0f } }), knob (level, 0.55f), knob (brighter, 0.35f), knob (echo, 0.25f),
+            knob (room, 0.20f) } },
+        { "R&B Vocal", "Voice", TR_NOOP ("Smooth, warm and roomy"), 1.0f,
+          { plain (K::lynxTune, 1.0f, { { "Scale", 0.0f }, { "Retune", 0.40f }, { "Humanize", 0.50f } }), knob (level, 0.40f), knob (warm, 0.20f),
+            knob (room, 0.35f), knob (echo, 0.20f) } },
+        { "Lo-fi Vocal", "Voice", TR_NOOP ("Dusty, warm and far"), 1.0f,
+          { knob (warm, 0.60f), plain (K::lofi, 0.35f, { { "Rate", 0.30f }, { "Bits", 0.25f } }), knob (room, 0.25f) } },
+
+        // Master it: for the master track. Compressor -10 dB at 2:1 (glue), then the Apex Limiter into a -0.3 dB ceiling.
+        { "Master Loud", "Master", TR_NOOP ("Loud and punchy, ready to post"), 1.0f,
+          { plain (K::compressor, 1.0f, { { "Threshold", 0.75f }, { "Ratio", 1.0f / 19.0f } }),
+            plain (K::apexLimiter, 1.0f, { { "Gain", 8.0f / 30.0f }, { "Ceiling", 1.0f - 0.3f / 30.0f } }) } },
+        { "Master Balanced", "Master", TR_NOOP ("Even and clear, a little louder"), 1.0f,
+          { knob (brighter, 0.12f), plain (K::compressor, 1.0f, { { "Threshold", 0.80f }, { "Ratio", 0.5f / 19.0f } }),
+            plain (K::apexLimiter, 1.0f, { { "Gain", 4.0f / 30.0f }, { "Ceiling", 1.0f - 0.3f / 30.0f } }) } },
+        { "Master Warm", "Master", TR_NOOP ("Warm, full and loud"), 1.0f,
+          { knob (warm, 0.30f), plain (K::compressor, 1.0f, { { "Threshold", 0.75f }, { "Ratio", 1.0f / 19.0f } }),
+            plain (K::apexLimiter, 1.0f, { { "Gain", 6.0f / 30.0f }, { "Ceiling", 1.0f - 0.3f / 30.0f } }) } },
+
         { "Canyon", "Space", TR_NOOP ("Long echoes in a big room"), 1.0f,
           { knob (echo, 0.60f), knob (room, 0.60f) } },
         { "Night Hall", "Space", TR_NOOP ("A large, bright hall"), 1.0f,
@@ -109,7 +150,8 @@ const std::vector<Preset>& factory()
 
 const std::vector<const char*>& categories()
 {
-    static const std::vector<const char*> list { TR_NOOP ("Voice"), TR_NOOP ("Guitar"), "Bass", TR_NOOP ("Drums"), "Keys", TR_NOOP ("Lo-fi"), "Space" };
+    static const std::vector<const char*> list { TR_NOOP ("Voice"), TR_NOOP ("AutoPitch"), TR_NOOP ("Master"), TR_NOOP ("Guitar"), "Bass", TR_NOOP ("Drums"), "Keys",
+                                                 TR_NOOP ("Lo-fi"), "Space" };
     return list;
 }
 

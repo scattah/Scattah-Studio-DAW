@@ -718,6 +718,12 @@ struct HowTo
 const std::vector<HowTo>& howTos()
 {
     static const std::vector<HowTo> list {
+        { { "autotune", "auto tune", "autopitch", "pitch correction", "tune my vocal", "tune vocals", "tuned vocal" },
+          "AutoPitch: right-click your vocal's mixer track > Scattah presets > AutoPitch and pick a style (Classic, Hard, Robot, Big Harmony, Duet, Natural). Or just tell me \"autotune track 3\" and I'll set it to your beat's key. To set the key yourself, open the Scattah Tune in that track and choose Key and Scale." },
+        { { "master", "mastering", "master my beat", "make it louder", "loudness" },
+          "Master it: right-click the Master mixer track > Master it and pick Loud, Balanced or Warm (a glue compressor and a limiter into -0.3 dB). Or tell me \"master it\"." },
+        { { "vocal chain", "vocal preset", "mix vocals", "vocal mix" },
+          "Vocal chains: right-click the vocal's mixer track > Scattah presets > Voice: Rap Vocal, Trap Vocal, R&B Vocal, Lo-fi Vocal and more. Or tell me \"rap vocal on track 3\"." },
         { { "piano roll", "draw notes", "write notes", "edit notes", "melody by hand" },
           "The Piano Roll is where you write notes. Select a channel in the Channel Rack and press F7 (or right-click the channel > Piano roll). Draw notes with the pencil (click), drag their ends to make them longer, right-click to delete, and Cmd+Z undoes. The keyboard on the left is the pitch, left to right is time." },
         { { "channel rack", "step sequencer", "steps", "program drums", "drum pattern" },
@@ -769,6 +775,9 @@ juce::String capabilities()
            "Styles: trap, drill, rage, phonk, boom bap, lo-fi, R&B, dark Toronto R&B, afrobeats, amapiano, house, Jersey club, reggaeton and pop.\n"
            "- Tweak it: \"hats busier\", \"new chords\", \"new melody\", \"new drums\", \"808 louder\", \"darker\", \"in G minor\", \"tempo 150\", \"more swing\", \"mute the melody\", \"another one\".\n"
            "- Flip a sample: say \"flip a sample\", pick an audio file, and I'll find its tempo and key, split it into stems, turn them into MIDI and remake it with Scattah's instruments. Then remix it: \"make it drill\", \"up 2 semitones\".\n"
+           "- Tune and mix vocals: \"autotune my vocal on track 3\", \"hard autotune\", \"robot voice\", \"harmony on my vocal\", \"rap vocal chain on track 2\", \"R&B vocal\". "
+           "AutoPitch reads your beat's key, or say it: \"autotune in F# minor\".\n"
+           "- Master it: \"master it\", \"master it warm\", \"master it balanced\". And \"what key is my beat in?\"\n"
            "- Answer how-to questions: \"how do I export\", \"how do I record vocals\", \"how does the piano roll work\".";
 }
 } // namespace
@@ -1232,6 +1241,106 @@ void LocalBrain::handle (const juce::String& message)
              + (quick ? " Quick mode: I'll convert the whole mix without splitting it into stems." : " I'll find its tempo, split it into stems, then turn each stem into MIDI."));
         startFlip (! onPlaylist, ! quick);
         return;
+    }
+
+    // vocals, mastering and the key (Sk@H AutoPitch, vocal chains, Master it)
+    {
+        const bool howQ = hasAny (n, { "how do i", "how to", "how can i", "where is", "where do i" });
+        const bool wantsTune = hasAny (n, { "autotune", "auto tune", "autopitch", "auto pitch", "tune my", "tune the vocal", "tune vocals", "tune my vocal",
+                                            "pitch correct", "pitch correction", "robot voice", "robotic", "t pain", "harmony on", "harmonies", "harmonise",
+                                            "harmonize", "double my vocal", "duet" });
+        const bool wantsChain = hasAny (n, { "vocal chain", "vocal preset", "vocal mix", "mix my vocal", "mix the vocal", "mix vocals", "rap vocal",
+                                             "trap vocal", "rnb vocal", "r and b vocal", "lofi vocal", "lo fi vocal", "clean vocal", "clear vocal" });
+        const bool wantsMaster = hasAny (n, { "master it", "master the beat", "master the song", "master my", "mastering", "master this",
+                                              "make it louder", "make it loud", "louder overall", "loudness" });
+        const bool wantsKey = hasAny (n, { "what key", "which key", "detect the key", "detect key", "find the key", "key is my", "key of my", "key of the" });
+        if (! howQ && wantsKey && ! wantsTune && ! wantsChain)
+        {
+            const auto r = tool ("detect_key", obj ({}));
+            if (r["key"].toString() == "unknown") say ("There are no melodic notes yet, so there's no key to read. Make a beat or write a melody first.");
+            else say ("Your beat sounds like " + r["key"].toString() + ". AutoPitch will tune to it.");
+            return;
+        }
+        if (! howQ && wantsMaster && ! wantsTune && ! wantsChain)
+        {
+            const auto style = hasAny (n, { "warm", "warmer", "full" }) ? "warm" : hasAny (n, { "balanced", "clean", "even", "subtle", "light" }) ? "balanced" : "loud";
+            const auto r = tool ("master_it", obj ({ { "style", style } }));
+            if (r.hasProperty ("error")) say ("I couldn't master it: " + r["error"].toString());
+            else say (juce::String ("Mastered (") + style + "): a glue compressor and a limiter into -0.3 dB on the master. "
+                      "Say \"master it warm\" or \"master it balanced\" for another flavour, or undo to take it off.");
+            return;
+        }
+        if (! howQ && (wantsTune || wantsChain))
+        {
+            // which mixer track: "track 3" / "insert 3" / "mixer 3", else the channel named like a vocal
+            int track = -1;
+            for (int i = 0; i + 1 < tokens.size(); ++i)
+                if ((tokens[i] == "track" || tokens[i] == "insert" || tokens[i] == "mixer" || tokens[i] == "channel") && tokens[i + 1].containsOnly ("0123456789")
+                    && tokens[i + 1].isNotEmpty())
+                {
+                    const auto num = tokens[i + 1].getIntValue();
+                    if (tokens[i] == "channel")
+                    {
+                        const auto chans = tool ("get_session", obj ({}))["channels"];
+                        if (const auto* a = chans.getArray(); a != nullptr && num >= 1 && num <= a->size()) track = (int) (*a)[num - 1]["mixer_track"];
+                    }
+                    else
+                        track = num;
+                }
+            if (track < 0)
+                if (const auto* a = tool ("get_session", obj ({}))["channels"].getArray())
+                    for (const auto& c : *a)
+                    {
+                        const auto nm = c["name"].toString().toLowerCase();
+                        if (nm.contains ("vocal") || nm.contains ("vox") || nm.contains ("voice") || nm.contains ("verse") || nm.contains ("hook")
+                            || nm.contains ("rec") || nm.contains ("adlib") || nm.contains ("mic"))
+                        {
+                            track = (int) c["mixer_track"];
+                            break;
+                        }
+                    }
+            if (track <= 0)
+            {
+                say ("Which mixer track is your vocal on? Say it like \"autotune track 3\" (the insert number at the top of its mixer strip), "
+                     "or name the vocal's channel \"Vocal\" and I'll find it.");
+                return;
+            }
+            int root = -1, minorFlag = -1;
+            juce::var args = obj ({ { "mixer_track", track } });
+            if (readKey (n, root, minorFlag) && root >= 0)
+            {
+                static const char* const names[12] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+                args.getDynamicObject()->setProperty ("key", names[root]);
+                args.getDynamicObject()->setProperty ("scale", minorFlag == 1 ? "minor" : "major");
+            }
+            juce::var r;
+            juce::String what;
+            if (wantsChain && ! hasAny (n, { "autotune", "auto tune", "autopitch", "pitch correct", "robot", "harmon" }))
+            {
+                const auto preset = hasAny (n, { "trap" }) ? "Trap Vocal" : hasAny (n, { "rnb", "r and b", "smooth" }) ? "R&B Vocal"
+                                    : hasAny (n, { "lofi", "lo fi" }) ? "Lo-fi Vocal" : hasAny (n, { "clean", "clear" }) ? "Clear Voice" : "Rap Vocal";
+                args.getDynamicObject()->setProperty ("preset", preset);
+                r = tool ("vocal_preset", args);
+                what = preset;
+            }
+            else
+            {
+                const auto style = hasAny (n, { "robot", "robotic" }) ? "robot" : hasAny (n, { "harmony", "harmonies", "harmonise", "harmonize" }) ? "harmony"
+                                   : hasAny (n, { "duet", "double", "doubled" }) ? "duet"
+                                   : hasAny (n, { "hard", "heavy", "snap", "rap", "trap", "t pain", "strong" }) ? "hard"
+                                   : hasAny (n, { "natural", "soft", "subtle", "gentle", "light" }) ? "natural" : "classic";
+                args.getDynamicObject()->setProperty ("style", style);
+                r = tool ("autopitch", args);
+                what = juce::String ("AutoPitch ") + style;
+            }
+            if (r.hasProperty ("error"))
+                say ("I couldn't do that: " + r["error"].toString());
+            else
+                say ("Loaded " + what + " on mixer track " + juce::String (track)
+                     + (r.hasProperty ("tuned_to") ? ", tuned to " + r["tuned_to"].toString() : juce::String())
+                     + ". Try \"hard autotune\", \"robot voice\", \"harmony\" or \"R&B vocal\" for other sounds.");
+            return;
+        }
     }
 
     // how-to questions

@@ -5,6 +5,11 @@
 #include "engine/RemoteNotes.h"
 #include "ui/SkahMusic.h"
 #include "core/SynthPresets.h"
+#include "core/ChainPresets.h"
+#include "core/LynxTune.h"
+#include "core/VocalPitch.h"
+#include <map>
+#include <set>
 
 #include <cmath>
 #include <stdexcept>
@@ -151,6 +156,104 @@ juce::var Tools::writeNotes (int pattern, int channel, const juce::Array<juce::v
     replaceNotes (pattern, notes);
     return obj ({ { "pattern", pattern }, { "channel", channel }, { "notes_written", added.size() }, { "other_notes_kept", kept } });
 }
+
+namespace
+{
+// The song's key from its notes (Krumhansl-Schmuckler: each pitch class weighted by how long it sounds, against the
+// major and minor key profiles). Channels whose notes sit on one or two pitches (drums) are left out.
+struct KeyGuess
+{
+    int root = 0;
+    bool minor = true;
+    double confidence = 0.0;
+    int notes = 0;
+};
+
+KeyGuess guessKey (const lynx::Song& song)
+{
+    static const double maj[12] { 6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88 };
+    static const double mnr[12] { 6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17 };
+    std::map<int, std::set<int>> pitchesOf;
+    for (const auto& pat : song.patterns)
+        for (const auto& n : pat.notes)
+            if (! n.muted) pitchesOf[n.channel].insert (n.key);
+    double w[12] {};
+    KeyGuess g;
+    for (const auto& pat : song.patterns)
+        for (const auto& n : pat.notes)
+        {
+            if (n.muted || pitchesOf[n.channel].size() < 3) continue;
+            w[((n.key % 12) + 12) % 12] += (double) std::max<std::int64_t> (n.length, 1);
+            ++g.notes;
+        }
+    if (g.notes == 0) return g;
+    auto corr = [&w] (const double* prof, int root) {
+        double mx = 0, mp = 0;
+        for (int i = 0; i < 12; ++i) mx += w[i], mp += prof[i];
+        mx /= 12, mp /= 12;
+        double num = 0, dx = 0, dp = 0;
+        for (int i = 0; i < 12; ++i)
+        {
+            const auto x = w[(i + root) % 12] - mx, y = prof[i] - mp;
+            num += x * y, dx += x * x, dp += y * y;
+        }
+        return dx > 0 && dp > 0 ? num / std::sqrt (dx * dp) : 0.0;
+    };
+    double best = -2;
+    for (int r = 0; r < 12; ++r)
+        for (int m = 0; m < 2; ++m)
+            if (const auto c = corr (m ? mnr : maj, r); c > best) best = c, g.root = r, g.minor = m == 1;
+    g.confidence = best;
+    return g;
+}
+
+const char* const keyNames[12] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+
+int parseKeyName (juce::String k)
+{
+    k = k.trim().removeCharacters (" ");
+    if (k.isEmpty()) return -1;
+    static const int base[7] { 9, 11, 0, 2, 4, 5, 7 }; // A B C D E F G
+    const auto c = juce::CharacterFunctions::toUpperCase (k[0]);
+    if (c < 'A' || c > 'G') return -1;
+    int r = base[c - 'A'];
+    if (k.length() > 1 && k[1] == '#') ++r;
+    else if (k.length() > 1 && k[1] == 'b') --r;
+    return (r + 12) % 12;
+}
+
+// vocal::Scale for a scale word (chromatic when unknown or not given)
+int parseScaleName (const juce::String& raw)
+{
+    const auto t = raw.trim().toLowerCase();
+    if (t.contains ("harmonic")) return (int) lynx::vocal::Scale::harmonicMinor;
+    if (t.contains ("melodic")) return (int) lynx::vocal::Scale::melodicMinor;
+    if (t.contains ("pent") && t.contains ("min")) return (int) lynx::vocal::Scale::minorPentatonic;
+    if (t.contains ("pent")) return (int) lynx::vocal::Scale::majorPentatonic;
+    if (t.contains ("blues")) return (int) lynx::vocal::Scale::blues;
+    if (t.contains ("dorian")) return (int) lynx::vocal::Scale::dorian;
+    if (t.contains ("mixo")) return (int) lynx::vocal::Scale::mixolydian;
+    if (t.contains ("min")) return (int) lynx::vocal::Scale::minor;
+    if (t.contains ("maj")) return (int) lynx::vocal::Scale::major;
+    return (int) lynx::vocal::Scale::chromatic;
+}
+
+// Key / Scale on every Scattah Tune in a mixer track
+int setTuneKey (lynx::Song& s, int track, int root, int scale)
+{
+    if (track < 0 || track >= (int) s.mixer.size()) return 0;
+    int n = 0;
+    auto& t = s.mixer[(std::size_t) track];
+    for (auto& slot : t.effects)
+        if (slot.kind == lynx::EffectKind::lynxTune && slot.params.size() > (std::size_t) lynx::lynxtune::scale)
+        {
+            slot.params[(std::size_t) lynx::lynxtune::key] = (float) root / 11.0f;
+            slot.params[(std::size_t) lynx::lynxtune::scale] = (float) scale / (float) (lynx::vocal::scaleCount - 1);
+            ++n;
+        }
+    return n;
+}
+} // namespace
 
 juce::var Tools::run (const juce::String& name, const juce::var& input)
 {
@@ -404,6 +507,82 @@ juce::var Tools::runTool (const juce::String& name, const juce::var& in)
         return obj ({ { "added", true }, { "mixer_track", in["mixer_track"] } });
     }
 
+    if (name == "detect_key")
+    {
+        const auto g = guessKey (engine.getSong());
+        if (g.notes == 0) return obj ({ { "key", "unknown" }, { "reason", "No melodic notes in the song yet" } });
+        return obj ({ { "key", juce::String (keyNames[g.root]) + (g.minor ? " minor" : " major") }, { "root", keyNames[g.root] },
+                      { "scale", g.minor ? "minor" : "major" }, { "confidence", std::round (g.confidence * 100.0) / 100.0 }, { "notes_read", g.notes } });
+    }
+
+    if (name == "list_presets")
+    {
+        const auto cat = strArg (in, "category");
+        juce::Array<juce::var> out;
+        for (const auto& p : chains::factory())
+            if (cat.isEmpty() || cat.equalsIgnoreCase (p.category))
+                out.add (obj ({ { "name", p.name }, { "category", p.category }, { "description", p.description } }));
+        return obj ({ { "presets", out } });
+    }
+
+    if (name == "vocal_preset" || name == "autopitch" || name == "master_it")
+    {
+        juce::String preset;
+        int track = 0;
+        if (name == "master_it")
+        {
+            const auto style = strArg (in, "style", "loud").toLowerCase();
+            preset = style.startsWith ("bal") ? "Master Balanced" : style.startsWith ("warm") ? "Master Warm" : "Master Loud";
+        }
+        else
+        {
+            track = requiredInt (in, "mixer_track");
+            if (track == 0) fail ("Mixer track 0 is the master; put vocal presets on the insert the vocal plays through");
+            if (name == "autopitch")
+            {
+                const auto style = strArg (in, "style", "classic").toLowerCase();
+                preset = style.contains ("hard") || style.contains ("rap") || style.contains ("snap") ? "AutoPitch Hard"
+                         : style.contains ("robot") ? "AutoPitch Robot"
+                         : style.contains ("harm") ? "AutoPitch Big Harmony"
+                         : style.contains ("duet") || style.contains ("double") ? "AutoPitch Duet"
+                         : style.contains ("nat") || style.contains ("soft") || style.contains ("gentle") ? "AutoPitch Natural"
+                                                                                                          : "AutoPitch Classic";
+            }
+            else
+                preset = strArg (in, "preset");
+        }
+        const auto* p = chains::find (preset.toStdString());
+        if (p == nullptr) fail ("No preset called '" + preset + "' (list_presets shows them)");
+        // the key: given, or read from the song's notes (chromatic, the nearest note, when the song has none yet)
+        int root = 0, scale = (int) vocal::Scale::chromatic;
+        juce::String keyText = "any key (nearest note)";
+        const auto keyArg = strArg (in, "key");
+        if (parseKeyName (keyArg) >= 0)
+        {
+            root = parseKeyName (keyArg);
+            const auto minorHint = keyArg.endsWithIgnoreCase ("m") || keyArg.containsIgnoreCase ("min");
+            const auto scaleArg = strArg (in, "scale", minorHint ? "minor" : "major");
+            scale = parseScaleName (scaleArg);
+            keyText = juce::String (keyNames[root]) + " " + scaleArg;
+        }
+        else if (const auto g = guessKey (engine.getSong()); g.notes > 0 && g.confidence > 0.5)
+        {
+            root = g.root, scale = (int) (g.minor ? vocal::Scale::minor : vocal::Scale::major);
+            keyText = juce::String (keyNames[root]) + (g.minor ? " minor (from your notes)" : " major (from your notes)");
+        }
+        bool ok = false;
+        int tunes = 0;
+        engine.editSong ([&] (Song& s) {
+            if (track >= (int) s.mixer.size()) return;
+            ok = chains::apply (s, track, *p);
+            if (ok) tunes = setTuneKey (s, track, root, scale);
+        });
+        if (! ok) fail ("Mixer track " + juce::String (track) + " doesn't exist");
+        auto r = obj ({ { "mixer_track", track }, { "preset", preset }, { "effects", (int) p->steps.size() } });
+        if (tunes > 0) r.getDynamicObject()->setProperty ("tuned_to", keyText);
+        return r;
+    }
+
     if (name == "arrange")
     {
         const auto* list = in["clips"].getArray();
@@ -483,6 +662,11 @@ juce::String Tools::describe (const juce::String& name, const juce::var& in)
     if (name == "mix") return "Mixing";
     if (name == "add_effect") return "Adding an effect on mixer track " + in["mixer_track"].toString();
     if (name == "arrange") return "Arranging the song on the Playlist";
+    if (name == "detect_key") return "Finding the song's key";
+    if (name == "list_presets") return "Looking at the vocal and mix presets";
+    if (name == "autopitch") return "Putting AutoPitch (" + (in.hasProperty ("style") ? in["style"].toString() : juce::String ("classic")) + ") on mixer track " + in["mixer_track"].toString();
+    if (name == "vocal_preset") return "Loading " + in["preset"].toString() + " on mixer track " + in["mixer_track"].toString();
+    if (name == "master_it") return "Mastering the beat (" + (in.hasProperty ("style") ? in["style"].toString() : juce::String ("loud")) + ")";
     if (name == "play") return in["what"].toString() == "song" ? juce::String ("Playing the song") : juce::String ("Playing the pattern");
     if (name == "stop") return "Stopping playback";
     if (name == "undo") return "Undoing";
@@ -563,6 +747,20 @@ juce::var Tools::definitions()
                              { "pattern", prop ("integer", "The pattern to loop (pattern mode)") } }), {})),
         tool ("stop", "Stop playback.", schema (obj ({}), {})),
         tool ("undo", "Undo the last change(s), as Ctrl/Cmd+Z does.", schema (obj ({ { "steps", prop ("integer", "How many steps (default 1)") } }), {})),
+        tool ("detect_key", "Find the song's key (root and major / minor) from the notes already written. Use it before tuning vocals or writing a new part to match.",
+              schema (obj ({}), {})),
+        tool ("autopitch", "Sk@H AutoPitch: put pitch correction on a vocal's mixer track (the insert the vocal plays through, never 0). Styles: classic (smooth tuned vocal), hard (instant snap, modern rap), robot, harmony (octave and fifth singing along), duet (doubled, wide), natural (gentle, keeps vibrato). With no key it reads the key from the song's notes, or snaps to the nearest note.",
+              schema (obj ({ { "mixer_track", prop ("integer", "Mixer track the vocal plays through") }, { "style", prop ("string", "classic, hard, robot, harmony, duet or natural") },
+                             { "key", prop ("string", "Root note, e.g. 'C#' or 'F' (optional)") }, { "scale", prop ("string", "major, minor, harmonic minor, pentatonic, blues, dorian... (optional)") } }),
+                      { "mixer_track" })),
+        tool ("vocal_preset", "Load a ready-made effect chain on a mixer track: vocal chains (Rap Vocal, Trap Vocal, R&B Vocal, Lo-fi Vocal, Clear Voice, Radio Booth, Big Chorus, Whisper Air), AutoPitch chains, and chains for bass, drums, keys, guitar, lo-fi and space. list_presets shows them all. It replaces the track's effects.",
+              schema (obj ({ { "mixer_track", prop ("integer", "Mixer track index (not 0)") }, { "preset", prop ("string", "The preset's exact name") },
+                             { "key", prop ("string", "Root note for presets with tuning (optional)") }, { "scale", prop ("string", "Scale for presets with tuning (optional)") } }),
+                      { "mixer_track", "preset" })),
+        tool ("list_presets", "List the ready-made effect chains (name, category, description). Categories: Voice, AutoPitch, Master, Guitar, Bass, Drums, Keys, Lo-fi, Space.",
+              schema (obj ({ { "category", prop ("string", "Only this category (optional)") } }), {})),
+        tool ("master_it", "Master the beat: a glue compressor and a limiter into a -0.3 dB ceiling on the master track (replaces the master's effects). Styles: loud (ready to post), balanced (cleaner, a little louder), warm (full and warm).",
+              schema (obj ({ { "style", prop ("string", "loud, balanced or warm") } }), {})),
     };
     return tools;
 }
