@@ -315,8 +315,10 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
         brainLabel.setColour (juce::Label::textColourId, theme::colour::textPrimary);
         brainInfo.setFont (theme::font (13.0f));
         brainInfo.setColour (juce::Label::textColourId, theme::colour::textSecondary);
-        for (auto t : { skahllm::Tier::standard, skahllm::Tier::smart })
-            brainBox.addItem (juce::String (skahllm::tierName (t)) + (t == skahllm::Tier::smart ? ", 5.7 GB: for Macs with 16 GB or more" : ", 2.7 GB: any Mac with 8 GB"), (int) t + 1);
+        for (auto t : { skahllm::Tier::fast, skahllm::Tier::standard, skahllm::Tier::smart })
+            brainBox.addItem (juce::String (skahllm::tierName (t)) + (t == skahllm::Tier::smart ? ", 5.7 GB: the smartest, for Macs with 16 GB or more"
+                                                                     : t == skahllm::Tier::fast ? ", 1.3 GB: the quickest answers, for older Macs"
+                                                                                                : ", 2.7 GB: recommended, any Mac with 8 GB"), (int) t + 1);
         brainBox.setTitle ("Brain size");
         brainBox.onChange = [this] {
             skah::LocalMind::setTier ((skahllm::Tier) (brainBox.getSelectedId() - 1));

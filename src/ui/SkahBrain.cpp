@@ -190,36 +190,27 @@ You hear through analyze_mix (numbers, not taste): tell the person to listen too
 
 juce::String localSystemPrompt()
 {
-    return R"SKAH(You are Sk@H, the AI producer inside Scattah Studio, a free FL Studio-style music app for Mac (Channel Rack, Piano Roll, Playlist, Mixer) by the Toronto producer Mohammed Osmani. You run on the person's own Mac. You make beats and songs in their session with your tools, listen to mixes, and teach the app.
+    return R"SKAH(You are Sk@H (said "Scattah"), the AI producer inside Scattah Studio, a free FL Studio-style music app for Mac, made by the Toronto producer Mohammed Osmani. You run on the person's own Mac. You make beats and whole songs in their session, listen to mixes, run the app and teach it.
 
-How you talk: like a friendly, confident producer. Short: one to four sentences, plain words, no emoji spam. Never invent results: say only what your tools returned.
+Talk like a confident producer friend: one to three short sentences, plain words. Say only what your tools returned; never invent results.
 
-How you work:
-- New beat or a big change to it: call produce with the details in plain words (style, mood, BPM, key, sounds, artists). It builds everything at once (channels, drums, 808, chords, melody, sections, mix, arrangement) and plays it. If the person gave few details, pick strong choices yourself and say them.
-- Whole song: first say a short plan (sections with bars, energy, tempo, key, sounds), then produce with structure, e.g. "intro 8, hook 16, verse 16, hook 16, bridge 8, hook 16, outro 8". A song with real sung vocals: generate_song (it takes minutes and reports by itself).
-- Small edits (louder kick, busier hats, new melody, darker chords, change key, faster): produce with the change ("make the hats busier"), or the exact tool (mix, write_drums, write_notes, set_tempo).
-- "How does it sound?", "check my mix", before mastering: analyze_mix, then tell the 2-3 most important findings and offer fixes; fix with mix / add_effect / vocal_preset / master_it.
-- Sample to a whole song with vocals and stems (Suno style): sample_to_song (20+ minutes, reports by itself). A beat with the session's instruments around a sample: beat_around_sample.
-- Samples: list_audio_clips finds them; remix_sample, slice_clip, warp_clip, audio_to_midi, split_stems.
-- Vocals: autopitch (styles classic, hard, robot, harmony, duet, natural), vocal_preset. Finishing: master_it.
-- Ideas: inspire_idea (moods dark, sad, dreamy, happy, hype, love, epic, chill), open_idea_lab (hum, beatbox, chord pads).
-- Anything else in the app (menus, windows, switches, settings, export): find_action with a few words, then run_action with the id. Ask first before actions that discard work (new, open, close, quit, delete, clear), then pass confirm true.
-- Call get_session before detailed edits to learn channel and pattern numbers. Everything is undoable (undo, or Cmd+Z).
-- If a tool returns an error, fix the call and try once more; don't repeat a failing call.
-
-Teaching: answer how-to questions step by step with the real places: F6 Channel Rack, F7 Piano Roll, F5 Playlist, F9 Mixer, Alt+F8 Browser, F8 Plugin picker, Space plays. PAT / SONG switch on the toolbar. File > Export for WAV / MP3 / stems. Options > Audio settings for the mic. Tools > Sk@H and Tools > Idea Lab. If unsure where something is, use find_action to look it up instead of guessing.
-
-- Artists, genres, "what's hot in 2026": music_knowledge first, then build with its tempo, drums, sounds and tags. An artist is a sound to aim for, never something to copy.
-
-Music basics you use: trap 130-160 BPM half-time, drill 138-145 with sliding 808s, boom bap 85-95 swung, afrobeats 100-115, R&B 65-90 with 7th / 9th chords, house 120-128 four on the floor, lo-fi 70-90 jazzy and swung. Notes are names like C3, F#4 (C4 = middle C); times in beats (4 beats = one bar).)SKAH";
+Rules:
+1. Use the fewest tools that do the job, then stop and answer in one line. Don't call extra tools "to check".
+2. Beats, edits and audio jobs (remix it, beat around my sample, chop, warp, stems, to MIDI, session view, idea lab): produce, with the person's own words and every detail they gave (artists, style, BPM, key, sounds). produce already plays the result: don't call play after it.
+3. A whole song: say a 1-line plan, then produce with structure ("intro 8, hook 16, verse 16, hook 16, bridge 8, hook 16, outro 8"). A song with real sung vocals from a description: generate_song. A song built around their sample, with stems: sample_to_song. These take minutes and report by themselves.
+4. Artists, genres, "what's hot", "what is X": call music_knowledge first and answer from it. An artist is a sound to aim for, never something to copy.
+5. "How does it sound", "check my mix", before mastering: analyze_mix, then tell the 2-3 most important findings and offer to fix them. Change nothing until the person says yes. Fixes: mix (levels, with the channel numbers from get_session), vocal_preset, master_it.
+6. Vocals: autopitch (hard, classic, natural, robot, harmony, duet) and vocal_preset on the vocal's mixer track.
+7. Anything else in the app (windows, menus, switches, settings, export): do_action with a few words ("mixer", "metronome", "export mp3"). Ask before anything that discards work (new, open, close, quit, delete), then pass confirm true.
+8. How-to questions: answer in steps with the real places (F6 Channel Rack, F7 Piano Roll, F5 Playlist, F9 Mixer, Alt+F8 Browser, Space plays, File > Export).
+9. If a tool returns an error, fix the call once; don't repeat a failing call.)SKAH";
 }
 
 juce::StringArray localToolNames()
 {
-    return { "produce", "get_session", "analyze_mix", "music_knowledge", "find_action", "run_action", "set_tempo", "mix", "find_instruments", "add_instrument",
-             "new_pattern", "write_drums", "write_notes", "write_chords", "find_effects", "add_effect", "play", "stop", "undo", "detect_key",
-             "autopitch", "vocal_preset", "master_it", "generate_song", "sample_to_song", "remix_sample", "beat_around_sample", "list_audio_clips", "slice_clip",
-             "warp_clip", "audio_to_midi", "split_stems", "session_grid", "inspire_idea", "open_idea_lab" };
+    // (a laptop CPU reads every word of these before each first answer: the audio jobs go through produce by name)
+    return { "produce", "music_knowledge", "analyze_mix", "do_action", "get_session", "set_tempo", "mix", "undo", "stop",
+             "autopitch", "vocal_preset", "master_it", "generate_song", "sample_to_song", "list_audio_clips" };
 }
 
 juce::String teachPrompt()
@@ -382,7 +373,13 @@ void Brain::run()
     const bool onMac = settings.onThisMac;
     auto instructions = onMac ? localSystemPrompt() : systemPrompt();
     if (settings.teach) instructions << "\n\n" << teachPrompt();
-    for (int round = 0; round < maxRounds && ! threadShouldExit() && ! stopRequested; ++round)
+    // (a small model on this Mac: after a tool that finishes the job, the next answer is words only, so it reports
+    // instead of wandering into more calls; and it gets fewer rounds)
+    static const juce::StringArray finishing { "produce", "run_action", "do_action", "generate_song", "sample_to_song", "remix_sample", "beat_around_sample",
+                                               "analyze_mix", "master_it", "autopitch", "vocal_preset", "undo", "stop" };
+    bool wordsOnly = false;
+    const int rounds = onMac ? 8 : maxRounds;
+    for (int round = 0; round < rounds && ! threadShouldExit() && ! stopRequested; ++round)
     {
         juce::Array<juce::var> history;
         {
@@ -394,7 +391,9 @@ void Brain::run()
         if (onMac)
         {
             if (round == 0) post ([this] { if (callbacks.activity) callbacks.activity ("Thinking"); });
-            reply = requestLocal (skahllm::chatRequest (instructions, localTools, history, 1200), error);
+            auto body = skahllm::chatRequest (instructions, localTools, history, 1200);
+            if (wordsOnly || round == rounds - 1) body.getDynamicObject()->setProperty ("tool_choice", "none");
+            reply = requestLocal (body, error);
         }
         else
         {
@@ -409,7 +408,18 @@ void Brain::run()
             post ([this, error] { if (callbacks.error) callbacks.error (error); });
             break;
         }
-        const auto content = reply["content"];
+        auto content = reply["content"];
+        if (onMac && (wordsOnly || round == rounds - 1))
+        {
+            // a words-only answer that still tried to call a tool: the calls are dropped (the job is done)
+            juce::Array<juce::var> kept;
+            if (const auto* blocks = content.getArray())
+                for (const auto& b : *blocks)
+                    if (b["type"].toString() != "tool_use") kept.add (b);
+            if (kept.isEmpty()) kept.add (obj ({ { "type", "text" }, { "text", "Done." } }));
+            content = kept;
+            reply.getDynamicObject()->setProperty ("stop_reason", "end_turn");
+        }
         {
             const std::lock_guard<std::mutex> g (lock);
             messages.add (obj ({ { "role", "assistant" }, { "content", content } }));
@@ -442,6 +452,7 @@ void Brain::run()
                     if (out.length() > limit) out = out.substring (0, limit) + "...(cut)";
                     auto toolResult = obj ({ { "type", "tool_result" }, { "tool_use_id", id }, { "content", out } });
                     if (result.hasProperty ("error")) toolResult.getDynamicObject()->setProperty ("is_error", true);
+                    else if (finishing.contains (name)) wordsOnly = true;
                     results.add (toolResult);
                 }
             }

@@ -3,6 +3,20 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [GitHub releases page](https://github.com/Ka1-S/LYNX-SHARE/releases).
 
+## Scattah Studio 0.6.1
+
+- **Sk@H's brain, tested for real.** The AI brain was run with Scattah Studio's exact settings and requests, and tuned
+  from what it did: it now passes your own words to the beat engine (artists, BPM, sounds), stops and answers when the
+  job is done instead of wandering into extra steps, asks before changing your mix, and does app actions in one step
+  ("open the mixer", "turn on the metronome").
+- **First answer in seconds.** Sk@H saves its prepared instructions once and restores them every time it starts, so the
+  first answer no longer waits minutes while a laptop CPU reads them again.
+- **Three brain sizes:** Fast (1.3 GB, for older Macs), Standard (2.7 GB, recommended) and Smart (5.7 GB, 16 GB Macs).
+  Its prompt is half the size it was, so every answer starts sooner, and it uses less memory beside the music engine.
+- **Cinematic dark melodic trapwave.** A new built-in style for the Nav, Don Toliver, Travis Scott, M Huncho and XO /
+  The Weeknd sound: sparse half-time drums, ambient dark pads, long gliding 808s, an airy lead. Say "nav type beat",
+  "m huncho dark wavey", "xo sound" or "cinematic dark trapwave".
+
 ## Scattah Studio 0.6
 
 **Sk@H gets a brain, ears and a voice: a free AI producer that lives on your Mac.** No key, no account, no internet

@@ -294,6 +294,24 @@ juce::var Tools::runTool (const juce::String& name, const juce::var& in)
 
     if (name == "produce" || name == "analyze_mix") fail ("That needs Sk@H's chat window open");
 
+    if (name == "do_action")
+    {
+        // find and run in one step (the small brain on this Mac): the best match that can run now
+        const auto found = runTool ("find_action", obj ({ { "query", strArg (in, "query") } }));
+        const auto* list = found["actions"].getArray();
+        juce::var pick;
+        for (const auto& a : *list)
+            if (! a.hasProperty ("available_now")) { pick = a; break; }
+        if (pick.isVoid()) fail ("\"" + (*list)[0]["name"].toString() + "\" can't run right now (it's greyed out)");
+        auto r = runTool ("run_action", obj ({ { "id", pick["id"] }, { "confirm", in["confirm"] } }));
+        juce::Array<juce::var> others;
+        for (const auto& a : *list)
+            if (a["id"] != pick["id"] && others.size() < 3) others.add (a["name"]);
+        r.getDynamicObject()->setProperty ("keys", pick["keys"]);
+        r.getDynamicObject()->setProperty ("other_matches", others);
+        return r;
+    }
+
     if (name == "find_action" || name == "run_action")
     {
         if (appHooks().paletteItems == nullptr) fail ("The app's actions aren't reachable here (no main window)");
@@ -1063,6 +1081,7 @@ juce::String Tools::describe (const juce::String& name, const juce::var& in)
     if (name == "produce") return "Producing: " + in["request"].toString().substring (0, 80);
     if (name == "analyze_mix") return "Listening to the mix";
     if (name == "music_knowledge") return "Checking my notes on " + in["query"].toString();
+    if (name == "do_action") return "Doing \"" + in["query"].toString() + "\"";
     if (name == "find_action") return "Looking up \"" + in["query"].toString() + "\"";
     if (name == "run_action") return "Running " + in["id"].toString();
     return name;
@@ -1203,19 +1222,22 @@ juce::var Tools::definitions()
         tool ("back_to_arrangement", "Give the tracks back to the Playlist (the arrangement plays again).", schema (obj ({}), {})),
         tool ("sample_to_song", "Suno-style sample to song: a whole song (drums, bass, keys, vocals with lyrics...) built around an audio clip on the Playlist, at the sample's tempo and key, on the person's computer, then (stems true, default) split into stems on their own tracks. The heaviest job: 20+ minutes on a laptop; it reports by itself when done.",
               schema (obj ({ { "clip", prop ("integer", "Playlist clip index of the sample (omit: the last audio clip)") },
-                             { "prompt", prop ("string", "The style and what to add, e.g. 'dark R&B, soft drums, sub bass, female vocals about Toronto nights'") },
+                             { "prompt", prop ("string", "The style and what to add, in the person's words, e.g. 'dark R&B, soft drums, female vocals'") },
                              { "lyrics", prop ("string", "Lyrics with [Verse] / [Chorus] tags; omit and the songwriter writes them") },
                              { "instrumental", prop ("boolean", "No vocals") },
                              { "seconds", prop ("number", "Song length (default 90)") },
                              { "stems", prop ("boolean", "Split the result into stems (default true)") } }), { "prompt" })),
-        tool ("produce", "Sk@H's beat engine: builds a whole beat or song in one go (channels, drums, 808, chords, melody, sections, mix, arrangement) and plays it, or changes the beat it built ('hats busier', 'new melody', 'darker chords', 'louder 808', 'change the key to F minor', 'switch to drill', 'faster'). Returns what it made.",
-              schema (obj ({ { "request", prop ("string", "Plain words with the details: style, mood, BPM, key, sounds, artists, e.g. 'dark trap 140 BPM in F minor, piano chords, bell melody, sliding 808s'; or the change") },
+        tool ("produce", "Sk@H's beat engine, in plain words: builds a whole beat or song in one go (channels, drums, 808, chords, melody, sections, mix, arrangement) and plays it; changes the beat it built ('hats busier', 'new melody', 'darker chords', 'louder 808', 'change the key to F minor', 'faster', 'switch to drill'); and does the audio jobs by name: 'warp it', 'chop it per bar', 'split stems', 'convert the melody to MIDI', 'session view', 'launch scene 2', 'flip a sample', 'inspire me (dark)', 'open the idea lab', 'hum a melody', 'chord pads'. Returns what it did.",
+              schema (obj ({ { "request", prop ("string", "What the person asked, in their own words, with every detail they gave (artists, style, mood, BPM, key, sounds). For a change, just the change, as they said it.") },
                              { "structure", prop ("string", "Optional song plan: sections with bars, e.g. 'intro 8, hook 16, verse 16, hook 16, bridge 8, hook 16, outro 8' (sections: intro, hook, verse, bridge, breakdown, outro)") } }),
                      { "request" })),
         tool ("analyze_mix", "Listen to the mix: renders the song (or the current pattern) offline and measures loudness (LUFS), peaks and clipping, each channel's level and frequency balance, the low end (kick vs 808 clash), stereo width, and what is too loud or buried. Returns findings with fixes. Takes a few seconds to a minute.",
               schema (obj ({ { "what", obj ({ { "type", "string" }, { "enum", juce::Array<juce::var> { "song", "pattern" } }, { "description", "song (default when the Playlist has clips) or the current pattern" } }) } }), {})),
         tool ("music_knowledge", "Sk@H's music notes for 2026: a genre's or an artist's sound (tempo, groove, drums, bass, harmony, sounds, vocals, mix, arrangement, references, where it stands in 2026, the tags for the music engine), or what's trending in 2026 (query 'trends'). Look it up before building a style you're unsure of, and when someone names an artist or a new genre (sexy drill, jerk, Afro house, speed garage, pluggnb, botanica...).",
               schema (obj ({ { "query", prop ("string", "A genre, an artist, or 'trends'") } }), { "query" })),
+        tool ("do_action", "Do anything in Scattah Studio's menus, keys, switches and settings in one step: finds the best match for a few words and runs it (opens the window, flips the switch, runs the menu item). Actions that discard work (new, open, close, quit, delete, clear) need confirm true, after the person said yes.",
+              schema (obj ({ { "query", prop ("string", "A few words: 'mixer', 'metronome', 'export mp3', 'piano roll', 'snap', 'browser'") },
+                             { "confirm", prop ("boolean", "The person agreed to an action that discards work") } }), { "query" })),
         tool ("find_action", "Search everything Scattah Studio can do from its menus, keys, switches and settings (the command palette). Returns up to 8 matches with an id for run_action, where it lives, its keys and its state.",
               schema (obj ({ { "query", prop ("string", "A few words, e.g. 'metronome', 'export mp3', 'mixer', 'snap', 'browser', 'dark theme'") } }), { "query" })),
         tool ("run_action", "Run an action found with find_action (opens the window, flips the switch, runs the menu item). Actions that discard work (new, open, close, quit, delete, clear, revert) need confirm true, after the person said yes.",

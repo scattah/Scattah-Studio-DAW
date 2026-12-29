@@ -101,8 +101,9 @@ skahllm::Tier LocalMind::tier()
     const auto saved = tierFile().loadFileAsString().trim();
     if (saved.isNotEmpty()) return skahllm::tierFromId (saved);
     // nothing picked: a model already downloaded, or the default for this Mac's memory
-    if (hasModel (skahllm::Tier::standard) && ! hasModel (skahllm::Tier::smart)) return skahllm::Tier::standard;
     if (hasModel (skahllm::Tier::smart)) return skahllm::Tier::smart;
+    if (hasModel (skahllm::Tier::standard)) return skahllm::Tier::standard;
+    if (hasModel (skahllm::Tier::fast)) return skahllm::Tier::fast;
     return skahllm::defaultTier (juce::SystemStats::getMemorySizeInMegabytes());
 }
 
@@ -281,7 +282,7 @@ void LocalMind::whenReady (std::function<void (bool, juce::String)> then)
     cmd.add (folder.getChildFile ("stop").getFullPathName());
     cmd.add (folder.getChildFile ("log").getFullPathName());
     cmd.add (serverProgram().getFullPathName());
-    cmd.addArray (skahllm::serverArgs (modelFile, port, keyFile, cache, threads, 24576));
+    cmd.addArray (skahllm::serverArgs (modelFile, port, keyFile, cache, threads, 16384));
 
     auto process = std::make_unique<juce::ChildProcess>();
     if (! process->start (cmd, 0))
@@ -348,9 +349,24 @@ void LocalMind::warmUp (const juce::var& chatBody)
     if (auto* o = body.getDynamicObject()) o->setProperty ("max_tokens", 1);
     const auto json = juce::JSON::toString (body, true);
     const auto url = endpoint(), k = key();
-    juce::Thread::launch ([url, k, json] {
+    const auto base = url.upToLastOccurrenceOf ("/v1/", false, false);
+    // the saved prompt is named after the instructions, the tools and the model: any change makes a new one
+    const auto name = "warm-" + juce::String::toHexString ((juce::int64) (json + skahllm::model (tier()).file).hashCode64()) + ".bin";
+    const auto folder = modelFolder().getChildFile ("cache");
+    juce::Thread::launch ([url, k, json, base, name, folder] {
         juce::String reply;
+        const auto slotFile = [&name] {
+            auto* o = new juce::DynamicObject();
+            o->setProperty ("filename", name);
+            return juce::JSON::toString (juce::var (o));
+        };
+        if (folder.getChildFile (name).existsAsFile() && http (base + "/slots/0?action=restore", k, slotFile(), reply, 120000) == 200)
+            return; // (restored: the next answer starts from it)
         http (url, k, json, reply, 900000);
+        // keep this one, drop the older ones
+        for (const auto& f : folder.findChildFiles (juce::File::findFiles, false, "warm-*.bin"))
+            if (f.getFileName() != name) f.deleteFile();
+        http (base + "/slots/0?action=save", k, slotFile(), reply, 120000);
     });
 }
 

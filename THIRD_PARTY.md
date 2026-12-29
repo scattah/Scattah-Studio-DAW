@@ -252,6 +252,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ### AI models downloaded by the app (not part of the download)
 
-- Sk@H's AI brain: [Qwen3.5 4B / 9B](https://huggingface.co/Qwen) by the Qwen team (Alibaba), Apache-2.0, as unsloth's GGUF builds (`unsloth/Qwen3.5-4B-GGUF` revision e87f176, `unsloth/Qwen3.5-9B-GGUF` revision 3885219), checked by size and SHA-256 (`src/ui/SkahLLM.cpp`).
+- Sk@H's AI brain: [Qwen3.5 2B / 4B / 9B](https://huggingface.co/Qwen) by the Qwen team (Alibaba), Apache-2.0, as unsloth's GGUF builds (`unsloth/Qwen3.5-2B-GGUF` revision f6d5376, `unsloth/Qwen3.5-4B-GGUF` revision e87f176, `unsloth/Qwen3.5-9B-GGUF` revision 3885219), checked by size and SHA-256 (`src/ui/SkahLLM.cpp`).
 - Sk@H's ears: [Whisper base.en](https://github.com/openai/whisper) by OpenAI, MIT, in whisper.cpp's format (`ggerganov/whisper.cpp` revision 5359861), checked by size and SHA-256 (`src/ui/SkahVoice.cpp`).
 - Sample to song: ACE-Step 1.5's base DiT (`acestep-v15-base` / `acestep-v15-xl-base`, MIT), from the same pinned revision as the other music models (`src/core/AceGen.cpp`).

@@ -10,8 +10,9 @@
 
 namespace lynx::skahllm
 {
-// How big a brain: standard runs on any Mac with 8 GB; smart is the bigger model (16 GB or more), slower and better.
-enum class Tier { standard, smart };
+// How big a brain: standard runs on any Mac with 8 GB; smart is the bigger model (16 GB or more), slower and better;
+// fast is the small one, for older or busy Macs (quicker answers, simpler understanding).
+enum class Tier { standard, smart, fast };
 
 struct ModelFile
 {
@@ -26,7 +27,7 @@ const ModelFile& model (Tier);
 const char* tierId (Tier);            // "standard" / "smart"
 const char* tierName (Tier);          // "Standard (4B)" / "Smart (9B)"
 Tier tierFromId (const juce::String&);
-Tier defaultTier (int ramMegabytes);  // smart with 16 GB or more, else standard
+Tier defaultTier (int ramMegabytes);  // standard (fast under 6 GB); smart only when picked
 juce::String modelUrl (const ModelFile&);
 
 // The request body for llama-server's /v1/chat/completions from the Messages-API shapes: `system` (text),

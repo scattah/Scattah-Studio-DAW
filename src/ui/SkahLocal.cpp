@@ -183,6 +183,18 @@ const std::vector<Style>& styles()
           Bass::bounce, "808", false, false, ChordRhythm::sustain, "piano", "lead",
           { "x-x-x---x-x-----", "x---x-x-x---x---", "--x-x-x-x-------" }, 3, 0.95f,
           "punchy drums, a bouncing bass" },
+        // Scattah Studio 0.6: cinematic dark melodic trapwave (Toronto / Nav, M Huncho's dark wave, cloud): sparse half-time
+        // drums, ambient dark pads, long gliding 808s, a hazy lead melody
+        { "wave", "cinematic dark wavey trap", 136, 150, 142, minor, 0.0f, "clap",
+          { "x-------x-------|x-----x---------", "x---------x-----|x-------x---x---", "x-------x--x----|x-----------x---" },
+          { "--------x-------|--------x-------" },
+          { "x---x---x---x---|x---x---x---x---" },
+          { "x-x-x-x-x-x-x-x-|x-x-x-x-x-x-rrx-", "x---x-x-x---x-x-|x-x-x---x-x-ttx-" },
+          { "x-x-x-x-x-x-rrx-|x-x-xxx-x-x-ttx-" },
+          { "--------------x-|----------------" }, {},
+          Bass::follow808, "808", true, true, ChordRhythm::sustain, "pad", "lead",
+          { "x-------x---x---", "x---x-----x-----", "--x-----x-x-----", "x-----x---x---x-" }, 4, 0.9f,
+          "sparse half-time drums, ambient dark pads, long gliding 808s, a hazy lead" },
         { "rage", "rage", 145, 165, 155, minor, 0.0f, "clap",
           { "x-----x---x-----|x-----x-x-------", "x-------x-x-----|x-----x---x--x--" },
           { "--------x-------|--------x-------" },
@@ -506,6 +518,10 @@ const std::vector<Alias>& styleAliases()
     static const std::vector<Alias> list {
         { "drill", { "drill", "uk drill", "ny drill", "bronx drill", "central cee", "pop smoke", "headie one", "digga d", "fivio", "fivio foreign", "sheff g", "kay flock", "unknown t", "dthang", "sha ek" } },
         { "toronto", { "drake", "ovo", "toronto", "partynextdoor", "pnd", "majid jordan", "noah 40", "40 shebib", "6ix", "the 6" } },
+        { "wave", { "trapwave", "trap wave", "wave", "wavey", "wavy", "dark wave", "dark wavey", "wavey trap", "nav", "m huncho", "huncho", "nafe smallz",
+                    "cloud", "cloud rap", "ambient trap", "dark melodic", "melodic dark trap", "cinematic trap", "cinematic dark", "dark cinematic", "atmospheric trap",
+                    "pvlace", "wheezy wave", "lil tecca", "xo", "xo sound", "the weeknd", "weeknd", "abel", "house of balloons", "after hours",
+                    "don toliver", "toliver", "travis scott", "travis", "la flame", "dark rnb", "dark r&b" } },
         { "rage", { "rage", "carti", "playboi carti", "uzi", "lil uzi", "lil uzi vert", "ken carson", "destroy lonely", "yeat", "trippie redd" } },
         { "phonk", { "phonk", "drift phonk", "memphis", "kordhell", "dvrst", "ghostface playa" } },
         { "jersey", { "jersey", "jersey club", "club bounce", "bandmanrill", "cookiee kawaii", "sexyy red" } },
@@ -515,7 +531,7 @@ const std::vector<Alias>& styleAliases()
         { "house", { "house", "deep house", "tech house", "edm", "dance", "disco", "fisher", "disclosure", "fred again", "calvin harris", "chris lake", "kaytranada" } },
         { "boombap", { "boombap", "90s", "old school", "oldschool", "golden era", "nas", "wu tang", "mf doom", "doom", "pete rock", "dj premier", "premo", "griselda", "westside gunn", "conway", "joey badass", "j cole", "kendrick" } },
         { "lofi", { "lofi", "chillhop", "study", "study beat", "nujabes", "j dilla", "dilla", "jinsang" } },
-        { "rnb", { "rnb", "soul", "neo soul", "slow jam", "sza", "frank ocean", "brent faiyaz", "daniel caesar", "the weeknd", "weeknd", "bryson tiller", "summer walker", "6lack", "giveon", "usher", "her", "jhene aiko" } },
+        { "rnb", { "rnb", "soul", "neo soul", "slow jam", "sza", "frank ocean", "brent faiyaz", "daniel caesar", "bryson tiller", "summer walker", "6lack", "giveon", "usher", "her", "jhene aiko" } },
         { "pop", { "pop", "taylor swift", "dua lipa", "ariana", "ariana grande", "justin bieber", "bieber", "the kid laroi", "olivia rodrigo", "sabrina carpenter" } },
         { "trap", { "trap", "atl", "metro", "metro boomin", "future", "21 savage", "travis", "travis scott", "young thug", "thug", "lil baby", "gunna", "southside", "wheezy", "migos", "offset", "quavo", "nba youngboy", "youngboy", "kodak", "lil durk", "durk", "rod wave", "lil wayne", "808 mafia", "zaytoven", "pierre bourne", "tay keith", "trap soul" } },
     };
@@ -555,7 +571,7 @@ juce::String findStyle (const juce::String& n, juce::String* matched = nullptr)
     return best;
 }
 
-const char* const artistWords[] = { "metro boomin", "metro", "future", "21 savage", "travis scott", "young thug", "lil baby", "gunna", "drake", "central cee",
+const char* const artistWords[] = { "nav", "m huncho", "nafe smallz", "don toliver", "lil tecca", "pvlace", "murda beatz", "metro boomin", "metro", "future", "21 savage", "travis scott", "young thug", "lil baby", "gunna", "drake", "central cee",
                                     "pop smoke", "carti", "playboi carti", "lil uzi", "uzi", "burna boy", "wizkid", "rema", "tems", "bad bunny", "sza",
                                     "frank ocean", "the weeknd", "weeknd", "j dilla", "nujabes", "nas", "kendrick", "j cole", "fred again", "kaytranada",
                                     "partynextdoor", "brent faiyaz", "daniel caesar", "southside", "wheezy", "pierre bourne", "headie one", "digga d",

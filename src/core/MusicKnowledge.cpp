@@ -48,6 +48,31 @@ const std::vector<Genre>& genres()
           "menacing rap, dark ad-libs", "keep the piano and choir wide and the 808 mono; lots of reverb on the melody, dry drums",
           "a long eerie intro, hard drop into the hook", "Metro Boomin (Heroes & Villains), Southside, 21 Savage",
           "very present in 2026 hip hop and in K-pop girl groups' darker singles", "dark cinematic trap, eerie piano, choir, distorted 808, sparse hard drums", "trap" },
+        { "trapwave", "Cinematic dark melodic trapwave", { "trapwave", "trap wave", "wave", "wavey", "wavy", "dark wave", "dark wavey", "wavey trap",
+                                                              "dark melodic trap", "melodic dark trap", "cinematic trap", "ambient trap", "atmospheric trap", "toronto trap" },
+          136, 150, "half-time, slow-motion, lots of air",
+          "sparse hard kicks, clap on 3 drenched in reverb, hats that drop out and come back with rolls; reversed cymbals into sections",
+          "long gliding 808s carrying a second melody, slides an octave or a 5th, low and clean (distortion only for presence)",
+          "natural and harmonic minor, slow 2-chord or 4-chord loops (i-VI, i-VI-III-VII, i-iv), suspended and add9 colours, pedal tones",
+          "ambient dark pads and choirs, airy detuned synth leads (Nav-style), reversed and pitched vocal chops, cinematic strings, bells through big reverb, risers and sweeps",
+          "melodic autotuned rap and singing, tight tuning (hard to classic), doubles and wide ad-libs in delay; M Huncho-style low, hazy melodies",
+          "the 808 and the vocal own the center; pads wide and washed (long reverbs, ping-pong delays), drums dry and punchy; master -9 to -11 LUFS",
+          "a long ambient intro (pads alone, filtered), the drop into the hook, verses with fewer hats, a beat switch near the end",
+          "Nav, Travis Scott, Don Toliver, M Huncho, Nafe Smallz, The Weeknd's darker side; producers Wheezy, Pvlace, Cubeatz, Murda Beatz",
+          "the moody melodic side of trap that 2026 hip hop leans into: darker, more R&B, more atmosphere",
+          "cinematic dark melodic trap, ambient reverb pads, airy synth lead, gliding 808, sparse half-time drums, melodic autotuned male vocals, wavey, atmospheric", "wave" },
+        { "xo", "XO sound (dark R&B / synth-wave)", { "xo", "xo sound", "dark rnb", "dark r&b", "pbr&b", "synthwave rnb", "80s rnb", "house of balloons", "after hours", "dawn fm" },
+          136, 150, "two moods: slow, dark and druggy (written at 136-150 in half-time, felt at 68-75), or driving 80s synth-pop (110-171 BPM)",
+          "slow: sparse trap drums, huge reverb on the snare, hats that come and go; synth-wave: gated 80s snares, LinnDrum-style kicks, tambourines",
+          "deep 808 on the slow side; pulsing 8th-note synth bass on the 80s side",
+          "minor, haunting, 2-4 chords; borrowed major chords for drama; 80s side: bright minor anthems (i-VI-III-VII)",
+          "haunting reverb-soaked pads, detuned analog synths, Juno-style arpeggios, eerie samples, choirs, gated drums, saxophone on the 80s side",
+          "airy falsetto lead, stacked harmonies and wide doubles, long delays, light tuning; dark lyrics",
+          "dark, wide and wet: long plate and hall reverbs on the vocal and the snare; analog warmth; the vocal floats above everything",
+          "long atmospheric intros and outros, songs that bleed into each other, a big final chorus",
+          "The Weeknd (House of Balloons, After Hours, Dawn FM), Don Toliver's darker songs, producers Illangelo, Doc McKinney, Metro Boomin, Max Martin",
+          "a top-40 sound of 2026 (The Weeknd was among Billboard's top 25 artists of the year)",
+          "dark cinematic R&B, haunting reverb-soaked synths, airy falsetto male vocals, slow trap drums, deep 808, 80s synth textures", "wave" },
         { "rage", "Rage", { "rage", "rage beat", "opium", "rage rap" }, 140, 165, "half-time but frantic",
           "punchy kick, clap on 3, fast hats, lots of crash and FX hits", "overdriven 808s or distorted bass, simple root notes",
           "minor, one or two chords, arpeggiated", "loud detuned supersaw synth leads and arps (the signature), bit-crushed and wide",
@@ -69,7 +94,7 @@ const std::vector<Genre>& genres()
         { "cloud", "Cloud rap", { "cloud rap", "cloud", "ethereal rap" }, 130, 150, "half-time, hazy", "soft drums, washed hats", "deep sub 808",
           "major 7ths and suspended chords, dreamy", "reverb-drenched pads, ambient samples, vocal choirs, synth washes", "mumbled, airy melodic rap",
           "everything in reverb except the drums", "loops that drift", "Clams Casino, Yung Lean, A$AP Rocky (early)", "a texture producers keep reaching for in 2026",
-          "cloud rap, dreamy reverb pads, hazy, soft drums, deep sub", "trap" },
+          "cloud rap, dreamy reverb pads, hazy, soft drums, deep sub", "wave" },
         { "drill", "Drill (UK / NY / Brooklyn)", { "drill", "uk drill", "ny drill", "brooklyn drill", "bronx drill", "chicago drill" }, 138, 146,
           "half-time with a skippy, syncopated feel", "sliding kicks off the grid, snare on 3 (and a ghost before), triplet hat bursts and skips, percussion fills",
           "the sliding 808: long glides that carry the melody", "minor, phrygian and harmonic minor; dark 3-note motifs", "eerie piano, strings, choirs, flutes, dark bells",
@@ -209,11 +234,12 @@ const std::vector<Artist>& artists()
     static const std::vector<Artist> list {
         { "Drake", { "drake", "drizzy", "champagne papi" }, "toronto", "moody Toronto R&B and rap, filtered pads, sparse half-time drums, long 808s, melodic male rap and singing" },
         { "PartyNextDoor", { "partynextdoor", "pnd" }, "toronto", "dark alternative R&B, ambient pads, slow drums, sultry male vocals" },
-        { "The Weeknd", { "the weeknd", "weeknd", "abel" }, "rnb", "dark synth-pop and R&B, 80s synths, falsetto male vocals, cinematic" },
+        { "The Weeknd", { "the weeknd", "weeknd", "abel", "xo", "xo sound", "xo till", "house of balloons", "after hours", "dawn fm" }, "xo",
+          "dark cinematic R&B, haunting reverb-soaked synths and pads, slow trap drums or 80s synth-pop drums, deep 808, airy falsetto male vocals" },
         { "Metro Boomin", { "metro boomin", "metro" }, "dark_trap", "dark cinematic trap, eerie piano and choirs, hard 808s, sparse hard drums" },
         { "Future", { "future", "pluto" }, "trap", "dark melodic trap, heavy autotune male rap, hard 808s, rolling hats" },
         { "21 Savage", { "21 savage", "21" }, "dark_trap", "menacing dark trap, eerie piano, deep 808, low-voiced male rap" },
-        { "Travis Scott", { "travis scott", "travis", "la flame", "cactus jack" }, "trap", "psychedelic dark trap, distorted 808s, reverb-soaked synths, heavy autotune male vocals with ad-libs" },
+        { "Travis Scott", { "travis scott", "travis", "la flame", "cactus jack" }, "trapwave", "psychedelic dark trap, distorted 808s, reverb-soaked synths, heavy autotune male vocals with ad-libs" },
         { "Young Thug", { "young thug", "thug" }, "trap", "melodic trap, quirky melodic male vocals, bouncy 808s, bright plucks" },
         { "Lil Baby", { "lil baby" }, "trap", "melodic street trap, piano and guitar loops, hard 808s, fast male rap" },
         { "Gunna", { "gunna", "wunna" }, "trap", "smooth melodic trap, guitar and flute loops, bouncy 808s, laid back male rap" },
@@ -221,7 +247,7 @@ const std::vector<Artist>& artists()
         { "Ken Carson", { "ken carson" }, "rage", "rage, loud distorted synths, aggressive 808s, chaotic male vocals" },
         { "Yeat", { "yeat" }, "rage", "rage, bell synths, distorted 808s, autotuned male vocals" },
         { "Lil Uzi Vert", { "lil uzi vert", "lil uzi", "uzi" }, "rage", "energetic melodic trap, bright synth leads, bouncy 808s, high melodic male vocals" },
-        { "Don Toliver", { "don toliver", "don" }, "trap", "psychedelic melodic trap and R&B, smooth autotuned male vocals, spacey synths" },
+        { "Don Toliver", { "don toliver", "don" }, "trapwave", "psychedelic melodic trap and R&B, smooth autotuned male vocals, spacey synths" },
         { "Kendrick Lamar", { "kendrick lamar", "kendrick", "k dot" }, "westcoast", "west coast hip hop, bouncy minimal drums, deep synth bass, expressive male rap" },
         { "J. Cole", { "j cole", "cole" }, "boombap", "soulful boom bap, piano and soul samples, warm drums, lyrical male rap" },
         { "Central Cee", { "central cee", "cench" }, "drill", "melodic UK drill, sliding 808, guitar or vocal sample, laid back male rap" },
@@ -242,7 +268,7 @@ const std::vector<Artist>& artists()
         { "Frank Ocean", { "frank ocean", "frank" }, "rnb", "experimental R&B, sparse keys and guitars, pitched vocals, intimate male vocals" },
         { "Bryson Tiller", { "bryson tiller", "trapsoul" }, "rnb", "trap soul, slow trap drums, dark R&B chords, smooth male vocals" },
         { "Burna Boy", { "burna boy", "burna" }, "afrobeats", "afro-fusion, bouncy percussion, horns, warm bass, raspy male vocals" },
-        { "Wizkid", { "wizkid", "starboy" }, "afrobeats", "smooth afrobeats, mellow percussion, guitar licks, laid back male vocals" },
+        { "Wizkid", { "wizkid", "big wiz" }, "afrobeats", "smooth afrobeats, mellow percussion, guitar licks, laid back male vocals" },
         { "Rema", { "rema" }, "afrobeats", "afro-rave, bouncy percussion, catchy synths, melodic male vocals" },
         { "Tems", { "tems" }, "afrobeats", "soulful afro R&B, warm bass, soft percussion, rich female vocals" },
         { "Ayra Starr", { "ayra starr", "ayra" }, "afrobeats", "afropop, bright percussion, catchy hooks, sweet female vocals" },
@@ -265,6 +291,12 @@ const std::vector<Artist>& artists()
         { "Black Coffee", { "black coffee" }, "afrohouse", "deep Afro house, tribal percussion, warm pads, soulful vocals" },
         { "Sammy Virji", { "sammy virji" }, "speed_garage", "speed garage, swung 2-step drums, rolling bass, pitched vocal chops" },
         { "Nettspend", { "nettspend" }, "jerk", "jerk, choppy drums, lo-fi synths, deadpan male rap" },
+        { "Nav", { "nav", "navraj" }, "trapwave", "dark melodic Toronto trap, airy detuned synth leads, ambient pads, gliding 808s, autotuned melodic male rap" },
+        { "M Huncho", { "m huncho", "huncho" }, "trapwave", "dark wavey UK trap, hazy ambient pads, slow melodic autotuned male vocals, deep 808s, cinematic" },
+        { "Nafe Smallz", { "nafe smallz" }, "trapwave", "melodic UK trap, dreamy pads, smooth autotuned male vocals, bouncy 808s" },
+        { "Lil Tecca", { "lil tecca", "tecca" }, "trapwave", "bright melodic trap, airy synth leads and bells, bouncy 808s, catchy male vocals" },
+        { "Pvlace", { "pvlace" }, "trapwave", "cinematic melodic trap, guitars and pads, gliding 808s" },
+        { "Murda Beatz", { "murda beatz", "murda" }, "trapwave", "dark melodic trap, eerie synths and bells, hard 808s" },
         { "Rod Wave", { "rod wave" }, "trap", "soul trap, emotional piano and guitar, singing male vocals" },
         { "NBA YoungBoy", { "nba youngboy", "youngboy" }, "trap", "emotional street trap, piano, hard 808s, raspy male vocals" },
         { "Lil Durk", { "lil durk", "durk" }, "drill", "melodic Chicago drill and trap, piano, sliding 808s, autotuned male vocals" },
@@ -272,7 +304,7 @@ const std::vector<Artist>& artists()
         { "Mustard", { "mustard", "dj mustard" }, "westcoast", "ratchet west coast, claps and snaps, bouncy synth bass" },
         { "Pierre Bourne", { "pierre bourne", "pi erre" }, "trap", "plugg trap, bright synth melodies, bouncy 808s" },
         { "Southside", { "southside", "808 mafia" }, "dark_trap", "hard dark trap, distorted 808s, aggressive hats" },
-        { "Wheezy", { "wheezy" }, "trap", "melodic trap, guitar and flute loops, bouncy 808s" },
+        { "Wheezy", { "wheezy" }, "trapwave", "melodic trap, guitar and flute loops, bouncy 808s" },
     };
     return list;
 }
@@ -342,16 +374,23 @@ std::string trends2026()
 std::string engineCaption (const std::string& caption)
 {
     std::string out = caption;
+    // the genre is read from what the person wrote (the artists' descriptions name other genres in passing)
+    const Genre* genre = findGenre (caption);
     // artist names become their sound (the engine makes a style; it doesn't imitate a person)
     for (int guard = 0; guard < 4; ++guard)
     {
         const auto* a = findArtist (out);
         if (a == nullptr) break;
+        if (genre == nullptr) genre = genreById (a->genre);
         const auto c = lower (out);
         bool replaced = false;
         for (auto alias : a->aliases)
         {
-            const auto at = c.find (alias);
+            const auto cleaned = clean (c);
+            if (! contains (cleaned, alias)) continue;
+            auto at = c.find (alias);
+            while (at != std::string::npos && ((at > 0 && std::isalnum ((unsigned char) c[at - 1])) || std::isalnum ((unsigned char) c[at + std::string (alias).size()])))
+                at = c.find (alias, at + 1);
             if (at == std::string::npos) continue;
             // the words around it: "like Drake", "Drake type", "a Drake song"
             auto from = at, to = at + std::string (alias).size();
@@ -360,7 +399,7 @@ std::string engineCaption (const std::string& caption)
                 const auto p = std::string (pre);
                 if (from >= p.size() && c.compare (from - p.size(), p.size(), p) == 0) { from -= p.size(); break; }
             }
-            for (auto post : { " type beat", " type", " style", " vibe", " vibes" })
+            for (auto post : { " type beat", " type", " style", " vibes", " vibe", " sound" })
             {
                 const auto p = std::string (post);
                 if (c.compare (to, p.size(), p) == 0) { to += p.size(); break; }
@@ -371,9 +410,9 @@ std::string engineCaption (const std::string& caption)
         }
         if (! replaced) break;
     }
-    // a named genre adds its tags when the caption doesn't already carry them
-    if (const auto* g = findGenre (out); g != nullptr && lower (out).find (lower (g->engineTags)) == std::string::npos)
-        out += std::string (", ") + g->engineTags;
+    // the genre's tags when the caption doesn't already carry them
+    if (genre != nullptr && lower (out).find (lower (genre->engineTags)) == std::string::npos)
+        out += std::string (", ") + genre->engineTags;
     return out;
 }
 

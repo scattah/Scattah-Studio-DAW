@@ -14,6 +14,8 @@ juce::var obj (std::initializer_list<std::pair<const char*, juce::var>> fields)
 // (Hugging Face, unsloth's GGUF builds of Qwen3.5, Apache-2.0; pinned to a revision, checked by size and SHA-256)
 const ModelFile standardModel { "Qwen3.5-4B-Q4_K_M.gguf", "unsloth/Qwen3.5-4B-GGUF", "e87f176479d0855a907a41277aca2f8ee7a09523",
                                 2740937888LL, "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4" };
+const ModelFile fastModel { "Qwen3.5-2B-Q4_K_M.gguf", "unsloth/Qwen3.5-2B-GGUF", "f6d5376be1edb4d416d56da11e5397a961aca8ae",
+                            1280835840LL, "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223" };
 const ModelFile smartModel { "Qwen3.5-9B-Q4_K_M.gguf", "unsloth/Qwen3.5-9B-GGUF", "3885219b6810b007914f3a7950a8d1b469d598a5",
                              5680522464LL, "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8" };
 
@@ -51,11 +53,15 @@ juce::var toolUse (const juce::String& id, const juce::String& name, juce::var i
 }
 } // namespace
 
-const ModelFile& model (Tier t) { return t == Tier::smart ? smartModel : standardModel; }
-const char* tierId (Tier t) { return t == Tier::smart ? "smart" : "standard"; }
-const char* tierName (Tier t) { return t == Tier::smart ? "Smart (Qwen3.5 9B)" : "Standard (Qwen3.5 4B)"; }
-Tier tierFromId (const juce::String& id) { return id.trim().equalsIgnoreCase ("smart") ? Tier::smart : Tier::standard; }
-Tier defaultTier (int ramMegabytes) { return ramMegabytes >= 15 * 1024 ? Tier::smart : Tier::standard; }
+const ModelFile& model (Tier t) { return t == Tier::smart ? smartModel : t == Tier::fast ? fastModel : standardModel; }
+const char* tierId (Tier t) { return t == Tier::smart ? "smart" : t == Tier::fast ? "fast" : "standard"; }
+const char* tierName (Tier t) { return t == Tier::smart ? "Smart (Qwen3.5 9B)" : t == Tier::fast ? "Fast (Qwen3.5 2B)" : "Standard (Qwen3.5 4B)"; }
+Tier tierFromId (const juce::String& id)
+{
+    const auto i = id.trim().toLowerCase();
+    return i == "smart" ? Tier::smart : i == "fast" ? Tier::fast : Tier::standard;
+}
+Tier defaultTier (int ramMegabytes) { return ramMegabytes < 6 * 1024 ? Tier::fast : Tier::standard; } // (smart is a choice: slower on a laptop CPU)
 
 juce::String modelUrl (const ModelFile& m)
 {
@@ -124,7 +130,9 @@ juce::var messagesReply (const juce::var& chatReply)
     juce::Array<juce::var> content;
     auto text = withoutThinking (message["content"].toString());
 
-    // tool calls written as text: <tool_call>{"name": ..., "arguments": {...}}</tool_call>
+    // tool calls written as text (when the server's parser missed them, or the reply wasn't allowed tools), in either
+    // of Qwen's shapes: <tool_call>{"name": ..., "arguments": {...}}</tool_call>, or
+    // <tool_call><function=NAME><parameter=KEY>VALUE</parameter>...</function></tool_call>
     juce::Array<juce::var> textCalls;
     for (;;)
     {
@@ -139,8 +147,32 @@ juce::var messagesReply (const juce::var& chatReply)
             if (args.isString()) args = juce::JSON::parse (args.toString());
             textCalls.add (toolUse ({}, call["name"].toString(), args));
         }
+        else if (inner.contains ("<function="))
+        {
+            const auto name = inner.fromFirstOccurrenceOf ("<function=", false, false).upToFirstOccurrenceOf (">", false, false).trim();
+            auto* args = new juce::DynamicObject();
+            auto rest = inner;
+            for (;;)
+            {
+                const auto p = rest.indexOf ("<parameter=");
+                if (p < 0) break;
+                const auto key = rest.substring (p + 11).upToFirstOccurrenceOf (">", false, false).trim();
+                auto value = rest.substring (p + 11).fromFirstOccurrenceOf (">", false, false);
+                const auto end = value.indexOf ("</parameter>");
+                rest = end < 0 ? juce::String() : value.substring (end + 12);
+                value = (end < 0 ? value : value.substring (0, end)).trim();
+                // numbers, booleans and JSON stay typed
+                const auto parsed = juce::JSON::parse (value);
+                args->setProperty (key, (value.containsOnly ("0123456789.-") && value.isNotEmpty()) || value == "true" || value == "false" || value.startsWithChar ('{') || value.startsWithChar ('[')
+                                            ? (parsed.isVoid() ? juce::var (value) : parsed) : juce::var (value));
+            }
+            if (name.isNotEmpty()) textCalls.add (toolUse ({}, name, juce::var (args)));
+        }
         text = (text.substring (0, a) + (b < 0 ? juce::String() : text.substring (b + 12))).trim();
     }
+    // (stray markup never reaches the chat)
+    for (auto tag : { "<tool_call>", "</tool_call>", "<function=", "</function>", "<parameter=", "</parameter>" })
+        if (text.contains (tag)) text = text.upToFirstOccurrenceOf (tag, false, false).trim();
     if (text.isNotEmpty()) content.add (obj ({ { "type", "text" }, { "text", text } }));
 
     if (const auto* calls = message["tool_calls"].getArray())
@@ -171,8 +203,10 @@ juce::StringArray serverArgs (const juce::File& modelFile, int port, const juce:
 {
     juce::StringArray a { "-m", modelFile.getFullPathName(), "--host", "127.0.0.1", "--port", juce::String (port),
                           "--api-key-file", keyFile.getFullPathName(), "--jinja", "--reasoning", "off", "-c", juce::String (contextTokens),
-                          "-np", "1", "-t", juce::String (juce::jmax (1, threads)), "--no-webui", "--cache-ram", "2048" };
-    if (cacheFolder != juce::File()) a.addArray ({ "--cache-disk", cacheFolder.getFullPathName(), "--cache-disk-max-size", "1024" });
+                          "-np", "1", "-t", juce::String (juce::jmax (1, threads)), "--no-webui", "--cache-ram", "512" };
+    // (the instructions and tools, processed once, are saved here and restored at each start: the first answer comes in
+    // seconds instead of minutes)
+    if (cacheFolder != juce::File()) a.addArray ({ "--slot-save-path", cacheFolder.getFullPathName() });
     return a;
 }
 } // namespace lynx::skahllm
