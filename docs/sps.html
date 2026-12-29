@@ -56,6 +56,8 @@ section{padding:100px max(5vw,16px);max-width:1400px;margin:0 auto}
 .gal{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
 .gal figure{margin:0;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#0e080b}
 .gal img{display:block;width:100%;aspect-ratio:480/272;image-rendering:pixelated}
+.gal video{display:block;width:100%;aspect-ratio:480/272}
+.gal.two{grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))}
 .gal figcaption{padding:12px 14px;font-size:14px;color:var(--dim)}.gal figcaption b{color:#fff}
 
 .feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
@@ -109,21 +111,29 @@ footer .n{font:400 20px Anton,Impact,sans-serif;color:var(--ink)}
 
 <section>
   <div class="gal">
-    <figure><img src="sps/shot-rack.png" alt="SPS channel rack with neon step pads" loading="lazy"><figcaption><b>Channel rack.</b> Neon pads, rolls, velocity and swing.</figcaption></figure>
+    <figure><img src="sps/shot-rack.png" alt="SPS channel rack with neon step pads" loading="lazy"><figcaption><b>Channel rack.</b> Neon pads, rolls, velocity and swing, over a moving backdrop.</figcaption></figure>
     <figure><img src="sps/shot-melody.png" alt="SPS chords and melody tools" loading="lazy"><figcaption><b>Chords + melody.</b> Progressions and melodies written in key.</figcaption></figure>
     <figure><img src="sps/shot-roll.png" alt="SPS piano roll" loading="lazy"><figcaption><b>Piano roll.</b> Glossy notes, slides for 808 glides.</figcaption></figure>
     <figure><img src="sps/shot-master.png" alt="SPS mixer with Master it" loading="lazy"><figcaption><b>Master it.</b> Three effect slots on every insert and the master.</figcaption></figure>
-    <figure><img src="sps/shot-fx.png" alt="SPS effect plug-in page" loading="lazy"><figcaption><b>13 plug-ins.</b> Filter, Drive, Delay, Limiter, Exciter and more.</figcaption></figure>
+    <figure><img src="sps/shot-fx.png" alt="SPS effect plug-in page" loading="lazy"><figcaption><b>28 plug-ins.</b> Turn CHAIN for 16 ready-made effect setups.</figcaption></figure>
     <figure><img src="sps/shot-playlist.png" alt="SPS playlist" loading="lazy"><figcaption><b>Playlist.</b> 16 tracks, 256 bars, automation clips.</figcaption></figure>
+  </div>
+</section>
+
+<section id="new">
+  <div class="sh"><h2 class="y2k">New in 1.1</h2><p>Visuals that move with your beat, and five new neon themes.</p></div>
+  <div class="gal two">
+    <figure><video src="sps/sps-visual.mp4" poster="sps/shot-visual.png" muted loop playsinline preload="metadata" aria-label="The SPS visualizer: neon grid, spinning disc, scope, warp and shape tunnel"></video><figcaption><b>Visualizer.</b> Seven full-screen scenes. SELECT › Visualizer, and △ puts one under the Channel rack.</figcaption></figure>
+    <figure><img src="sps/shot-themes.png" alt="SPS in the Ice, Toxic, Gold and Violet themes" loading="lazy"><figcaption><b>Neon themes.</b> Ice, Toxic, Gold, Violet and Chrome join Scattah crimson.</figcaption></figure>
   </div>
 </section>
 
 <section>
   <div class="sh"><h2 class="y2k">What's inside</h2><p>Made from scratch for SPS, and all yours to use in your beats.</p></div>
   <div class="feats">
-    <div><a href="sps/inside-kits.png" target="_blank" rel="noopener" aria-label="See the full screen"><img src="sps/inside-kits.png" alt="The SPS browser listing its 9 drum kits" loading="lazy"></a><i>9</i><b>Drum kits</b><p>Trap, Drill, Boom Bap, World Percussion, Jersey Club, Afrobeats, R&amp;B, House and Lo-Fi. 16 sounds each.</p></div>
-    <div><a href="sps/inside-banks.png" target="_blank" rel="noopener" aria-label="See the full screen"><img src="sps/inside-banks.png" alt="The General MIDI sound bank in the SPS browser" loading="lazy"></a><i>4</i><b>Sound banks</b><p>Scattah Synths 1 and 2, Scattah Acoustic and the 128 General MIDI sounds, across the whole keyboard.</p></div>
-    <div><a href="sps/inside-fx.png" target="_blank" rel="noopener" aria-label="See the full screen"><img src="sps/inside-fx.png" alt="The Filter plug-in open on a mixer insert" loading="lazy"></a><i>13</i><b>Effect plug-ins</b><p>Filter, Drive, Lo-Fi, Chorus, Phaser, Compressor, Widener, Tremolo, Delay, Flanger, Limiter, Exciter, Tone EQ.</p></div>
+    <div><a href="sps/inside-kits.png" target="_blank" rel="noopener" aria-label="See the full screen"><img src="sps/inside-kits.png" alt="The SPS browser listing its 21 drum kits" loading="lazy"></a><i>21</i><b>Drum kits</b><p>Trap, Drill, Phonk, Plugg, Rage, Amapiano, Reggaeton, Drum &amp; Bass, Dhol &amp; Tabla, Daf &amp; Tombak, Toronto Dark and more.</p></div>
+    <div><a href="sps/inside-banks.png" target="_blank" rel="noopener" aria-label="See the full screen"><img src="sps/inside-banks.png" alt="The Scattah World bank in the SPS browser" loading="lazy"></a><i>6</i><b>Sound banks</b><p>Scattah World (santoor, setar, oud, ney, sarangi and more), Scattah Synths 1 to 3, Scattah Acoustic and the 128 General MIDI sounds.</p></div>
+    <div><a href="sps/inside-fx.png" target="_blank" rel="noopener" aria-label="See the full screen"><img src="sps/inside-fx.png" alt="The Drum Punch effect chain on a mixer insert" loading="lazy"></a><i>28</i><b>Effect plug-ins</b><p>Now with Reverb, Tape Echo, Step Gate, Pump, Auto Wah, Rotary, Vinyl, Sub Boost and Punch, plus 16 one-press chains.</p></div>
     <div><a href="sps/inside-instruments.png" target="_blank" rel="noopener" aria-label="See the full screen"><img src="sps/inside-instruments.png" alt="The Prism wavetable synth editor" loading="lazy"></a><i>5</i><b>Instruments</b><p>Sampler with Slicer, Synth with super saw, Wave Draw, Prism wavetable synth and Quadrosphere.</p></div>
     <div><a href="sps/inside-y2k.png" target="_blank" rel="noopener" aria-label="See the full screen"><img src="sps/inside-y2k.png" alt="The channel rack playing, with glowing step pads" loading="lazy"></a><i>Y2K</i><b>Chrome and crimson</b><p>Chrome bars, neon pads, glossy notes and clips, chrome knobs. Built for the PSP's screen.</p></div>
     <div><a href="sps/inside-usb.png" target="_blank" rel="noopener" aria-label="See the full screen"><img src="sps/inside-usb.png" alt="Imported samples in the SPS browser" loading="lazy"></a><i>USB</i><b>Your own sounds</b><p>SELECT › USB, then drop WAVs in <code>samples</code> and kit folders in <code>kits</code>. They show up at the top of the browser.</p></div>
@@ -143,8 +153,10 @@ footer .n{font:400 20px Anton,Impact,sans-serif;color:var(--ink)}
 <footer><div class="n">SPS · SCATTAH PORTABLE STUDIO</div><div>Made by SK@H · Free software (GNU GPL 3.0) · <a href="https://github.com/scattah/SPS-PSP">Source code</a> · <a href="index.html">Scattah Studio for Mac</a></div></footer>
 <script>
 // the moving background rests for people who ask for less motion
-const v = document.querySelector(".hero .bgv"), still = matchMedia("(prefers-reduced-motion: reduce)");
-const set = () => { if (still.matches) v.pause(); else v.play().catch(() => {}); };
+const v = document.querySelector(".hero .bgv"), g = document.querySelector("#new video"), still = matchMedia("(prefers-reduced-motion: reduce)");
+const set = () => { if (still.matches) { v.pause(); g.pause(); } else v.play().catch(() => {}); };
+// the visualizer plays only while you can see it
+new IntersectionObserver(e => { if (e[0].isIntersecting && !still.matches) g.play().catch(() => {}); else g.pause(); }, { threshold: .3 }).observe(g);
 still.addEventListener("change", set); set();
 </script>
 </body>
