@@ -175,6 +175,8 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
         acegen::SongRequest songReq;
         acegen::RemixRequest remixReq;
         juce::File source;    // remix: the file
+        bool deleteSource = false; // (a WAV made from another format, removed when the job ends)
+        ~Job() override { if (deleteSource) source.deleteFile(); }
         double seconds = 60.0;
         // what came out
         juce::File output, lmJson;
@@ -530,11 +532,43 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
             if (cb.done) cb.done (false);
             return;
         }
-        withConsent ([this, r, file, clipIndex, seconds] {
+        // the engine reads WAV and MP3: anything else (AIFF, FLAC, OGG, M4A...) is written out as a WAV first
+        juce::File source = file;
+        bool temporary = false;
+        if (! file.hasFileExtension ("wav;mp3"))
+        {
+            const auto data = engine.getSampleLibrary().load (file.getFullPathName());
+            if (data == nullptr || data->frames() < 2)
+            {
+                say ("I can't read that clip's file as audio.");
+                if (cb.done) cb.done (false);
+                return;
+            }
+            source = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("scattah-skah-source", ".wav", false);
+            juce::AudioBuffer<float> buffer (data->isStereo() ? 2 : 1, (int) data->frames());
+            buffer.copyFrom (0, 0, data->leftData(), (int) data->frames());
+            if (data->isStereo()) buffer.copyFrom (1, 0, data->rightData(), (int) data->frames());
+            juce::WavAudioFormat wav;
+            std::unique_ptr<juce::OutputStream> stream (new juce::FileOutputStream (source));
+            std::unique_ptr<juce::AudioFormatWriter> writer (static_cast<juce::FileOutputStream*> (stream.get())->openedOk()
+                                                                 ? wav.createWriterFor (stream.get(), data->sampleRate, (unsigned int) buffer.getNumChannels(), 16, {}, 0)
+                                                                 : nullptr);
+            if (writer == nullptr || ! writer->writeFromAudioSampleBuffer (buffer, 0, buffer.getNumSamples()))
+            {
+                say ("I couldn't prepare that clip for the engine (can't write " + source.getFullPathName() + ").");
+                if (cb.done) cb.done (false);
+                return;
+            }
+            stream.release(); // (the writer owns the stream now)
+            writer.reset();
+            temporary = true;
+        }
+        withConsent ([this, r, source, temporary, clipIndex, seconds] {
             auto j = std::make_unique<Job>();
             j->isRemix = true;
             j->remixReq = r;
-            j->source = file;
+            j->source = source;
+            j->deleteSource = temporary;
             j->seconds = seconds;
             sourceClip = clipIndex;
             start (std::move (j));

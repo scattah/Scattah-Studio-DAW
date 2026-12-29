@@ -119,8 +119,8 @@ std::string songJson (const SongRequest& r)
     if (! trim (r.language).empty()) o << ",\n  \"vocal_language\": " << quote (trim (r.language));
     o << ",\n  \"seed\": " << r.seed;
     o << ",\n  \"output_format\": \"wav16\"";
-    o << ",\n  \"lm_model\": \"acestep-5Hz-lm-0.6B-Q8_0\"";
-    o << ",\n  \"synth_model\": \"acestep-v15-turbo-Q4_K_M\"";
+    o << ",\n  \"lm_model\": \"acestep-5Hz-lm-0.6B-Q8_0.gguf\"";
+    o << ",\n  \"synth_model\": \"acestep-v15-turbo-Q4_K_M.gguf\"";
     o << "\n}\n";
     return o.str();
 }
@@ -137,7 +137,7 @@ std::string remixJson (const RemixRequest& r)
     o << ",\n  \"audio_cover_strength\": " << number (strength);
     o << ",\n  \"seed\": " << r.seed;
     o << ",\n  \"output_format\": \"wav16\"";
-    o << ",\n  \"synth_model\": \"acestep-v15-turbo-Q4_K_M\"";
+    o << ",\n  \"synth_model\": \"acestep-v15-turbo-Q4_K_M.gguf\"";
     o << "\n}\n";
     return o.str();
 }
