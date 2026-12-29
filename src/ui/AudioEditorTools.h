@@ -56,7 +56,8 @@ enum class Tool
     createSequence,
     pasteSpectral,
     stretch,
-    deverb // round 167c
+    deverb, // round 167c
+    voxPaint // 0.7.3: Vox Paint (core/VoxPaint.h)
 };
 
 const char* toolTitle (Tool tool); // English, for tr()

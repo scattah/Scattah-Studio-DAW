@@ -1790,8 +1790,15 @@ void LocalBrain::handle (const juce::String& message)
         const bool wantsTune = hasAny (n, { "autotune", "auto tune", "autopitch", "auto pitch", "tune my", "tune the vocal", "tune vocals", "tune my vocal",
                                             "pitch correct", "pitch correction", "robot voice", "robotic", "t pain", "harmony on", "harmonies", "harmonise",
                                             "harmonize", "double my vocal", "duet" });
-        const bool wantsChain = hasAny (n, { "vocal chain", "vocal preset", "vocal mix", "mix my vocal", "mix the vocal", "mix vocals", "rap vocal",
-                                             "trap vocal", "rnb vocal", "r and b vocal", "lofi vocal", "lo fi vocal", "clean vocal", "clear vocal" });
+        // 0.7.3, Sk@H Vocal Studio: say how the vocal should sound, in your own words ("make my vocal wavey like Nav")
+        const bool vocalWord = hasAny (n, { "vocal", "vocals", "voice", "vox", "my hook", "the hook", "adlib", "adlibs" })
+                               && ! hasAny (n, { "beat", "song", "plan", "instrumental", "track with", "intro", "outro" });
+        const bool wantsStyle = vocalWord && hasAny (n, { "wavey", "wavy", "melodic", "dark", "moody", "cloud", "cloudy", "airy", "falsetto", "breathy",
+                                                          "double", "doubled", "stack", "adlib", "adlibs", "echo", "nav", "don toliver", "toliver",
+                                                          "weeknd", "the weeknd", "xo", "huncho", "travis", "toronto", "spacey", "spacy", "ethereal" });
+        const bool wantsChain = wantsStyle
+                                || hasAny (n, { "vocal chain", "vocal preset", "vocal mix", "mix my vocal", "mix the vocal", "mix vocals", "rap vocal",
+                                                "trap vocal", "rnb vocal", "r and b vocal", "lofi vocal", "lo fi vocal", "clean vocal", "clear vocal" });
         const bool wantsMaster = hasAny (n, { "master it", "master the beat", "master the song", "master my", "mastering", "master this",
                                               "make it louder", "make it loud", "louder overall", "loudness" });
         const bool wantsKey = hasAny (n, { "what key", "which key", "detect the key", "detect key", "find the key", "key is my", "key of my", "key of the" });
@@ -1829,7 +1836,7 @@ void LocalBrain::handle (const juce::String& message)
                         track = num;
                 }
             if (track < 0)
-                if (const auto* a = tool ("get_session", obj ({}))["channels"].getArray())
+                if (const auto session = tool ("get_session", obj ({})); const auto* a = session["channels"].getArray()) // (0.7.3: kept alive while read)
                     for (const auto& c : *a)
                     {
                         const auto nm = c["name"].toString().toLowerCase();
@@ -1858,7 +1865,13 @@ void LocalBrain::handle (const juce::String& message)
             juce::String what;
             if (wantsChain && ! hasAny (n, { "autotune", "auto tune", "autopitch", "pitch correct", "robot", "harmon" }))
             {
-                const auto preset = hasAny (n, { "trap" }) ? "Trap Vocal" : hasAny (n, { "rnb", "r and b", "smooth" }) ? "R&B Vocal"
+                const auto preset = hasAny (n, { "adlib", "adlibs" }) ? "Adlib Echo"
+                                    : hasAny (n, { "double", "doubled", "stack", "hook" }) && ! hasAny (n, { "wavey", "wavy", "dark", "cloud", "airy" }) ? "Hook Double"
+                                    : hasAny (n, { "cloud", "cloudy", "spacey", "spacy", "ethereal" }) ? "Cloud Vocal"
+                                    : hasAny (n, { "airy", "falsetto", "breathy" }) ? "Airy Falsetto"
+                                    : hasAny (n, { "dark", "moody", "weeknd", "xo", "toronto", "huncho" }) ? "Dark Toronto"
+                                    : hasAny (n, { "wavey", "wavy", "melodic", "nav", "don toliver", "toliver", "travis" }) ? "Wavey Melodic"
+                                    : hasAny (n, { "trap" }) ? "Trap Vocal" : hasAny (n, { "rnb", "r and b", "smooth" }) ? "R&B Vocal"
                                     : hasAny (n, { "lofi", "lo fi" }) ? "Lo-fi Vocal" : hasAny (n, { "clean", "clear" }) ? "Clear Voice" : "Rap Vocal";
                 args.getDynamicObject()->setProperty ("preset", preset);
                 r = tool ("vocal_preset", args);

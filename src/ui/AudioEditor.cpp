@@ -445,6 +445,7 @@ public:
             { TR_NOOP ("Invert"), TR_NOOP ("Reverse the polarity"), [this] { edit (tr ("Reverse polarity"), [] (ae::Document& d, ae::Range r) { ae::invert (d, r); }); }, Icon::invert },
             { TR_NOOP ("Center"), TR_NOOP ("Remove the DC offset"), [this] { edit (tr ("Remove DC offset"), [] (ae::Document& d, ae::Range r) { ae::removeDc (d, r); }); }, Icon::dcCenter },
             { TR_NOOP ("Stretch..."), TR_NOOP ("Time stretch / pitch shift"), [this] { openEdisonTool (audiotools::Tool::stretch); }, Icon::stretch },
+            { TR_NOOP ("Vox Paint..."), TR_NOOP ("Paint a vocal effect on the selection: echo throw, reverb wash, telephone, tape stop, stutter..."), [this] { openEdisonTool (audiotools::Tool::voxPaint); }, Icon::brush },
             { TR_NOOP ("Resample..."), TR_NOOP ("Change the sample rate"), [this] { showResample(); }, Icon::resample },
             { TR_NOOP ("Marker"), TR_NOOP ("Add a marker at the cursor (M)"), [this] { addMarkerAtCursor(); }, Icon::marker },
             { TR_NOOP ("Region"), TR_NOOP ("Make the selection a region"), [this] { addRegionFromSelection(); }, Icon::region },
@@ -5505,6 +5506,7 @@ private:
     // --- Edison's tools (round 165l): the tool windows' host ---------------------------------------------------
 public:
     void openDeverbTool() { openEdisonTool (audiotools::Tool::deverb); } // (the audio clip menu's Deverb, round 190jv)
+    void openVoxPaintTool() { openEdisonTool (audiotools::Tool::voxPaint); } // (0.7.3)
     const ae::Document& toolDocument() const override { return doc; }
     ae::Range toolSelection() const override { return selection; }
     void toolApply (const juce::String& label, ae::Document d, ae::Range newSelection) override
@@ -6355,6 +6357,7 @@ juce::PopupMenu AudioEditor::mainMenu()
     tools.addItem (tr ("Match spectrum..."), has, false, [this] { openEdisonTool (T::matchSpectrum); });
     tools.addItem (tr ("Vocal denoise/isolator..."), has, false, [this] { openEdisonTool (T::vocalDenoise); });
     tools.addItem (tr ("Deverb..."), has, false, [this] { openEdisonTool (T::deverb); });
+    tools.addItem (tr ("Vox Paint..."), has, false, [this] { openEdisonTool (T::voxPaint); }); // (0.7.3)
     tools.addSectionHeader (tr ("Regions"));
     tools.addItem (tr ("Normalize all regions"), has, false, [this] { regionsTool (tr ("Normalize all regions"), [] (ae::Document& d) { return ae::normalizeRegions (d); }); });
     tools.addItem (tr ("Declick in all regions"), has, false, [this] { regionsTool (tr ("Declick in all regions"), [] (ae::Document& d) { return ae::declickRegions (d, true, false); }); });
@@ -6598,6 +6601,19 @@ void openAudioEditorDeverb (AudioEngine& engine, int channel, int clip)
     editor->openDeverbTool();
 }
 
+void openAudioEditorVoxPaint (AudioEngine& engine, int channel, int clip)
+{
+    const auto& song = engine.getSong();
+    if (! juce::isPositiveAndBelow (channel, (int) song.channels.size()))
+        return;
+    const auto path = juce::String::fromUTF8 (song.channels[(std::size_t) channel].samplePath.c_str());
+    if (path.isEmpty())
+        return;
+    auto* editor = openWindow (engine, { Source::Kind::channel, channel, path, clip });
+    editor->loadFile (juce::File (path));
+    editor->openVoxPaintTool();
+}
+
 std::unique_ptr<juce::Component> makeAudioEditorPanel (AudioEngine& engine, int channel, int clip, bool showWarp)
 {
     const auto& song = engine.getSong();
@@ -6763,7 +6779,7 @@ std::unique_ptr<juce::Component> makeAudioEditorForFileSnapshot (AudioEngine& en
 std::unique_ptr<juce::Component> makeAudioToolPanelForSnapshot (juce::Component& editor, int tool, int envelopeMode)
 {
     auto* e = dynamic_cast<AudioEditor*> (&editor);
-    if (e == nullptr || tool < 0 || tool > (int) audiotools::Tool::deverb)
+    if (e == nullptr || tool < 0 || tool > (int) audiotools::Tool::voxPaint)
         return {};
     e->setEnvModeForSnapshot (envelopeMode);
     return audiotools::makeToolPanel (*e, (audiotools::Tool) tool);
@@ -6771,7 +6787,7 @@ std::unique_ptr<juce::Component> makeAudioToolPanelForSnapshot (juce::Component&
 
 const char* audioToolNameForSnapshot (int tool)
 {
-    if (tool < 0 || tool > (int) audiotools::Tool::deverb)
+    if (tool < 0 || tool > (int) audiotools::Tool::voxPaint)
         return nullptr;
     return audiotools::toolTitle ((audiotools::Tool) tool);
 }

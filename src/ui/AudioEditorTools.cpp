@@ -1,3 +1,4 @@
+#include "core/VoxPaint.h"
 #include "ui/AudioEditorTools.h"
 
 #include <algorithm>
@@ -39,6 +40,7 @@ const char* toolTitle (Tool tool)
         case Tool::pasteSpectral: return TR_NOOP ("Paste mix (spectral)");
         case Tool::stretch: return TR_NOOP ("Time stretcher / pitch shifter");
         case Tool::deverb: return TR_NOOP ("Deverb");
+        case Tool::voxPaint: return TR_NOOP ("Vox Paint");
     }
     return "";
 }
@@ -961,6 +963,27 @@ private:
                 };
                 break;
             }
+            case Tool::voxPaint:
+            {
+                // 0.7.3: paint a vocal effect on the selection (an echo throw, a reverb wash, a phone voice...)
+                header (tr ("Paint"));
+                juce::StringArray names;
+                for (int e = 0; e < (int) ae::VoxEffect::count; ++e)
+                    names.add (tr (ae::voxEffectName ((ae::VoxEffect) e)));
+                const auto effect = choice (tr ("Effect"), names, 0);
+                const auto amount = slider (tr ("Amount"), 0, 100, 1, 70, percent);
+                const auto time = slider (tr ("Time"), 40, 1000, 1, 375, [] (double v) { return juce::String ((int) v) + " ms"; });
+                describe = [where] { return where + "\n" + tr ("Select a word or a phrase, pick an effect, Preview, then Accept: only that part changes. "
+                                                                "Echo throw and Reverb wash ring on after it."); };
+                makeProcess = [=, this] {
+                    ae::VoxPaintSettings s;
+                    s.effect = (ae::VoxEffect) chosen (effect);
+                    s.amount = value (amount) / 100.0;
+                    s.timeMs = value (time);
+                    return Process ([s] (ae::Document& d, ae::Range r, ae::Progress& p) { ae::voxPaint (d, r, s, &p); });
+                };
+                break;
+            }
             case Tool::deverb:
             {
                 // FL's Deverb form (REA_rodada167c.md §3): Profile, Block size, then the Mix wheel between the original
@@ -1397,7 +1420,7 @@ private:
         {
             // play the processed part (with what a tail tool added after it)
             auto r = job->selection;
-            auto end = std::min (job->doc.audio.frames(), r.empty() ? job->doc.audio.frames() : r.end + (tool == Tool::reverb ? (std::int64_t) (job->doc.audio.sampleRate * 12.0) : 0));
+            auto end = std::min (job->doc.audio.frames(), r.empty() ? job->doc.audio.frames() : r.end + (tool == Tool::reverb ? (std::int64_t) (job->doc.audio.sampleRate * 12.0) : tool == Tool::voxPaint ? (std::int64_t) (job->doc.audio.sampleRate * 3.0) : 0));
             if (previewWholeLoop && job->doc.hasLoop())
             {
                 // the loop seam: the last second of the loop, then its first second, twice

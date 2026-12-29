@@ -14217,7 +14217,11 @@ juce::PopupMenu PlaylistComponent::buildAudioClipMenu (int index, int mouseX)
         else if (t == "Extract stems from sample")
             menu.addItem (label (e), sample != nullptr, false, [this, index] { extractStemsFromClip (engine, index, [this] { sortClips(); }); });
         else if (t == "Deverb") // (round 190jv: LYNX's own Deverb in the audio editor; FL 2026 downloads a module here)
+        {
             menu.addItem (label (e), sample != nullptr, false, [this, ch, index] { openAudioEditorDeverb (engine, ch, index); });
+            // 0.7.3: Vox Paint, next to it (an effect painted on part of the vocal)
+            menu.addItem (tr ("Vox Paint..."), sample != nullptr, false, [this, ch, index] { openAudioEditorVoxPaint (engine, ch, index); });
+        }
         else if (t == "Detect tempo") // (live check 190ew PL-8: one item opening FL's Tempo detection dialog)
             menu.addItem (label (e), sample != nullptr, false, [this, index, sample] { showDetectTempo (index, sample); });
         else if (t == "Fit to tempo")

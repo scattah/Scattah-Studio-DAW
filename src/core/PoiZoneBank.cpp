@@ -278,9 +278,9 @@ std::vector<Preset> poizoneBank()
         }),
         make ("Noise Riser", "FX", { "riser", "noise", "sweep" }, [] (Poi& t) {
             t.noise (1.0f);
-            t.filter (0, 0.1f, 0.5f, 0.0f);
-            t.modEnv (0, 0.85f, 4000, 1000, 1.0f, 500);
-            t.amp (3000, 1000, 1.0f, 600);
+            t.filter (0, 0.22f, 0.5f, 0.0f); // (0.7.3: it starts audible and builds; it was silent for its first second)
+            t.modEnv (0, 0.75f, 4000, 1000, 1.0f, 500);
+            t.amp (1200, 1000, 1.0f, 600);
             t.gain (0.55f);
         }),
         make ("Zap", "FX", { "zap", "laser" }, [] (Poi& t) {

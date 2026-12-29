@@ -30,6 +30,25 @@ sympathetic strings tuned to C# that ring on after your notes. It plays legato l
 the real thing: a note played over a held one slides to it (meend), long notes grow a gamak vibrato, the mod wheel
 deepens it. Channel Rack › add › Scattah Sarangi (or ask Sk@H for a sarangi).
 
+**Sk@H Vocal Studio: tell it how your vocal should sound.** "Make my vocal wavey like Nav", "give my vocals a dark
+Weeknd vibe", "cloud vocal on track 2", "airy falsetto vocal", "double my hook", "adlibs with echo": Sk@H finds your
+vocal's mixer track and loads a matching chain. Six new chains: Wavey Melodic, Dark Toronto, Cloud Vocal, Airy
+Falsetto, Hook Double, Adlib Echo. (Fixed on the way: "autotune my vocal" now finds a channel named Vocal by itself.)
+
+**Vox Paint.** Paint an effect onto part of a vocal: select a word or a phrase in the audio editor (or right-click an
+audio clip › Vox Paint...), pick Echo throw, Reverb wash, Telephone, Tape stop, Stutter, Reverse, Filter sweep or Lo-fi
+crush, set Amount (and Time), Preview, Accept. Only that part changes, with smooth edges; the echoes and the reverb
+ring on after it like a producer's vocal throw.
+
+**Every built-in sound checked.** All 40 instruments and their 542 presets, and all 153 effects, were played one by one
+and measured for silence and broken output. Fixed:
+- Fruity Granulizer (and its 12 presets), Wave Traveller, Fruity Slicer, Slicex and FPC no longer start silent: they
+  come loaded with Scattah's own drum loop and drum hits (made by Scattah's drum engines). Drop your own sample to
+  replace them.
+- PoiZone's Noise Riser was silent for its first second; it now builds from the start.
+- A new, empty Patcher container no longer silences its track (it passes the sound through until you add effects).
+- DirectWave still starts empty by design: drop samples on it.
+
 **Part 1: Sk@H gets its talent.**
 - **Beats are real AI audio now, like Suno.** "Make me a dark trapwave beat like Nav at 145" cooks a fully produced
   instrumental on the Sk@H Music Engine, then splits it into stems and turns them into an editable MIDI copy on

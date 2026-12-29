@@ -30,6 +30,7 @@ void openAudioEditor (AudioEngine& engine, const juce::File& file);
 void openAudioEditorForChannel (AudioEngine& engine, int channel, int clip = -1);
 // The audio clip menu's "Deverb" (round 190jv): the channel's sample in the editor with its Deverb tool open
 void openAudioEditorDeverb (AudioEngine& engine, int channel, int clip);
+void openAudioEditorVoxPaint (AudioEngine& engine, int channel, int clip); // 0.7.3
 // The same editor as a panel, without a window (round 175a, for 183a's Clip View): the sample of `channel`, opened from
 // Playlist audio clip `clip` (-1: none). `showWarp`: the warp markers lane starts open.
 std::unique_ptr<juce::Component> makeAudioEditorPanel (AudioEngine& engine, int channel, int clip, bool showWarp = true);

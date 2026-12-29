@@ -298,7 +298,7 @@ struct Flip::Impl : std::enable_shared_from_this<Flip::Impl>
                 // the instruments on keys when FL Keys can play here, else a pad / pluck
                 juce::String keysId;
                 if (job.part != "guitar")
-                    if (const auto* list = run ("find_instruments", obj ({ { "query", "FL Keys" } }))["instruments"].getArray())
+                    if (const auto found = run ("find_instruments", obj ({ { "query", "FL Keys" } })); const auto* list = found["instruments"].getArray()) // (0.7.3: kept alive)
                         for (const auto& e : *list)
                             if (e["name"].toString() == "FL Keys") keysId = e["instrument_id"].toString();
                 const auto label = job.part == "guitar" ? "Guitar (remake)" : job.part == "piano" ? "Piano (remake)" : "Keys (remake)";

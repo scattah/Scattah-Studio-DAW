@@ -3089,6 +3089,8 @@ public:
 
     void process (float* l, float* r, int n, const EffectParams&, double bpm) noexcept override
     {
+        if (branches.empty()) // (0.7.3: a new, empty container passes the sound through instead of silencing the track)
+            return;
         for (int done = 0; done < n; done += capacity)
             processPiece (l + done, r + done, std::min (capacity, n - done), bpm);
     }

@@ -211,6 +211,8 @@ add_library(lynx_core STATIC
     src/core/AlsDevicesWt.cpp
     src/core/Braid.cpp
     src/core/Sarangi.cpp
+    src/core/BuiltinSounds.cpp
+    src/core/VoxPaint.cpp
     src/core/BraidParams.cpp
     src/core/AlsDevicesLot6.cpp
     src/core/Morphine.cpp

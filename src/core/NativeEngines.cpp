@@ -1,3 +1,4 @@
+#include "core/BuiltinSounds.h"
 #include "core/NativeEngines.h"
 
 #include "core/BassDrum.h"
@@ -591,6 +592,8 @@ std::optional<ChannelDef> makeChannel (InstrumentKind kind, const FlAccess& acce
             const auto fl = flDataPath (kind, access);
             def->samplePath = fl.empty() ? nativedata::ownPath (kind) : fl;
         }
+        if (def->samplePath.empty()) // (0.7.3: the sample players start with Scattah's built-in loop, not silent)
+            def->samplePath = builtinsounds::defaultFor (kind);
         if (kind == InstrumentKind::autogun) // its Magic Dust stage, where FL has it
             if (const auto dust = resolveFlPath ("%FLStudioFactoryData%\\Plugins\\Fruity\\Generators\\Autogun\\Data\\SG.dat", access.roots);
                 ! dust.empty() && access.fileExists && access.fileExists (dust))
@@ -604,10 +607,17 @@ std::optional<ChannelDef> makeChannel (InstrumentKind kind, const FlAccess& acce
     ChannelDef def; // LYNX's own default: the engine plays from an empty state
     def.name = engine->name;
     def.instrument = kind;
+    def.samplePath = builtinsounds::defaultFor (kind); // (0.7.3: the sample players start with Scattah's built-in loop)
     if (kind == InstrumentKind::slicex)
         def.pluginState = slicex::write (slicex::fresh());
-    if (kind == InstrumentKind::fpc) // FL's "Empty" kit (32 pads on FL's default notes, no samples)
-        setFpcKit (def, fpc::emptyKit(), {});
+    if (kind == InstrumentKind::fpc) // FL's "Empty" kit (32 pads on FL's default notes), 0.7.3: its drum pads with Scattah's built-in hits
+    {
+        auto kit = fpc::emptyKit();
+        for (auto& pad : kit.pads)
+            if (const auto shot = builtinsounds::oneShotForNote (pad.note); ! shot.empty() && ! pad.layers.empty())
+                pad.layers.front().path = fpc::fromUtf8 (shot);
+        setFpcKit (def, kit, {});
+    }
     if (kind == InstrumentKind::directwave) // FL's new DirectWave (the plugin database's preset): no zones yet
     {
         def.pluginState = dw::writeDoc (dw::freshDoc());

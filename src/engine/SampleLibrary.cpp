@@ -1,3 +1,4 @@
+#include "core/BuiltinSounds.h"
 #include "engine/FileSort.h"
 #include "engine/SampleLibrary.h"
 #include "core/FlSettings.h"
@@ -1343,6 +1344,8 @@ void SampleLibrary::forgetShared (const juce::String& path)
 
 std::shared_ptr<const SampleData> SampleLibrary::load (const juce::String& path)
 {
+    if (auto builtin = builtinsounds::load (path.toStdString())) // (0.7.3: Scattah's own built-in sounds)
+        return builtin;
     auto& shared = sharedCache();
     {
         std::unique_lock l (shared.lock);
