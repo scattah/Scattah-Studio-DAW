@@ -27,7 +27,8 @@ public:
     Flip (AudioEngine&, ToolRunner, Report say, Report activity, std::function<void (bool ok, const FlipResult&)> done);
     ~Flip();
 
-    void start (bool chooseFile, bool useStems);
+    // `keepAudio` (0.7, the MIDI copy of an AI beat): the audio keeps playing and the remade MIDI parts are muted
+    void start (bool chooseFile, bool useStems, bool keepAudio = false);
 
 private:
     struct Impl;

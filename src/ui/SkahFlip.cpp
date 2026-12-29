@@ -41,7 +41,7 @@ struct Flip::Impl : std::enable_shared_from_this<Flip::Impl>
     Report say, activity;
     std::function<void (bool, const FlipResult&)> done;
     std::unique_ptr<juce::FileChooser> chooser;
-    bool running = false, useStems = true;
+    bool running = false, useStems = true, keepAudio = false;
     FlipResult result;
     struct Job
     {
@@ -69,8 +69,9 @@ struct Flip::Impl : std::enable_shared_from_this<Flip::Impl>
         return r;
     }
 
-    void start (bool chooseFile, bool stems)
+    void start (bool chooseFile, bool stems, bool keep = false)
     {
+        keepAudio = keep;
         if (running)
         {
             if (say) say ("A flip is already running. Say \"cancel\" if it got stuck.");
@@ -319,9 +320,22 @@ struct Flip::Impl : std::enable_shared_from_this<Flip::Impl>
             if (done) done (false, result);
             return;
         }
-        if (activity) activity ("Muting the original so you hear the remake");
-        for (auto c : result.audioChannels)
-            run ("mix", obj ({ { "channel", c }, { "muted", true } }));
+        result.keptAudio = keepAudio;
+        if (keepAudio)
+        {
+            // the AI beat keeps playing; its stems' audio and the MIDI copy wait, muted, for the person
+            if (activity) activity ("Keeping the AI beat playing; the MIDI copy is muted, ready to edit");
+            for (int i = 1; i < result.audioChannels.size(); ++i)
+                run ("mix", obj ({ { "channel", result.audioChannels[i] }, { "muted", true } }));
+            for (const auto& [part, c] : result.parts)
+                run ("mix", obj ({ { "channel", c }, { "muted", true } }));
+        }
+        else
+        {
+            if (activity) activity ("Muting the original so you hear the remake");
+            for (auto c : result.audioChannels)
+                run ("mix", obj ({ { "channel", c }, { "muted", true } }));
+        }
         // the key, from the remade pitched parts only
         {
             const auto& song = engine.getSong();
@@ -364,5 +378,5 @@ Flip::~Flip()
     impl->running = false;
 }
 
-void Flip::start (bool chooseFile, bool useStems) { impl->start (chooseFile, useStems); }
+void Flip::start (bool chooseFile, bool useStems, bool keepAudio) { impl->start (chooseFile, useStems, keepAudio); }
 } // namespace lynx::skah

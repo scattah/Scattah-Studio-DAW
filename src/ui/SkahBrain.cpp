@@ -1,5 +1,7 @@
 #include "ui/SkahBrain.h"
 
+#include <map>
+
 #include "ui/SkahLLM.h"
 #include "platform/Paths.h"
 
@@ -41,6 +43,7 @@ Settings Settings::load()
         if (e == "rules") s.engine = "local";
         s.teach = (bool) v["teach"];
         s.speakAll = (bool) v["speakAll"];
+        s.handsFree = (bool) v["handsFree"];
         if (v["model"].toString().isNotEmpty()) s.model = v["model"].toString();
         if (v["endpoint"].toString().startsWith ("http")) s.endpoint = v["endpoint"].toString();
     }
@@ -56,7 +59,7 @@ void Settings::save() const
 {
     const auto f = file();
     f.getParentDirectory().createDirectory();
-    auto v = obj ({ { "engine", engine == "local" ? juce::String ("rules") : engine }, { "apiKey", apiKey }, { "model", model }, { "teach", teach }, { "speakAll", speakAll } });
+    auto v = obj ({ { "engine", engine == "local" ? juce::String ("rules") : engine }, { "apiKey", apiKey }, { "model", model }, { "teach", teach }, { "speakAll", speakAll }, { "handsFree", handsFree } });
     if (endpoint != Settings().endpoint) v.getDynamicObject()->setProperty ("endpoint", endpoint);
     f.replaceWithText (juce::JSON::toString (v));
 #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
@@ -196,7 +199,7 @@ Talk like a confident producer friend: one to three short sentences, plain words
 
 Rules:
 1. Use the fewest tools that do the job, then stop and answer in one line. Don't call extra tools "to check".
-2. Beats, edits and audio jobs (remix it, beat around my sample, chop, warp, stems, to MIDI, session view, idea lab): produce, with the person's own words and every detail they gave (artists, style, BPM, key, sounds). produce already plays the result: don't call play after it.
+2. Beats, edits and audio jobs (new beat from my sample, remix it, remake it, chop, warp, stems, to MIDI, session view, idea lab): produce, with the person's own words and every detail they gave (artists, style, BPM, key, sounds). A new beat comes out as real AI audio from the music engine (like Suno, a few minutes), then an editable MIDI copy; it reports by itself. Only if the person asks for MIDI or instant, put "quick MIDI beat" in the request. produce already plays the result: don't call play after it.
 3. A whole song: say a 1-line plan, then produce with structure ("intro 8, hook 16, verse 16, hook 16, bridge 8, hook 16, outro 8"). A song with real sung vocals from a description: generate_song. A song built around their sample, with stems: sample_to_song. These take minutes and report by themselves.
 4. Artists, genres, "what's hot", "what is X": call music_knowledge first and answer from it. An artist is a sound to aim for, never something to copy.
 5. "How does it sound", "check my mix", before mastering: analyze_mix, then tell the 2-3 most important findings and offer to fix them. Change nothing until the person says yes. Fixes: mix (levels, with the channel numbers from get_session), vocal_preset, master_it.
@@ -316,21 +319,46 @@ juce::var Brain::request (const juce::var& body, juce::String& errorOut)
 
 juce::var Brain::requestLocal (const juce::var& body, juce::String& errorOut)
 {
+    // streamed (server-sent events): the words show up as they're written, and the whole reply is put back together
+    auto streamed = body.clone();
+    streamed.getDynamicObject()->setProperty ("stream", true);
     int status = 0;
     auto stream = juce::URL (settings.localEndpoint)
-                      .withPOSTData (juce::JSON::toString (body, true))
+                      .withPOSTData (juce::JSON::toString (streamed, true))
                       .createInputStream (juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inPostData)
                                               .withExtraHeaders ("Authorization: Bearer " + settings.localKey + "\r\ncontent-type: application/json")
                                               .withConnectionTimeoutMs (900000) // (a laptop CPU: the first answer can take minutes)
                                               .withStatusCode (&status));
-    const auto text = stream != nullptr ? stream->readEntireStreamAsString() : juce::String();
-    const auto reply = juce::JSON::parse (text);
-    if (status == 200 && reply.isObject()) return skahllm::messagesReply (reply);
-    const auto message = reply["error"]["message"].toString();
-    if (status == 0) errorOut = "Sk@H's brain on this Mac isn't answering. Close Sk@H's window and open it again to restart it.";
-    else if (message.containsIgnoreCase ("context") || message.containsIgnoreCase ("exceed")) errorOut = "This chat got too long for Sk@H's brain on this Mac. Press New chat and ask again.";
-    else errorOut = "Sk@H's brain on this Mac had a problem (HTTP " + juce::String (status) + ")" + (message.isNotEmpty() ? ": " + message : juce::String());
-    return {};
+    if (stream == nullptr || status != 200)
+    {
+        const auto text = stream != nullptr ? stream->readEntireStreamAsString() : juce::String();
+        const auto message = juce::JSON::parse (text)["error"]["message"].toString();
+        if (status == 0) errorOut = "Sk@H's brain on this Mac isn't answering. Close Sk@H's window and open it again to restart it.";
+        else if (message.containsIgnoreCase ("context") || message.containsIgnoreCase ("exceed")) errorOut = "This chat got too long for Sk@H's brain. Press New chat and ask again.";
+        else errorOut = "Sk@H's brain on this Mac had a problem (HTTP " + juce::String (status) + ")" + (message.isNotEmpty() ? ": " + message : juce::String());
+        return {};
+    }
+    skahllm::StreamReader reader;
+    juce::String shown;
+    char buf[2048];
+    while (! reader.finished() && ! threadShouldExit())
+    {
+        const auto n = stream->read (buf, sizeof (buf));
+        if (n <= 0)
+        {
+            if (stream->isExhausted()) break;
+            juce::Thread::sleep (5);
+            continue;
+        }
+        reader.feed (buf, (std::size_t) n);
+        const auto visible = reader.visible();
+        if (visible.length() > shown.length() + 8 && callbacks.streaming)
+        {
+            shown = visible;
+            post ([this, visible] { if (callbacks.streaming) callbacks.streaming (visible); });
+        }
+    }
+    return reader.reply();
 }
 
 juce::var Brain::runOneTool (const juce::String& name, const juce::var& input, bool& exiting)

@@ -20,7 +20,8 @@ struct Settings
     juce::String apiKey;
     juce::String model = "claude-sonnet-5-5";
     juce::String endpoint = "https://api.anthropic.com/v1/messages";
-    bool speakAll = false; // Sk@H says every answer out loud (answers to spoken requests are always said)
+    bool speakAll = false;
+    bool handsFree = false; // 0.7: "Hey Scattah" while Sk@H's window is open (saved) // Sk@H says every answer out loud (answers to spoken requests are always said)
     bool teach = false; // teach mode: Sk@H explains each step and how to do it by hand (saved)
 
     // (at run time, not saved) think with the AI brain on this computer (ui/SkahMind.h) instead of the Claude API
@@ -60,6 +61,8 @@ public:
         std::function<void (const juce::String&)> activity; // "Programming drums…"
         std::function<void (const juce::String&)> error;
         std::function<void()> finished;                     // the turn ended (also after an error or Stop)
+        // 0.7, the brain on this Mac: the answer as it's written (the whole text so far), before `text` gets it whole
+        std::function<void (const juce::String&)> streaming;
     };
 
     Brain (ToolRunner, Describer, juce::var toolDefinitions, Callbacks);

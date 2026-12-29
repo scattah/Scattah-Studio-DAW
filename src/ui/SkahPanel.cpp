@@ -61,10 +61,14 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
     std::function<void (juce::var)> produceDone;
     juce::StringArray produceSaid;
     bool waitingForMind = false;
+    bool midiCopyPending = false; // an AI beat is cooking: its MIDI copy follows it
     // Sk@H's voice: the disc's hologram, the mic, and saying answers out loud
     std::unique_ptr<skah::Voice> voice;
     skah::SkahOrb orb;
     juce::TextButton talk { "Talk" };
+    // 0.7: the one-click way to Sk@H's full brain, shown while it isn't downloaded
+    juce::TextButton brainCta { "Turn on Sk@H's full AI brain (free, one download)" };
+    juce::ToggleButton handsFreeToggle { "Hands-free: say \"Hey Scattah\" (Sk@H listens while this window is open)" };
     juce::ToggleButton speakToggle { "Say every answer out loud (answers to what you say are always spoken)" };
     bool spokenTurn = false; // the AI brain on this Mac is starting for a message
     bool offeredBrain = false;
@@ -105,10 +109,11 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
             [] (const juce::String& name, const juce::var& in) { return skah::Tools::describe (name, in); },
             skah::Tools::definitions(),
             skah::Brain::Callbacks {
-                [this] (const juce::String& t) { append ("Sk@H", t, theme::colour::textPrimary); },
-                [this] (const juce::String& a) { setStatus (a + "..."); activity (a); },
-                [this] (const juce::String& err) { append ("Sk@H", err, theme::colour::warning); },
-                [this] { setBusy (false); } });
+                [this] (const juce::String& t) { finishStream (t); },
+                [this] (const juce::String& a) { endStream(); setStatus (a + "..."); activity (a); },
+                [this] (const juce::String& err) { endStream(); append ("Sk@H", err, theme::colour::warning); },
+                [this] { endStream(); setBusy (false); },
+                [this] (const juce::String& partial) { streamText (partial); } });
         local = std::make_unique<skah::LocalBrain> (
             [this] (const juce::String& name, const juce::var& in) { return tools.run (name, in); },
             skah::LocalBrain::Callbacks {
@@ -178,6 +183,12 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
                 genStatus = {};
                 if (! busy()) setStatus ({});
                 if (ok) local->setFocusClip (skah::lastAudioClip (engine));
+                // the editable MIDI copy of an AI beat: stems, notes, Scattah's instruments (the audio keeps playing)
+                if (std::exchange (midiCopyPending, false) && ok)
+                {
+                    append ("Sk@H", "Now making your editable MIDI copy (stems, then notes on Scattah's instruments)...", theme::colour::textSecondary);
+                    flip->start (false, true, true);
+                }
                 owner.repaint();
             } });
         tools.longTools = [this] (const juce::String& name, const juce::var& in) -> juce::var {
@@ -221,6 +232,34 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
                 return started ("The remix is cooking on this computer (a few minutes); it lands under the original");
             }
             return error ("Unknown tool " + name);
+        };
+        // 0.7: new beats are real AI audio (the music engine), then an editable MIDI copy (the flip, keeping the audio)
+        local->aiBeats = [] { return skah::MusicGen::programsPresent(); };
+        local->makeAiBeat = [this] (const juce::var& in) {
+            if (gen->running())
+            {
+                append ("Sk@H", "The music engine is already cooking something; it makes one at a time. Say \"cancel\" to stop it, or wait for it.", theme::colour::textPrimary);
+                return;
+            }
+            const auto caption = knowledge::engineCaption (in["caption"].toString().toStdString());
+            midiCopyPending = true;
+            if (in["how"].toString() == "sample")
+            {
+                acegen::SampleSongRequest r;
+                r.caption = caption;
+                r.instrumental = true;
+                r.seconds = (double) in["seconds"];
+                gen->sampleToSong ((int) in["clip"], r, false);
+            }
+            else
+            {
+                acegen::SongRequest r;
+                r.caption = caption;
+                r.instrumental = true;
+                r.seconds = (double) in["seconds"];
+                r.key = in["key"].toString().toStdString();
+                gen->song (r);
+            }
         };
         local->longRunning = [this] { return gen->running(); };
         local->cancelLong = [this] { gen->cancel(); };
@@ -325,6 +364,11 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
             refreshBrainInfo();
         };
         brainDownload.setColour (juce::TextButton::buttonColourId, skahRed);
+        brainCta.setColour (juce::TextButton::buttonColourId, skahRed);
+        brainCta.setTooltip ("Sk@H's brain runs on this Mac: it understands anything you say, plans songs and works the whole app");
+        brainCta.onClick = [this] { offerBrainDownload (false); };
+        owner.addChildComponent (brainCta);
+        handsFreeToggle.setColour (juce::ToggleButton::textColourId, theme::colour::textPrimary);
         brainDownload.onClick = [this] { offerBrainDownload (true); };
         teachToggle.setColour (juce::ToggleButton::textColourId, theme::colour::textPrimary);
         speakToggle.setColour (juce::ToggleButton::textColourId, theme::colour::textPrimary);
@@ -357,6 +401,8 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
             settings.engine = engineBox.getSelectedId() == 3 ? "local" : "auto";
             settings.teach = teachToggle.getToggleState();
             settings.speakAll = speakToggle.getToggleState();
+            settings.handsFree = handsFreeToggle.getToggleState();
+            updateHandsFree();
             local->teach = settings.teach;
             const auto index = -1;
             if (index >= 0) settings.model = skah::modelChoices()[(std::size_t) index].id;
@@ -368,7 +414,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
                                     (juce::Component*) &cancelSettings, (juce::Component*) &musicEngineInfo,
                                     (juce::Component*) &qualityLabel, (juce::Component*) &qualityBox, (juce::Component*) &brainLabel,
                                     (juce::Component*) &brainInfo, (juce::Component*) &brainBox, (juce::Component*) &brainDownload,
-                                    (juce::Component*) &teachToggle, (juce::Component*) &speakToggle })
+                                    (juce::Component*) &teachToggle, (juce::Component*) &speakToggle, (juce::Component*) &handsFreeToggle })
             settingsView.addAndMakeVisible (c);
         owner.addChildComponent (settingsView);
 
@@ -379,6 +425,26 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
             if (safe != nullptr && ok) warmUp();
         });
         startTimer (500);
+        juce::MessageManager::callAsync ([this, safe = juce::Component::SafePointer<SkahPanel> (&owner)] { if (safe != nullptr) updateHandsFree(); });
+    }
+
+    // "Hey Scattah": Sk@H waits for its name while the window is open (hands-free on, its ears downloaded)
+    void updateHandsFree()
+    {
+        if (! settings.handsFree || ! skah::Voice::hearingInstalled()) { voice->stopWake(); return; }
+        juce::Component::SafePointer<SkahPanel> safe (&owner);
+        voice->startWake ([this, safe] (juce::String command) {
+            if (safe == nullptr || busy()) return;
+            if (command.isEmpty())
+            {
+                // just the name: Sk@H answers and listens for the request
+                setStatus ("Yeah? I'm listening...");
+                toggleTalk();
+                return;
+            }
+            input.setText (command);
+            submit (true);
+        });
     }
 
     ~Impl() override { stopTimer(); }
@@ -482,9 +548,9 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
                 theme::colour::textPrimary);
     }
 
-    void append (const juce::String& who, const juce::String& text, juce::Colour colour)
+    void append (const juce::String& who, const juce::String& text, juce::Colour colour, bool speakIt = true)
     {
-        if (who == "Sk@H" && colour != theme::colour::textSecondary && (spokenTurn || settings.speakAll)) voice->speak (text);
+        if (speakIt && who == "Sk@H" && colour != theme::colour::textSecondary && (spokenTurn || settings.speakAll)) voice->speak (text);
         transcript.moveCaretToEnd();
         if (! transcript.isEmpty()) transcript.insertTextAtCaret ("\n\n");
         transcript.setColour (juce::TextEditor::textColourId, who == "You" ? theme::colour::textSecondary : skahRed);
@@ -495,6 +561,30 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
         transcript.insertTextAtCaret (text.trim());
         transcript.moveCaretToEnd();
     }
+
+    // the brain's answer as it's written: one message that grows, then the final text in its place
+    int streamStart = -1;
+    void streamText (const juce::String& partial)
+    {
+        if (streamStart < 0)
+        {
+            append ("Sk@H", {}, theme::colour::textPrimary, false);
+            streamStart = transcript.getTotalNumChars();
+        }
+        transcript.setHighlightedRegion ({ streamStart, transcript.getTotalNumChars() });
+        transcript.setColour (juce::TextEditor::textColourId, theme::colour::textPrimary);
+        transcript.setFont (theme::font (15.0f));
+        transcript.insertTextAtCaret (partial.trim());
+        transcript.moveCaretToEnd();
+    }
+    void finishStream (const juce::String& text)
+    {
+        if (streamStart < 0) { append ("Sk@H", text, theme::colour::textPrimary); return; }
+        streamText (text);
+        streamStart = -1;
+        if (spokenTurn || settings.speakAll) voice->speak (text);
+    }
+    void endStream() { streamStart = -1; }
 
     void activity (const juce::String& what)
     {
@@ -525,6 +615,8 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
         songButton.setEnabled (! busy);
         if (! busy && genStatus.isNotEmpty()) setStatus (genStatus);
         for (auto* p : starterButtons) p->setVisible (! busy && ! showingSettings && transcriptIsJustTheGreeting());
+        brainCta.setVisible (! showingSettings && skah::LocalMind::programPresent() && ! skah::LocalMind::installed() && settings.engine != "local"
+                             && skah::LocalMind::get().state() != skah::LocalMind::State::downloading);
         owner.resized();
     }
 
@@ -640,6 +732,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
             brainBox.setSelectedId ((int) skah::LocalMind::tier() + 1, juce::dontSendNotification);
             teachToggle.setToggleState (settings.teach, juce::dontSendNotification);
             speakToggle.setToggleState (settings.speakAll, juce::dontSendNotification);
+            handsFreeToggle.setToggleState (settings.handsFree, juce::dontSendNotification);
             refreshBrainInfo();
 
             int index = 0;
@@ -700,6 +793,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
             brainInfo.setBounds (s.removeFromTop (40));
             teachToggle.setBounds (s.removeFromTop (26));
             speakToggle.setBounds (s.removeFromTop (26));
+            handsFreeToggle.setBounds (s.removeFromTop (26));
             s.removeFromTop (10);
             auto buttons = s.removeFromTop (36);
             s.removeFromTop (12);
@@ -735,6 +829,11 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
                     if (auto* b = starterButtons[l * 2 + k]) b->setBounds (line.removeFromLeft (line.getWidth() / (k == 0 ? 2 : 1)).reduced (3, 2));
             }
             r.removeFromBottom (8);
+        }
+        if (brainCta.isVisible())
+        {
+            brainCta.setBounds (r.removeFromBottom (40).reduced (40, 2));
+            r.removeFromBottom (6);
         }
         transcript.setBounds (r);
     }

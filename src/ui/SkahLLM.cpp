@@ -190,6 +190,58 @@ juce::var messagesReply (const juce::var& chatReply)
     return obj ({ { "content", content }, { "stop_reason", anyTool ? "tool_use" : "end_turn" } });
 }
 
+void StreamReader::feed (const char* bytes, std::size_t size)
+{
+    pending.append (bytes, size);
+    for (;;)
+    {
+        const auto nl = pending.find ('\n');
+        if (nl == std::string::npos) break;
+        const auto line = juce::String::fromUTF8 (pending.data(), (int) nl).trim();
+        pending.erase (0, nl + 1);
+        if (! line.startsWith ("data:")) continue;
+        const auto data = line.substring (5).trim();
+        if (data == "[DONE]") { done = true; continue; }
+        const auto chunk = juce::JSON::parse (data);
+        const auto choice = chunk["choices"][0];
+        const auto delta = choice["delta"];
+        if (choice["finish_reason"].isString()) finish = choice["finish_reason"].toString();
+        if (delta["content"].isString()) content += delta["content"].toString();
+        if (const auto* tc = delta["tool_calls"].getArray())
+            for (const auto& c : *tc)
+            {
+                const int i = (int) c["index"];
+                if (c["id"].isString() && c["id"].toString().isNotEmpty()) ids[i] = c["id"].toString();
+                auto& call = calls[i];
+                if (c["function"]["name"].isString()) call.first += c["function"]["name"].toString();
+                if (c["function"]["arguments"].isString()) call.second += c["function"]["arguments"].toString();
+            }
+    }
+}
+
+juce::String StreamReader::visible() const
+{
+    auto v = content;
+    if (const auto t = v.indexOf ("</think>"); t >= 0) v = v.substring (t + 8);
+    for (auto tag : { "<think>", "<tool_call>", "<function=" })
+        if (v.contains (tag)) v = v.upToFirstOccurrenceOf (tag, false, false);
+    return v.trim();
+}
+
+juce::var StreamReader::reply() const
+{
+    juce::Array<juce::var> toolCalls;
+    for (const auto& [i, call] : calls)
+    {
+        const auto it = ids.find (i);
+        toolCalls.add (obj ({ { "id", it != ids.end() ? it->second : juce::String() }, { "type", "function" },
+                              { "function", obj ({ { "name", call.first }, { "arguments", call.second } }) } }));
+    }
+    auto message = obj ({ { "role", "assistant" }, { "content", content } });
+    if (! toolCalls.isEmpty()) message.getDynamicObject()->setProperty ("tool_calls", toolCalls);
+    return messagesReply (obj ({ { "choices", juce::Array<juce::var> { obj ({ { "message", message }, { "finish_reason", finish } }) } } }));
+}
+
 juce::var onlyTools (const juce::var& tools, const juce::StringArray& names)
 {
     juce::Array<juce::var> out;

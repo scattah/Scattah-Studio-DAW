@@ -31,6 +31,12 @@ public:
     // understood) or `failed (why)`.
     bool startListening (std::function<void (juce::String)> heard, std::function<void (juce::String)> failed);
     void stopListening();
+
+    // 0.7 hands-free: Sk@H keeps an ear open for its name ("Hey Scattah, make a drill beat"); each pause-ended phrase
+    // that starts with it calls `heard (the rest)` (empty: just the name). Paused while Sk@H listens or speaks.
+    void startWake (std::function<void (juce::String)> heard);
+    void stopWake();
+    bool waking() const noexcept { return wakeOn; }
     bool listening() const noexcept { return mode == Mode::listening; }
     bool transcribing() const noexcept { return mode == Mode::transcribing; }
 
@@ -56,6 +62,9 @@ private:
     std::unique_ptr<Impl> impl;
     void timerCallback() override;
     void finishListening();
+    bool wakeOn = false;
+    void wakeTick();
+    bool openInput();
 };
 
 // The Sk@H disc with its hologram: it spins slowly while Sk@H works, and the center glows and ripples with the voice

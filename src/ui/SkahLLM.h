@@ -7,6 +7,7 @@
 // so one tool loop drives both brains. No GUI: tested on its own.
 
 #include <juce_core/juce_core.h>
+#include <map>
 
 namespace lynx::skahllm
 {
@@ -39,6 +40,22 @@ juce::var chatRequest (const juce::String& system, const juce::var& tools, const
 // "end_turn" }. Thinking (<think>...</think>) is dropped. A tool call the model wrote as text (<tool_call>{...}
 // </tool_call>, as Qwen's template does when the server's parser missed it) becomes a tool_use block too.
 juce::var messagesReply (const juce::var& chatReply);
+
+// llama-server's streamed reply (server-sent events, "data: {...}" lines) put back together as it arrives
+class StreamReader
+{
+public:
+    void feed (const char* bytes, std::size_t size); // any piece of the stream (lines are cut on bytes: UTF-8 stays whole)
+    bool finished() const noexcept { return done; }
+    juce::String visible() const;                 // the words so far, up to any markup (thinking, tool calls)
+    juce::var reply() const;                      // the whole reply as messagesReply makes it
+private:
+    std::string pending;
+    juce::String content, finish;
+    std::map<int, std::pair<juce::String, juce::String>> calls;
+    std::map<int, juce::String> ids;
+    bool done = false;
+};
 
 // Only the tools named (in their order in `tools`), for a small model's shorter prompt
 juce::var onlyTools (const juce::var& tools, const juce::StringArray& names);

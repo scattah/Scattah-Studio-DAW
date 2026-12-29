@@ -11,6 +11,7 @@
 #include <atomic>
 #include <cmath>
 #include <mutex>
+#include <optional>
 
 namespace lynx::skah
 {
@@ -87,7 +88,33 @@ struct Voice::Impl
     double speakStartMs = 0.0;
     juce::File speechFile;
     int speechToken = 0;
+
+    // hands-free
+    std::function<void (juce::String)> wakeHeard;
+    std::vector<float> phrase;
+    bool phraseVoice = false, wakeBusy = false;
+    int phraseQuiet = 0;
+    float wakeFloor = 0.003f;
 };
+
+namespace
+{
+// "hey scattah make a beat" -> "make a beat"; nullopt: not for Sk@H
+std::optional<juce::String> wakeCommand (const juce::String& heard)
+{
+    auto t = heard.trim();
+    const auto at = t.indexOfIgnoreCase ("Sk@H");
+    if (at < 0) return std::nullopt;
+    // the name near the start ("hey", "yo", "ok" before it, at most 3 words)
+    juce::StringArray before;
+    before.addTokens (t.substring (0, at), " ,.!?", "");
+    before.removeEmptyStrings();
+    if (before.size() > 3) return std::nullopt;
+    auto rest = t.substring (at + 4).trimCharactersAtStart (" ,.!?:;-").trim();
+    while (rest.endsWithChar ('.')) rest = rest.dropLastCharacters (1);
+    return rest;
+}
+} // namespace
 
 Voice::Voice (AudioEngine& e) : engine (e), impl (std::make_unique<Impl>()) {}
 
@@ -97,6 +124,7 @@ Voice::~Voice()
     stopTimer();
     stopListening();
     stopSpeaking();
+    stopWake();
 }
 
 bool Voice::hearingPresent() { return whisperProgram().existsAsFile(); }
@@ -158,6 +186,19 @@ void Voice::downloadHearing (std::function<void (bool, juce::String)> done)
     });
 }
 
+bool Voice::openInput()
+{
+    if (! engine.hasAudioInput())
+    {
+        if (const auto result = engine.openAudioInput(); result.issue != AudioEngine::InputIssue::none) return false;
+        impl->openedInput = true;
+    }
+    auto* device = engine.getDeviceManager().getCurrentAudioDevice();
+    if (device == nullptr || device->getActiveInputChannels().countNumberOfSetBits() == 0) return false;
+    impl->rate = device->getCurrentSampleRate();
+    return true;
+}
+
 bool Voice::startListening (std::function<void (juce::String)> heard, std::function<void (juce::String)> failed)
 {
     if (mode == Mode::listening || mode == Mode::transcribing) return false;
@@ -165,19 +206,11 @@ bool Voice::startListening (std::function<void (juce::String)> heard, std::funct
     auto fail = [&failed] (const juce::String& why) { if (failed) failed (why); return false; };
     if (! hearingPresent()) return fail ("Sk@H's hearing isn't in this build");
     if (! hearingInstalled()) return fail ("Sk@H's hearing isn't downloaded yet");
-    if (! engine.hasAudioInput())
+    if (! openInput())
     {
-        if (const auto result = engine.openAudioInput(); result.issue != AudioEngine::InputIssue::none)
-            return fail (result.detail.isNotEmpty() ? result.detail : juce::String ("No microphone: pick one in Options > Audio settings."));
-        impl->openedInput = true;
-    }
-    auto* device = engine.getDeviceManager().getCurrentAudioDevice();
-    if (device == nullptr || device->getActiveInputChannels().countNumberOfSetBits() == 0)
-    {
-        if (std::exchange (impl->openedInput, false)) engine.releaseAudioInputIfUnused();
+        if (! wakeOn && std::exchange (impl->openedInput, false)) engine.releaseAudioInputIfUnused();
         return fail ("No microphone: pick an input in Options > Audio settings (macOS may ask to allow the microphone).");
     }
-    impl->rate = device->getCurrentSampleRate();
     impl->recorded.clear();
     impl->heardVoice = false;
     impl->quietBlocks = 0;
@@ -199,8 +232,11 @@ void Voice::stopListening()
 
 void Voice::finishListening()
 {
-    engine.getMeters().capture.setSource (AudioCapture::off);
-    if (std::exchange (impl->openedInput, false)) engine.releaseAudioInputIfUnused();
+    if (! wakeOn)
+    {
+        engine.getMeters().capture.setSource (AudioCapture::off);
+        if (std::exchange (impl->openedInput, false)) engine.releaseAudioInputIfUnused();
+    }
     mode = Mode::transcribing;
     currentLevel = 0.0f;
 
@@ -218,7 +254,7 @@ void Voice::finishListening()
     if (pcm.size() < 16000 / 3 || ! impl->heardVoice)
     {
         mode = Mode::idle;
-        stopTimer();
+        if (! wakeOn) stopTimer();
         if (impl->heard) impl->heard ({});
         return;
     }
@@ -258,9 +294,100 @@ void Voice::finishListening()
         juce::MessageManager::callAsync ([this, alive, heard, failed, text, error] {
             if (! *alive) return;
             mode = Mode::idle;
-            stopTimer();
+            if (! wakeOn) stopTimer();
             if (error.isNotEmpty()) { if (failed) failed (error); }
             else if (heard) heard (text);
+        });
+    });
+}
+
+void Voice::startWake (std::function<void (juce::String)> heard)
+{
+    impl->wakeHeard = std::move (heard);
+    if (wakeOn || ! hearingPresent() || ! hearingInstalled()) return;
+    if (! openInput()) return;
+    wakeOn = true;
+    impl->phrase.clear();
+    impl->phraseVoice = false;
+    impl->phraseQuiet = 0;
+    engine.getMeters().capture.setSource (AudioCapture::input);
+    startTimerHz (60);
+}
+
+void Voice::stopWake()
+{
+    if (! wakeOn) return;
+    wakeOn = false;
+    if (mode == Mode::idle)
+    {
+        stopTimer();
+        engine.getMeters().capture.setSource (AudioCapture::off);
+        if (std::exchange (impl->openedInput, false)) engine.releaseAudioInputIfUnused();
+    }
+}
+
+void Voice::wakeTick()
+{
+    std::vector<float> l, r;
+    engine.getMeters().capture.setSource (AudioCapture::input); // (after a request or an answer: the ear opens again)
+    engine.getMeters().capture.pull (l, r);
+    if (l.empty() || impl->wakeBusy) return;
+    double sum = 0.0;
+    for (std::size_t i = 0; i < l.size(); ++i)
+    {
+        const float m = 0.5f * (l[i] + (i < r.size() ? r[i] : l[i]));
+        if (impl->phraseVoice || impl->phrase.size() < (std::size_t) (impl->rate * 0.3)) impl->phrase.push_back (m);
+        sum += (double) m * m;
+    }
+    // a quarter second of lead-in before the voice starts
+    if (! impl->phraseVoice && impl->phrase.size() > (std::size_t) (impl->rate * 0.3))
+        impl->phrase.erase (impl->phrase.begin(), impl->phrase.begin() + (long) (impl->phrase.size() - (std::size_t) (impl->rate * 0.3)));
+    const auto rms = (float) std::sqrt (sum / (double) l.size());
+    if (! impl->phraseVoice) impl->wakeFloor = 0.97f * impl->wakeFloor + 0.03f * rms;
+    const bool voice = rms > juce::jmax (0.012f, impl->wakeFloor * 3.5f);
+    if (voice) { impl->phraseVoice = true; impl->phraseQuiet = 0; }
+    else if (impl->phraseVoice) ++impl->phraseQuiet;
+    const auto seconds = (double) impl->phrase.size() / impl->rate;
+    if (impl->phraseVoice && seconds > 9.0) { impl->phrase.clear(); impl->phraseVoice = false; return; } // (music, not a phrase)
+    if (! impl->phraseVoice || impl->phraseQuiet < 45) return; // (0.75 s of quiet ends a phrase)
+    auto pcm = std::move (impl->phrase);
+    impl->phrase.clear();
+    impl->phraseVoice = false;
+    if (seconds < 0.5) return;
+    // the phrase to Whisper, in the background
+    const double ratio = impl->rate / 16000.0;
+    std::vector<float> down;
+    for (double at = 0.0; at + 1.0 < (double) pcm.size(); at += ratio) down.push_back (pcm[(std::size_t) at]);
+    const auto wav = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("skah-wake", ".wav", false);
+    {
+        juce::AudioBuffer<float> buf (1, (int) down.size());
+        buf.copyFrom (0, 0, down.data(), (int) down.size());
+        juce::WavAudioFormat format;
+        auto stream = std::make_unique<juce::FileOutputStream> (wav);
+        std::unique_ptr<juce::AudioFormatWriter> w (stream->openedOk() ? format.createWriterFor (stream.get(), 16000.0, 1u, 16, {}, 0) : nullptr);
+        if (w == nullptr) return;
+        stream.release();
+        w->writeFromAudioSampleBuffer (buf, 0, buf.getNumSamples());
+    }
+    impl->wakeBusy = true;
+    auto alive = impl->alive;
+    const int threads = juce::jlimit (1, 4, juce::SystemStats::getNumPhysicalCpus());
+    juce::Thread::launch ([this, alive, wav, threads] {
+        juce::ChildProcess p;
+        juce::StringArray cmd { whisperProgram().getFullPathName(), "-m", voiceFolder().getChildFile (hearingFile).getFullPathName(), "-f", wav.getFullPathName(),
+                                "-l", "en", "-nt", "-np", "-t", juce::String (threads), "--prompt", "Hey Scattah," };
+        juce::String text;
+        if (p.start (cmd, juce::ChildProcess::wantStdOut))
+        {
+            text = p.readAllProcessOutput();
+            p.waitForProcessToFinish (30000);
+        }
+        wav.deleteFile();
+        const auto command = wakeCommand (cleanHeard (text));
+        juce::MessageManager::callAsync ([this, alive, command] {
+            if (! *alive) return;
+            impl->wakeBusy = false;
+            if (command && wakeOn && mode == Mode::idle && impl->wakeHeard) impl->wakeHeard (*command);
         });
     });
 }
@@ -362,7 +489,7 @@ void Voice::stopSpeaking()
     {
         mode = Mode::idle;
         currentLevel = 0.0f;
-        stopTimer();
+        if (! wakeOn) stopTimer();
     }
 }
 
@@ -375,6 +502,7 @@ void Voice::timerCallback()
         if (impl->player == nullptr || ! impl->player->isRunning()) stopSpeaking();
         return;
     }
+    if (mode == Mode::idle && wakeOn) { wakeTick(); return; }
     if (mode != Mode::listening) return;
     std::vector<float> l, r;
     engine.getMeters().capture.pull (l, r);

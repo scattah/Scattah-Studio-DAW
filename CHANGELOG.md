@@ -3,6 +3,23 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [GitHub releases page](https://github.com/Ka1-S/LYNX-SHARE/releases).
 
+## Scattah Studio 0.7 (in progress)
+
+**Part 1: Sk@H gets its talent.**
+- **Beats are real AI audio now, like Suno.** "Make me a dark trapwave beat like Nav at 145" cooks a fully produced
+  instrumental on the Sk@H Music Engine, then splits it into stems and turns them into an editable MIDI copy on
+  Scattah's instruments (muted under the audio, ready to layer or rework). Say "quick MIDI beat" for the old instant
+  builder.
+- **New beats from your sample.** "Make a new beat from my sample", "cook with this sample": a whole new produced beat
+  around it, in its tempo and key, plus the MIDI copy. "Remake it" re-records it close to the original in a new style;
+  "remix it as drill" goes further.
+- **Sk@H understands you better.** A new request for a beat is always a new beat (it no longer mistakes "make a drill
+  beat at 145" for a tempo change on the last one).
+- **Answers appear as Sk@H writes them**, word by word, instead of all at once at the end.
+- **Hands-free: "Hey Scattah."** Turn it on in Settings and just say "Hey Scattah, make an Afro house beat": no button.
+  Say just "Hey Scattah" and it listens for your request.
+- **One click to Sk@H's full brain:** a button in Sk@H's window while the brain isn't downloaded yet.
+
 ## Scattah Studio 0.6.1
 
 - **Sk@H's brain, tested for real.** The AI brain was run with Scattah Studio's exact settings and requests, and tuned

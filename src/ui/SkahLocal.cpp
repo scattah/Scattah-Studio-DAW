@@ -1304,6 +1304,8 @@ void LocalBrain::handle (const juce::String& message)
     auto& m = *mem;
     const auto n = normalise (message);
     planThisTurn = false;
+    midiOnlyThisTurn = hasAny (n, { "midi beat", "midi", "quick beat", "instant", "instantly", "with your instruments", "with the instruments", "no ai", "editable beat",
+                                    "in the piano roll", "program a beat", "program it" });
 
     // a flip still running
     if (m.flipRunning && hasAny (n, { "cancel", "stop" }))
@@ -1597,6 +1599,26 @@ void LocalBrain::handle (const juce::String& message)
         const bool aroundWords = hasAny (n, { "beat around", "build around", "around this sample", "around the sample", "around my sample", "around it",
                                               "beat over", "beat under", "beat on this sample", "beat with this sample", "beat with the sample", "beat with my sample",
                                               "use this sample", "use the sample", "use my sample", "drums under", "drums over", "put drums on", "add drums to" });
+        // 0.7: a new beat from a sample ("make a beat from this sample", "new beat out of it"): the music engine
+        const bool fromSampleWords = hasAny (n, { "beat from this sample", "beat from my sample", "beat from the sample", "beat out of this", "beat out of my",
+                                                  "beat out of it", "beat from it", "new beat from", "make a beat with this sample", "make a beat with my sample",
+                                                  "beat with this sample", "beat with my sample", "beat with the sample", "use this sample", "use my sample",
+                                                  "use the sample", "flip it into a beat", "sample a beat", "cook with this sample", "cook with my sample" });
+        if (! howQ && (fromSampleWords || aroundWords) && ! midiOnlyThisTurn && aiBeats != nullptr && aiBeats() && makeAiBeat != nullptr
+            && ! hasAny (n, { "loop it", "keep the sample", "under the sample", "drums under", "put drums on", "add drums to" }))
+        {
+            juce::String styleText;
+            if (const auto st = findStyle (n); st.isNotEmpty()) styleText = styleById (st).name;
+            Spec probe;
+            readMoods (n, probe);
+            readSounds (n, probe);
+            if (! probe.moods.isEmpty()) styleText << (styleText.isEmpty() ? "" : ", ") << probe.moods.joinIntoString (", ");
+            for (const auto& snd : { probe.chordSound, probe.melodySound })
+                if (snd.isNotEmpty()) styleText << ", " << snd;
+            if (const auto a = findArtist (n); a.isNotEmpty()) styleText << (styleText.isEmpty() ? "" : ", ") << "like " << a;
+            withClip ([this, styleText] (int clip) { aiBeatFromSample (clip, styleText); }, "Pick the sample to make the beat from (WAV, MP3, AIFF, FLAC).");
+            return;
+        }
         if (! howQ && aroundWords)
         {
             const auto style = findStyle (n);
@@ -1608,7 +1630,8 @@ void LocalBrain::handle (const juce::String& message)
 
         // an AI remix of a sample
         const bool remixWords = hasAny (n, { "remix", "remix it", "remix this", "remix the sample", "remix my sample", "remix a sample", "rework", "reimagine",
-                                             "re imagine", "cover it", "make a cover", "turn it into", "turn this into", "remix again", "another remix" });
+                                             "re imagine", "cover it", "make a cover", "turn it into", "turn this into", "remix again", "another remix",
+                                             "remake", "remake it", "remake this", "recreate it", "redo it", "re make" });
         if (! howQ && remixWords && ! (mem->flipped && mem->context == "flip" && ! hasAny (n, { "remix", "remix it", "remix this" })))
         {
             juce::String styleText;
@@ -1636,7 +1659,7 @@ void LocalBrain::handle (const juce::String& message)
             }
             bool loose = hasAny (n, { "again", "another" }) && mem->lastRemixLoose;
             if (hasAny (n, { "wild", "wilder", "loose", "looser", "crazy", "totally different", "completely different", "reimagine", "free" })) loose = true;
-            if (hasAny (n, { "close", "closer", "subtle", "faithful", "keep it close", "similar" })) loose = false;
+            if (hasAny (n, { "close", "closer", "subtle", "faithful", "keep it close", "similar", "remake", "recreate" })) loose = false;
             mem->lastRemixStyle = styleText;
             mem->lastRemixLoose = loose;
             withClip ([this, styleText, loose, clipArg] (int clip) {
@@ -2031,6 +2054,20 @@ void LocalBrain::handle (const juce::String& message)
             build (true);
             return;
         }
+    }
+
+    // a clearly new beat ("make me a drill beat at 145") is a new beat, even with one built already (not an edit of it)
+    if (m.built && hasAny (n, { "make a", "make me a", "give me a", "cook up a", "cook me a", "build me a", "build a", "create a", "produce a", "new beat",
+                                "another beat", "make another", "make one more", "i want a", "i need a", "lets make a", "can you make a" })
+        && hasAny (n, { "beat", "beats", "track", "instrumental", "typebeat", "riddim", "loop", "banger" })
+        && ! hasAny (n, { "from my sample", "from this sample", "from the sample", "around", "out of this", "out of my", "out of it", "with this sample", "with my sample" }))
+    {
+        const auto st = findStyle (n);
+        const auto before = m.spec;
+        m.spec = specFromMessage (n, st.isNotEmpty() ? st : juce::String (before.style));
+        if (st.isEmpty() && m.spec.moods.isEmpty()) m.spec.moods = before.moods;
+        build (true);
+        return;
     }
 
     // edits of the beat
@@ -2552,10 +2589,61 @@ bool LocalBrain::handleProducerTools (const juce::String& message, const juce::S
     return false;
 }
 
+bool LocalBrain::aiBeatFromSample (int clip, const juce::String& styleText)
+{
+    auto caption = styleText.isNotEmpty() ? styleText : juce::String ("hard modern hip hop");
+    caption << ", instrumental beat built from the sample, full production, punchy drums, deep 808";
+    makeAiBeat (obj ({ { "caption", caption }, { "seconds", 90.0 }, { "clip", clip }, { "how", "sample" } }));
+    say ("Cooking a brand new beat from your sample on the Sk@H Music Engine (real AI audio, like Suno): \"" + caption.upToFirstOccurrenceOf (", instrumental", false, false)
+         + "\". The sample stays in it, at its tempo and key. Then I'll make you an editable MIDI copy. It runs on your Mac, so give it a few minutes; keep working meanwhile.");
+    return true;
+}
+
+bool LocalBrain::aiBeatFromSpec()
+{
+    auto& m = *mem;
+    auto& s = m.spec;
+    const auto& st = styleById (s.style);
+    // the caption: the style, the moods, the sounds, the artist's sound (core/MusicKnowledge turns names into sounds)
+    juce::String caption = st.name;
+    if (! s.moods.isEmpty()) caption << ", " << s.moods.joinIntoString (", ");
+    caption << ", instrumental beat, " << st.feel;
+    for (const auto& snd : { s.chordSound, s.melodySound })
+        if (snd.isNotEmpty()) caption << ", " << juce::String (soundById (snd).channelName).toLowerCase();
+    if (s.artist.isNotEmpty()) caption << ", like " << s.artist;
+    const double bpm = s.bpm > 0 ? s.bpm : st.bpm;
+    tool ("set_tempo", obj ({ { "bpm", bpm } }));
+    // the length: the plan's bars, or about a minute
+    double seconds = 60.0;
+    if (! m.plan.empty())
+    {
+        int bars = 0;
+        for (const auto& [name, b] : m.plan) bars += b;
+        seconds = juce::jlimit (30.0, 240.0, bars * 4.0 * 60.0 / bpm);
+    }
+    auto request = obj ({ { "caption", caption }, { "seconds", seconds }, { "clip", -1 }, { "how", "beat" } });
+    if (s.root >= 0)
+    {
+        static const char* const names[12] { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
+        request.getDynamicObject()->setProperty ("key", juce::String (names[s.root]) + (isMinorScale (s.scale) ? " minor" : " major"));
+    }
+    makeAiBeat (request);
+    say ("Cooking it on the Sk@H Music Engine (real AI audio, like Suno): " + caption.replace (", instrumental beat", "") + ", at " + juce::String (juce::roundToInt (bpm))
+         + " BPM. When the audio lands I'll split it into stems and make you an editable MIDI copy. It runs on your Mac, so give it a few minutes; "
+           "keep working meanwhile. (Want it instant instead? Say \"quick MIDI beat\".)");
+    return true;
+}
+
 void LocalBrain::build (bool fresh)
 {
     auto& m = *mem;
     auto& s = m.spec;
+    // 0.7: a new beat is real AI audio from the music engine (then a MIDI copy), unless MIDI was asked for
+    if (fresh && ! midiOnlyThisTurn && s.around < 0 && aiBeats != nullptr && aiBeats() && makeAiBeat != nullptr)
+    {
+        aiBeatFromSpec();
+        return;
+    }
     const auto& st = styleById (s.style);
 
     // fill in the gaps from the style and the mood
@@ -2917,8 +3005,14 @@ void LocalBrain::flipDone (bool ok, const FlipResult& result)
         if (! part.startsWith ("drums")) parts.add (part);
     text << "\nI split it into stems, turned them into MIDI and remade them with Scattah's instruments";
     if (! parts.isEmpty()) text << " (" << parts.joinIntoString (", ") << " and the drums)";
-    text << ". The original audio is muted so you hear the remake; say \"unmute the original\" to compare.\n\n"
-            "Now remix it: \"make it drill\", \"new drums\", \"up 2 semitones\", \"in F minor\", \"tempo 150\". Everything is editable in the Piano Roll.";
+    if (result.keptAudio)
+        text = "Your editable MIDI copy is ready: I split the beat into stems, turned them into notes and rebuilt them on Scattah's instruments"
+               + (parts.isEmpty() ? juce::String() : " (" + parts.joinIntoString (", ") + " and the drums)")
+               + ". The AI audio keeps playing; the MIDI copy is muted on its own channels. Unmute them (or say \"unmute the MIDI\") to layer, "
+                 "swap sounds, or change notes in the Piano Roll. Say \"make it drill\", \"new drums\" or \"in F minor\" to remake the copy.";
+    else
+        text << ". The original audio is muted so you hear the remake; say \"unmute the original\" to compare.\n\n"
+                "Now remix it: \"make it drill\", \"new drums\", \"up 2 semitones\", \"in F minor\", \"tempo 150\". Everything is editable in the Piano Roll.";
     say (text);
 }
 } // namespace lynx::skah

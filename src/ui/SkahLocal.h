@@ -27,6 +27,7 @@ struct FlipResult
     std::map<juce::String, int> parts;    // the re-created parts' channels: "drums kick", "drums snare", "drums hat", "bass", "chords", "melody"
     juce::Array<int> patterns;            // the patterns the conversion made
     juce::Array<int> audioChannels;       // the sample's and the stems' audio channels (muted after the flip)
+    bool keptAudio = false;               // 0.7: a MIDI copy of an AI beat: the audio keeps playing, the copy is muted
 };
 
 class LocalBrain final : private juce::Timer
@@ -59,6 +60,13 @@ public:
     std::function<void (std::function<void (juce::var result, juce::String text)>)> listenMix;
     bool teach = false;
     std::function<void (bool)> teachChanged;
+
+    // Scattah Studio 0.7: new beats are real AI audio from the Sk@H Music Engine (Suno-style), then an editable MIDI
+    // copy. `aiBeats` says whether the engine is in this build; `makeAiBeat` starts one: { caption, seconds, key, clip
+    // (a sample to build from, -1 none), how ("beat", "sample") }. "midi" / "quick" / "instant" in a request keeps the
+    // old instant MIDI builder.
+    std::function<bool()> aiBeats;
+    std::function<void (const juce::var& request)> makeAiBeat;
 
     LocalBrain (ToolRunner, Callbacks);
     ~LocalBrain() override;
@@ -98,7 +106,10 @@ private:
     std::deque<Step> steps;
     bool stopRequested = false;
     bool handling = false; // inside send(): send() starts the queued steps itself
-    bool planThisTurn = false; // this message planned the song's sections (a beat, not a sung song)
+    bool planThisTurn = false;
+    bool midiOnlyThisTurn = false; // "midi beat", "quick beat": the instant builder, not the music engine
+    bool aiBeatFromSpec();         // true: the music engine took the new beat
+    bool aiBeatFromSample (int clip, const juce::String& styleText); // this message planned the song's sections (a beat, not a sung song)
     bool waitingAsync = false; // a turn waiting for a long job (listening to the mix): it ends when the job reports
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);
     bool handleProducerTools (const juce::String& message, const juce::String& n); // 0.6: plans, listening, teach, app actions
