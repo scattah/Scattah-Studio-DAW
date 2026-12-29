@@ -27,7 +27,7 @@ env:
 jobs:
   mac:
     name: Mac (Intel)
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 355
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
