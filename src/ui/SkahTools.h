@@ -6,6 +6,7 @@
 // other edit. Message thread.
 
 #include <juce_core/juce_core.h>
+#include <functional>
 #include <memory>
 
 namespace lynx
@@ -27,6 +28,10 @@ public:
 
     // Runs one tool. The result is a JSON object for the model; a failure is {"error": "..."} (never thrown).
     juce::var run (const juce::String& name, const juce::var& input);
+
+    // Sk@H Music Engine and sample remixes (generate_song, remix_sample, beat_around_sample): they run for minutes, so the
+    // chat window owns them (ui/SkahGen); it sets this to start them. The result is {"started": true} or {"error": ...}.
+    std::function<juce::var (const juce::String& name, const juce::var& input)> longTools;
 
     // A short, plain description of what a tool call does, for the chat ("Writing drums in Pattern 1…")
     static juce::String describe (const juce::String& name, const juce::var& input);

@@ -1,5 +1,7 @@
 #include "ui/AutoLookEditor.h"
 #include "ui/SkahPanel.h" // Sk@H, Scattah Studio's built-in producer
+#include "ui/SkahHooks.h"
+#include "ui/IdeaLab.h"
 #include "core/StartupGuard.h" // round 190vu (issue #433): the safe start
 #include "ui/FlMods.h"
 #include "ui/ReusedPaths.h" // round 190vf (QUEUE-0.1.34 #16)
@@ -1452,10 +1454,22 @@ MainComponent::MainComponent (AudioEngine& e, bool restoreUserSettings)
         if (safe != nullptr)
             safe->applyMacMenu();
     });
+    // Sk@H's "show the clip grid" (ui/SkahHooks.h): the Clip-launch layout with the grid shown
+    skah::appHooks().showClipGrid = [safe = juce::Component::SafePointer<MainComponent> (this)] {
+        if (safe == nullptr)
+            return false;
+        if (! safe->isClipLaunchWorkflow())
+            safe->setLayoutStyle (layoutstyle::Style::clipLaunch);
+        if (safe->clipGridView == nullptr)
+            return false;
+        safe->setClipGridView (PlaylistArea::GridView::grid);
+        return true;
+    };
 }
 
 MainComponent::~MainComponent()
 {
+    skah::appHooks().showClipGrid = nullptr;
     if (const auto job = pendingSave) // (round 190sp: the project being written reaches the disk before the window goes)
         job->written.wait (-1);
     if (ui::keytext::liveMap() == &keyMap)
@@ -13097,6 +13111,7 @@ juce::PopupMenu MainComponent::buildBarMenu (int barIndex, const juce::String&)
     {
         // FL's TOOLS menu, with the tools LYNX has (REA round 139); first, Sk@H, Scattah Studio's built-in producer
         menu.addItem (juce::String ("Sk@H producer..."), [this] { SkahPanel::open (engine); });
+        menu.addItem (juce::String ("Idea Lab (hum, inspire, chord pads)..."), [this] { IdeaLab::open (engine, 1); });
         menu.addSeparator();
         menu.addItem (tr ("Browser find") + shortcutText ("browser.search"), [this] {
             showPanel (Panel::browser);

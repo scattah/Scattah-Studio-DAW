@@ -417,6 +417,8 @@ struct Spec
     juce::StringArray moods;
     juce::String chordSound, melodySound; // sound ids, empty = the style's
     bool noMelody = false, wantMelody = false;
+    bool noChords = false; // (a beat around a sample: the sample is the harmony)
+    int around = -1;       // the Playlist audio clip the beat is built around (looped under the arrangement), -1 none
     int hatDensity = 1;
     float swing = -1.0f;
     int seed = 1, drumSeed = 1, chordSeed = 1, melodySeed = 1;
@@ -449,6 +451,14 @@ struct LocalBrain::Memory
     bool flipped = false, flipRunning = false;
     FlipResult flip;
     juce::String context = "beat"; // what the edits apply to: "beat" or "flip"
+    // Scattah Studio 0.5
+    juce::String aroundName;      // the sample a beat was built around (Spec::around)
+    int focusClip = -1;           // the audio clip "it" means (a dropped sample, a remix, a song)
+    juce::String lastSongPrompt, lastRemixStyle;
+    juce::String lastIdeaMood, lastIdeaSound;
+    int lastIdeaPattern = -1;
+    juce::var lastIdeaChannels;
+    bool lastRemixLoose = false;
     int errors = 0;
     juce::String lastError;
 };
@@ -778,6 +788,11 @@ juce::String capabilities()
            "- Tune and mix vocals: \"autotune my vocal on track 3\", \"hard autotune\", \"robot voice\", \"harmony on my vocal\", \"rap vocal chain on track 2\", \"R&B vocal\". "
            "AutoPitch reads your beat's key, or say it: \"autotune in F# minor\".\n"
            "- Master it: \"master it\", \"master it warm\", \"master it balanced\". And \"what key is my beat in?\"\n"
+           "- Make whole songs, Suno-style, on this Mac with the Sk@H music engine: \"make a song about summer nights, afrobeats, female vocals\", \"instrumental lo-fi song, 2 minutes\", or give your own lyrics after \"lyrics:\".\n"
+           "- Remix a sample with AI: drop it on this window, then \"remix it as UK drill\" (\"wilder\" for a free take). Or \"build a beat around it\" to keep it and add drums and an 808 in its key.\n"
+           "- Ableton-style tools: \"warp it\" (lock to the tempo), \"chop it\" / \"slice it per bar\" (pads in a Drum Rack), \"convert the melody to MIDI\", \"split stems\", "
+           "\"session view\" (your sections as scenes to launch live), \"launch scene 2\", \"back to arrangement\".\n"
+           "- Idea Lab: \"hum a melody\" or \"beatbox\" (sing into your mic, live and recorded into notes), \"inspire me\" (\"inspire me sad on keys\": chords, melody and bass in one click), \"chord pads\" (one key plays a full chord).\n"
            "- Answer how-to questions: \"how do I export\", \"how do I record vocals\", \"how does the piano roll work\".";
 }
 } // namespace
@@ -894,7 +909,9 @@ void LocalBrain::send (const juce::String& message)
 {
     if (busy() || message.trim().isEmpty()) return;
     stopRequested = false;
+    handling = true;
     handle (message.trim());
+    handling = false;
     startSteps();
 }
 
@@ -1225,8 +1242,328 @@ void LocalBrain::handle (const juce::String& message)
         return;
     }
 
+    // ---- Scattah Studio 0.5: the Sk@H Music Engine, remixes, and Live-style audio tools --------------------------------
+    {
+        const bool running = longRunning != nullptr && longRunning();
+        if (running && hasAny (n, { "cancel", "stop", "stop it", "nevermind", "never mind", "abort" }) && tokens.size() <= 6)
+        {
+            if (cancelLong != nullptr) cancelLong();
+            return;
+        }
+        const bool howQ = hasAny (n, { "how do i", "how to", "how can i", "where is", "where do i", "what is", "whats" });
+
+        // which audio clip "it" is: the one Sk@H last worked on, else the last on the Playlist
+        auto clipFor = [this] () -> int {
+            const auto list = tool ("list_audio_clips", obj ({}))["audio_clips"];
+            const auto* a = list.getArray();
+            if (a == nullptr || a->isEmpty()) return -1;
+            for (const auto& c : *a)
+                if ((int) c["clip"] == mem->focusClip) return mem->focusClip;
+            return (int) a->getLast()["clip"];
+        };
+        auto clipArg = [] (int clip) { return clip >= 0 ? obj ({ { "clip", clip } }) : obj ({}); };
+        auto withClip = [this, clipFor] (std::function<void (int)> go, const juce::String& askPick) {
+            const auto clip = clipFor();
+            if (clip >= 0) { go (clip); return; }
+            if (chooseSample == nullptr) { say ("Put an audio clip on the Playlist first (drag a sample in from the Browser)."); return; }
+            say (askPick);
+            chooseSample ([this, go] (int picked) {
+                if (picked < 0) { say ("No file picked. Drop a sample on this window whenever you're ready."); return; }
+                mem->focusClip = picked;
+                go (picked);
+                if (! handling) startSteps(); // (the pick came after the turn ended)
+            });
+        };
+
+        // Idea Lab: hum / beatbox into the mic, one-click ideas, mood chord pads
+        if (! howQ && hasAny (n, { "hum", "humming", "hum a melody", "sing a melody", "sing it", "whistle", "beatbox", "beat box", "voice to midi", "sing into",
+                                   "vocalise", "vocalize", "dubler" }))
+        {
+            tool ("open_idea_lab", obj ({ { "tab", "hum" } }));
+            say (hasAny (n, { "beatbox", "beat box" })
+                     ? "Idea Lab is open on Hum: switch to Beatbox, hit Live to hear a kit as you go (\"b\" kick, \"k\" / \"psh\" snare, \"ts\" hat), or Record 4 bars and I'll turn it into a drum pattern."
+                     : "Idea Lab is open on Hum: pick the channel it plays on, hit Live to hear it as you sing, or Record 4 bars: one bar of count-in, then I turn your melody into notes in a new pattern.");
+            return;
+        }
+        if (! howQ && hasAny (n, { "chord pads", "chord pad", "pads with chords", "play chords with one finger", "one finger chords", "chordz", "chord keys" }))
+        {
+            tool ("open_idea_lab", obj ({ { "tab", "pads" } }));
+            say ("Chord pads are open: pick a mood and key, then click the pads or press 1-8 to play full chords. Turn on recording to record what you play, "
+                 "or tap a progression and click Write to Piano Roll.");
+            return;
+        }
+        if (! howQ && hasAny (n, { "inspire me", "inspire", "give me an idea", "an idea", "melody idea", "chord idea", "idea for", "ideas", "wonder keys",
+                                   "another idea", "new idea", "give me chords", "give me a melody", "chord progression idea" })
+            && ! hasAny (n, { "beat", "song" }))
+        {
+            juce::String moodId = "dark";
+            if (hasAny (n, { "sad", "emotional", "pain", "heartbreak", "melancholy" })) moodId = "sad";
+            else if (hasAny (n, { "dreamy", "dream", "ambient", "floaty", "airy" })) moodId = "dreamy";
+            else if (hasAny (n, { "happy", "upbeat", "bright", "summer", "fun", "uplifting" })) moodId = "happy";
+            else if (hasAny (n, { "hype", "hard", "aggressive", "energetic", "rage", "turnt" })) moodId = "hype";
+            else if (hasAny (n, { "love", "romantic", "rnb", "sexy", "smooth", "soul" })) moodId = "love";
+            else if (hasAny (n, { "epic", "cinematic", "movie", "big" })) moodId = "epic";
+            else if (hasAny (n, { "chill", "lofi", "relaxed", "calm", "jazzy", "study" })) moodId = "chill";
+            else if (hasAny (n, { "another", "new" }) && mem->lastIdeaMood.isNotEmpty()) moodId = mem->lastIdeaMood;
+            Spec probe;
+            readSounds (n, probe);
+            const auto snd = probe.chordSound.isNotEmpty() ? probe.chordSound : probe.melodySound.isNotEmpty() ? probe.melodySound : mem->lastIdeaSound;
+            juce::var in = obj ({ { "mood", moodId } });
+            if (snd.isNotEmpty()) in.getDynamicObject()->setProperty ("sound", snd == "rhodes" ? juce::String ("keys") : snd);
+            int root = -1, minorFlag = -1;
+            if (readKey (n, root, minorFlag) && root >= 0)
+            {
+                static const char* const names[12] { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
+                in.getDynamicObject()->setProperty ("key", juce::String (names[root]) + (minorFlag == 0 ? " major" : " minor"));
+            }
+            if (hasAny (n, { "another", "again", "different one" }) && mem->lastIdeaPattern >= 0)
+            {
+                in.getDynamicObject()->setProperty ("pattern", mem->lastIdeaPattern);
+                in.getDynamicObject()->setProperty ("channels", mem->lastIdeaChannels);
+            }
+            const auto r = tool ("inspire_idea", in);
+            if (r.hasProperty ("error")) { say ("I couldn't make an idea: " + r["error"].toString()); return; }
+            mem->lastIdeaMood = moodId;
+            mem->lastIdeaSound = snd;
+            mem->lastIdeaPattern = (int) r["pattern"];
+            mem->lastIdeaChannels = r["channels"];
+            say ("Here's an idea: " + r["mood"].toString() + " in " + r["key"].toString() + ", " + r["progression"].toString()
+                 + ", with a melody and a bass line, looping in pattern " + juce::String ((int) r["pattern"] + 1)
+                 + ". Say \"another idea\" for a new take, name a mood (\"sad\", \"dreamy\", \"R&B\") or a sound (\"on keys\", \"bells\"), or open the Idea Lab to keep going.");
+            return;
+        }
+
+        // a whole song from a prompt (Suno-style)
+        const bool songWords = hasAny (n, { "make a song", "make me a song", "write a song", "write me a song", "generate a song", "create a song", "full song",
+                                            "song about", "song with vocals", "with vocals", "sing", "singing", "suno", "ai song", "make a track with vocals",
+                                            "song for", "a song that", "make another song", "another song", "new song", "cook up a song" });
+        const bool songNoun = has (n, "song") && hasAny (n, { "make", "create", "generate", "write", "give me", "cook", "cook up", "instrumental", "produce", "i need", "i want" })
+                              && ! hasAny (n, { "export", "save", "play the song", "mix the song", "master the song", "master my song", "arrange the song", "my song" });
+        if (! howQ && (songWords || songNoun) && ! hasAny (n, { "autotune", "auto tune", "vocal chain", "tune my", "record" }))
+        {
+            juce::String caption;
+            const auto style = findStyle (n);
+            if (style.isNotEmpty()) caption << styleById (style).name;
+            Spec probe;
+            readMoods (n, probe);
+            readSounds (n, probe);
+            if (! probe.moods.isEmpty()) caption << (caption.isEmpty() ? "" : ", ") << probe.moods.joinIntoString (", ");
+            for (const auto& snd : { probe.chordSound, probe.melodySound })
+                if (snd.isNotEmpty()) caption << ", " << snd;
+            // the voice
+            const bool instrumental = hasAny (n, { "instrumental", "no vocals", "without vocals", "no singing", "beat only", "no voice" });
+            juce::String voice;
+            if (! instrumental)
+            {
+                const bool female = hasAny (n, { "female", "woman", "girl", "her voice", "female vocal", "female vocals", "she" });
+                const bool rap = hasAny (n, { "rap", "rapper", "rapping", "bars", "verse" }) || (style.isNotEmpty() && juce::StringArray { "trap", "drill", "rage", "boombap", "phonk" }.contains (style));
+                voice = juce::String (female ? "female" : "male") + (rap && ! hasAny (n, { "sing", "singing", "sung" }) ? " rap vocal" : " sung vocals");
+                caption << (caption.isEmpty() ? "" : ", ") << voice;
+            }
+            // what it's about (the songwriter writes the lyrics)
+            const auto lower = message.toLowerCase();
+            auto aboutAt = lower.indexOf (" about ");
+            if (aboutAt >= 0)
+            {
+                auto topic = message.substring (aboutAt + 7);
+                for (auto stop : { ",", ".", ";", " with ", " like ", "\n" })
+                    if (auto at = topic.toLowerCase().indexOf (stop); at > 0) topic = topic.substring (0, at);
+                topic = topic.trim();
+                if (topic.isNotEmpty()) caption << ", a song about " << topic;
+            }
+            if (caption.isEmpty()) caption = mem->lastSongPrompt.isNotEmpty() && hasAny (n, { "another", "again" }) ? mem->lastSongPrompt : juce::String ("catchy modern hip hop, punchy drums, melodic, male rap vocal");
+            juce::var in = obj ({ { "prompt", caption }, { "instrumental", instrumental } });
+            // lyrics written after "lyrics:"
+            if (auto at = lower.indexOf ("lyrics:"); at >= 0 && ! instrumental)
+                in.getDynamicObject()->setProperty ("lyrics", message.substring (at + 7).trim());
+            // a length ("2 minutes", "90 seconds", "30 sec")
+            {
+                juce::StringArray t;
+                t.addTokens (n, " ", "");
+                t.removeEmptyStrings();
+                for (int i = 0; i + 1 < t.size(); ++i)
+                    if (t[i].containsOnly ("0123456789.") && t[i].isNotEmpty())
+                    {
+                        const auto v = t[i].getDoubleValue();
+                        if (t[i + 1].startsWith ("min")) in.getDynamicObject()->setProperty ("seconds", v * 60.0);
+                        else if (t[i + 1].startsWith ("sec")) in.getDynamicObject()->setProperty ("seconds", v);
+                    }
+            }
+            int root = -1, minorFlag = -1;
+            if (readKey (n, root, minorFlag) && root >= 0)
+            {
+                static const char* const names[12] { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
+                in.getDynamicObject()->setProperty ("key", juce::String (names[root]) + (minorFlag == 0 ? " major" : " minor"));
+            }
+            if (const auto bpm = readTempo (n)) tool ("set_tempo", obj ({ { "bpm", *bpm } }));
+            mem->lastSongPrompt = caption;
+            const auto r = tool ("generate_song", in);
+            if (r.hasProperty ("error")) { say ("I couldn't start the song: " + r["error"].toString()); return; }
+            if ((bool) r["started"])
+                say ("Cooking your song on the Sk@H music engine: \"" + caption + "\"" + (instrumental ? " (instrumental)" : "")
+                     + ". It runs right here on your Mac, so it takes a few minutes; I'll drop it on the Playlist when it's done. Keep working meanwhile, or say \"cancel\".");
+            return;
+        }
+
+        if (! howQ && mem->built && mem->spec.around >= 0 && mem->spec.noChords && hasAny (n, { "add chords", "chords too", "with chords", "some chords", "keys too", "add keys" }))
+        {
+            mem->spec.noChords = false;
+            build (false);
+            return;
+        }
+
+        // build a beat around a sample
+        const bool aroundWords = hasAny (n, { "beat around", "build around", "around this sample", "around the sample", "around my sample", "around it",
+                                              "beat over", "beat under", "beat on this sample", "beat with this sample", "beat with the sample", "beat with my sample",
+                                              "use this sample", "use the sample", "use my sample", "drums under", "drums over", "put drums on", "add drums to" });
+        if (! howQ && aroundWords)
+        {
+            const auto style = findStyle (n);
+            const bool chords = hasAny (n, { "chords", "with chords", "add chords", "keys too", "piano too" });
+            withClip ([this, style, chords] (int clip) { beatAround (clip, style, chords); },
+                      "Pick the sample to build the beat around (WAV, MP3, AIFF, FLAC).");
+            return;
+        }
+
+        // an AI remix of a sample
+        const bool remixWords = hasAny (n, { "remix", "remix it", "remix this", "remix the sample", "remix my sample", "remix a sample", "rework", "reimagine",
+                                             "re imagine", "cover it", "make a cover", "turn it into", "turn this into", "remix again", "another remix" });
+        if (! howQ && remixWords && ! (mem->flipped && mem->context == "flip" && ! hasAny (n, { "remix", "remix it", "remix this" })))
+        {
+            juce::String styleText;
+            if (const auto st = findStyle (n); st.isNotEmpty()) styleText = styleById (st).name;
+            Spec probe;
+            readMoods (n, probe);
+            readSounds (n, probe);
+            if (! probe.moods.isEmpty()) styleText << (styleText.isEmpty() ? "" : ", ") << probe.moods.joinIntoString (", ");
+            for (const auto& snd : { probe.chordSound, probe.melodySound })
+                if (snd.isNotEmpty()) styleText << ", " << snd;
+            // free words after "as" / "into" ("remix it as a jazz piano ballad")
+            for (auto marker : { " as ", " into ", " in the style of ", " like " })
+                if (auto at = message.toLowerCase().indexOf (marker); at >= 0)
+                {
+                    auto rest = message.substring (at + juce::String (marker).length()).trim();
+                    if (auto cut = rest.indexOfAnyOf (".,;\n"); cut > 0) rest = rest.substring (0, cut);
+                    if (rest.isNotEmpty() && ! styleText.containsIgnoreCase (rest)) styleText << (styleText.isEmpty() ? "" : ", ") << rest;
+                    break;
+                }
+            if (styleText.isEmpty() && hasAny (n, { "again", "another" })) styleText = mem->lastRemixStyle;
+            if (styleText.isEmpty())
+            {
+                say ("What style should the remix be? Say it like \"remix it as UK drill\", \"remix it into a lo-fi jazz version\" or \"remix it as an afrobeats banger\".");
+                return;
+            }
+            bool loose = hasAny (n, { "again", "another" }) && mem->lastRemixLoose;
+            if (hasAny (n, { "wild", "wilder", "loose", "looser", "crazy", "totally different", "completely different", "reimagine", "free" })) loose = true;
+            if (hasAny (n, { "close", "closer", "subtle", "faithful", "keep it close", "similar" })) loose = false;
+            mem->lastRemixStyle = styleText;
+            mem->lastRemixLoose = loose;
+            withClip ([this, styleText, loose, clipArg] (int clip) {
+                auto in = clipArg (clip);
+                in.getDynamicObject()->setProperty ("style", styleText);
+                in.getDynamicObject()->setProperty ("loose", loose);
+                const auto r = tool ("remix_sample", in);
+                if (r.hasProperty ("error")) say ("I couldn't start the remix: " + r["error"].toString());
+                else if ((bool) r["started"])
+                    say ("Remixing it as " + styleText + (loose ? " (a free take)" : " (staying close to the original)")
+                         + " on the Sk@H music engine. A few minutes on your Mac; it lands on a new track lined up with the original. Say \"cancel\" to stop.");
+            }, "Pick the sample to remix (WAV, MP3, AIFF, FLAC).");
+            return;
+        }
+
+        // Live-style audio tools on the sample
+        if (! howQ && hasAny (n, { "warp", "warp it", "lock it to the tempo", "fit it to the tempo", "fit to tempo", "match the tempo", "sync it", "to the grid", "lock it to the grid" }))
+        {
+            withClip ([this, clipArg] (int clip) {
+                const auto r = tool ("warp_clip", clipArg (clip));
+                if (r.hasProperty ("error")) say (r["error"].toString() + ".");
+                else say ("Warped: " + r["warp_markers"].toString() + " warp markers lock it to " + juce::String ((double) r["tempo"], 0)
+                          + " BPM, so it follows tempo changes without changing pitch. Double-click the clip to see them in the audio editor.");
+            }, "Pick the sample to warp.");
+            return;
+        }
+        if (! howQ && hasAny (n, { "slice", "slice it", "slice the sample", "chop", "chop it", "chop it up", "chop the sample", "into pads", "to pads", "drum rack" })
+            && ! hasAny (n, { "chopped and screwed" }))
+        {
+            const juce::String per = hasAny (n, { "bar", "bars", "per bar", "every bar" }) ? "bar" : hasAny (n, { "16th", "16ths", "sixteenth" }) ? "16th"
+                                   : hasAny (n, { "8th", "8ths", "eighth" }) ? "8th" : hasAny (n, { "beat", "beats", "every beat", "quarter" }) ? "beat" : "transient";
+            withClip ([this, per, clipArg] (int clip) {
+                auto in = clipArg (clip);
+                in.getDynamicObject()->setProperty ("per", per);
+                const auto r = tool ("slice_clip", in);
+                if (r.hasProperty ("error")) say (r["error"].toString() + ".");
+                else say ("Chopped into " + r["slices"].toString() + " slices (" + (per == "transient" ? juce::String ("at each hit") : "one per " + per)
+                          + "): a new Drum Rack with one pad per slice from C1, and a pattern under the clip that replays them. Rearrange the notes in the Piano Roll to flip the chops, "
+                            "or say \"slice it per bar\" / \"per beat\" for other chops.");
+            }, "Pick the sample to chop.");
+            return;
+        }
+        if (! howQ && hasAny (n, { "to midi", "into midi", "convert to midi", "audio to midi", "get the notes", "extract the melody", "extract the chords", "extract the drums",
+                                   "melody to midi", "chords to midi", "drums to midi", "transcribe" }))
+        {
+            const juce::String what = hasAny (n, { "drum", "drums" }) ? "drums" : hasAny (n, { "chord", "chords", "harmony" }) ? "harmony" : hasAny (n, { "bass", "808" }) ? "bass" : "melody";
+            withClip ([this, what, clipArg] (int clip) {
+                auto in = clipArg (clip);
+                in.getDynamicObject()->setProperty ("what", what);
+                const auto r = tool ("audio_to_midi", in);
+                if (r.hasProperty ("error")) say (r["error"].toString() + ".");
+                else say ("Converting the " + what + " to MIDI (progress window). The notes land in a new pattern on a new track under the clip; put any instrument on its channel.");
+            }, "Pick the audio to convert to MIDI.");
+            return;
+        }
+        if (! howQ && hasAny (n, { "stems", "split it", "split the sample", "separate", "isolate", "acapella", "a cappella", "accapella", "vocals only", "remove vocals", "instrumental version" }))
+        {
+            withClip ([this, clipArg] (int clip) {
+                const auto r = tool ("split_stems", clipArg (clip));
+                if (r.hasProperty ("error")) say (r["error"].toString() + ".");
+                else say ("The stem window is open: pick the stems and click Extract. Drums, bass, instruments and vocals land on new tracks under the clip (the model downloads once the first time).");
+            }, "Pick the audio to split into stems.");
+            return;
+        }
+
+        // Ableton-style Session view
+        if (! howQ && hasAny (n, { "session view", "session mode", "clip grid", "clip launcher", "perform it", "perform live", "live mode", "ableton view", "scenes", "show the scenes" })
+            && ! hasAny (n, { "launch scene", "play scene", "scene 1", "scene 2", "scene 3", "scene 4", "scene 5", "scene 6", "scene 7", "scene 8" }))
+        {
+            const auto r = tool ("session_grid", obj ({}));
+            if (r.hasProperty ("error")) say (r["error"].toString() + ".");
+            else say ("Here's your Session view: " + r["scenes"].toString() + " scenes (one per section), " + r["clips"].toString()
+                      + " clips. Click a scene's play button, or say \"launch scene 2\", to play sections live in time; \"stop clips\" stops them and \"back to arrangement\" gives the Playlist back."
+                      + ((bool) r["grid_shown"] ? juce::String() : juce::String ("\n(Switch the layout to Clip-launch in the toolbar to see the grid.)")));
+            return;
+        }
+        if (! howQ && hasAny (n, { "launch scene", "play scene", "scene" }))
+        {
+            juce::StringArray t;
+            t.addTokens (n, " ", "");
+            t.removeEmptyStrings();
+            int scene = -1;
+            for (int i = 0; i + 1 < t.size(); ++i)
+                if (t[i] == "scene" && t[i + 1].containsOnly ("0123456789") && t[i + 1].isNotEmpty()) scene = t[i + 1].getIntValue() - 1;
+            if (scene >= 0)
+            {
+                const auto r = tool ("launch_scene", obj ({ { "scene", scene } }));
+                if (r.hasProperty ("error")) say (r["error"].toString() + ".");
+                else say ("Scene " + juce::String (scene + 1) + " launches on the next bar.");
+                return;
+            }
+        }
+        if (! howQ && hasAny (n, { "stop clips", "stop the clips", "stop all clips", "stop scenes" }))
+        {
+            tool ("stop_clips", obj ({}));
+            say ("Stopping the clips on the next bar.");
+            return;
+        }
+        if (! howQ && hasAny (n, { "back to arrangement", "back to the arrangement", "back to playlist", "back to the playlist" }))
+        {
+            tool ("back_to_arrangement", obj ({}));
+            say ("The Playlist plays again.");
+            return;
+        }
+    }
+
     // flip a sample
-    if (hasAny (n, { "flip", "remake", "recreate", "re create", "upload", "sample flip", "chop", "remix this", "remix my sample", "remix the sample", "remix a sample" })
+    if (hasAny (n, { "flip", "remake", "recreate", "re create", "upload", "sample flip" })
         && ! (m.flipped && hasAny (n, { "make it", "as" }) && findStyle (n).isNotEmpty()))
     {
         if (startFlip == nullptr)
@@ -1544,7 +1881,17 @@ void LocalBrain::handle (const juce::String& message)
             const auto style = findStyle (n);
             if (style.isNotEmpty() && style != s.style)
             {
+                const auto before = m.spec;
                 m.spec = specFromMessage (n, style);
+                if (before.around >= 0) // (a beat around a sample stays around it: its tempo and key)
+                {
+                    m.spec.around = before.around;
+                    m.spec.bpm = before.bpm;
+                    m.spec.root = before.root;
+                    m.spec.scale = before.scale;
+                    m.spec.noChords = before.noChords && ! hasAny (n, { "chords" });
+                    m.spec.noMelody = true;
+                }
                 build (true);
                 return;
             }
@@ -1552,7 +1899,7 @@ void LocalBrain::handle (const juce::String& message)
             s.drumSeed += 1;
             s.chordSeed += 1;
             s.melodySeed += 1;
-            s.root = -1;
+            if (s.around < 0) s.root = -1; // (around a sample: its key stays)
             build (false);
             return;
         }
@@ -1564,6 +1911,15 @@ void LocalBrain::handle (const juce::String& message)
             if (fresh.root < 0 && hasAny (n, { "make it", "switch to", "turn it into", "change it to" }))
             {
                 fresh.root = s.root; // (the key note; the scale follows the new style and mood)
+            }
+            if (s.around >= 0) // (a beat around a sample stays around it: its tempo and key)
+            {
+                fresh.around = s.around;
+                fresh.bpm = s.bpm;
+                fresh.root = s.root;
+                fresh.scale = s.scale;
+                fresh.noChords = s.noChords && ! hasAny (n, { "chords" });
+                fresh.noMelody = true;
             }
             m.spec = fresh;
             build (true);
@@ -1874,7 +2230,8 @@ void LocalBrain::build (bool fresh)
     juce::StringArray roles { "kick", st.backbeat, "hats" };
     if (! st.openHats.empty()) roles.add ("openhat");
     if (! st.percs.empty()) roles.add ("perc");
-    roles.addArray ({ "bass", "chords" });
+    roles.add ("bass");
+    if (! s.noChords) roles.add ("chords");
     if (s.melodySound.isNotEmpty()) roles.add ("melody");
     for (const auto& role : roles)
     {
@@ -1996,6 +2353,9 @@ void LocalBrain::build (bool fresh)
                 bar += 4;
             }
             tool ("arrange", obj ({ { "clips", clips } }));
+            // a beat around a sample: the sample plays under the whole arrangement
+            if (mem->spec.around >= 0)
+                tool ("loop_clip", obj ({ { "clip", mem->spec.around }, { "until_bar", mem->arrangeStartBar + 48 } }));
         });
     queue ("Playing it", [this] { tool ("play", obj ({ { "what", "song" } })); });
 
@@ -2010,8 +2370,13 @@ void LocalBrain::build (bool fresh)
         const auto mood = sp.moods.isEmpty() ? juce::String() : sp.moods.joinIntoString (", ") + " ";
         text << (fresh ? "Here it is: " : "New version: ") << mood << sty.name << " at " << (int) sp.bpm << " BPM in " << keyName (sp.root, sp.scale);
         if (sp.artist.isNotEmpty()) text << ", with a " << sp.artist << " feel";
-        text << ".\n- Drums: " << sty.feel << ".\n- Chords on " << juce::String (soundById (sp.chordSound).channelName).toLowerCase() << ": " << describeProgression (chords, sharpKey (sp.root, isMinorScale (sp.scale))) << ".";
+        text << ".\n- Drums: " << sty.feel << ".";
+        if (! sp.noChords) text << "\n- Chords on " << juce::String (soundById (sp.chordSound).channelName).toLowerCase() << ": " << describeProgression (chords, sharpKey (sp.root, isMinorScale (sp.scale))) << ".";
+        else text << "\n- 808 / bass following " << describeProgression (chords, sharpKey (sp.root, isMinorScale (sp.scale))) << " in the sample's key.";
         if (sp.melodySound.isNotEmpty()) text << "\n- Melody on " << juce::String (soundById (sp.melodySound).channelName).toLowerCase() << ".";
+        if (sp.around >= 0)
+            text << "\n- Built around \"" << mm.aroundName << "\": it's warped to the grid and loops under the whole song"
+                 << (sp.noChords ? ", and it carries the harmony (say \"add chords\" for keys too)." : ".");
         text << "\n- Arranged: Intro, Hook, Verse, Hook, Verse, Hook, Outro (48 bars). Playing now.";
         if (mm.errors > 0) text << "\n(Some steps didn't go through: " << mm.lastError << ")";
         text << "\n\nWant the hats busier, the 808 louder, new chords, a new melody, or a different key? Cmd+Z undoes anything.";
@@ -2055,6 +2420,68 @@ void LocalBrain::renderParts (const juce::StringArray& roles)
                 else if (role == "melody")
                     sec.melody && m.spec.melodySound.isNotEmpty() ? notes (c.melody (soundById (m.spec.melodySound), sec.melodyLevel)) : clear();
             });
+}
+
+void LocalBrain::beatAround (int clip, const juce::String& style, bool chords)
+{
+    auto& m = *mem;
+    const auto info = tool ("analyse_clip", clip >= 0 ? obj ({ { "clip", clip } }) : obj ({}));
+    if (info.hasProperty ("error"))
+    {
+        say ("I can't build around that: " + info["error"].toString() + ".");
+        if (! handling) startSteps();
+        return;
+    }
+    clip = (int) info["clip"];
+    m.focusClip = clip;
+    m.aroundName = info["name"].toString();
+    tool ("warp_clip", obj ({ { "clip", clip } })); // (a sample with no steady beat stays as it is)
+    auto spec = Spec();
+    const auto named = style.isNotEmpty() ? findStyle (normalise (style)) : juce::String();
+    spec.style = named.isNotEmpty() ? named : (m.built ? m.spec.style : juce::String ("trap"));
+    if (info.hasProperty ("bpm")) spec.bpm = (double) info["bpm"];
+    if (info.hasProperty ("root"))
+    {
+        spec.root = (int) info["root"];
+        spec.scale = (bool) info["minor"] ? minor : major;
+    }
+    spec.noChords = ! chords;
+    spec.noMelody = true; // (the sample is the melody)
+    spec.around = clip;
+    spec.seed = juce::Random().nextInt (100000);
+    spec.drumSeed = spec.seed % 7;
+    spec.chordSeed = spec.seed % 11;
+    spec.melodySeed = spec.seed % 13;
+    m.spec = spec;
+    juce::String intro = "Building a " + juce::String (styleById (spec.style).name) + " beat around \"" + m.aroundName + "\"";
+    if (info.hasProperty ("bpm")) intro << " (" << juce::String ((double) info["bpm"], 0) << " BPM";
+    if (info.hasProperty ("key")) intro << (info.hasProperty ("bpm") ? ", " : " (") << info["key"].toString();
+    if (info.hasProperty ("bpm") || info.hasProperty ("key")) intro << ")";
+    say (intro + ": drums and an 808 in its key, arranged under it.");
+    build (true);
+    if (! handling) startSteps();
+}
+
+void LocalBrain::setFocusClip (int clip) { mem->focusClip = clip; }
+
+void LocalBrain::sampleAdded (int clip)
+{
+    mem->focusClip = clip;
+    const auto info = tool ("analyse_clip", obj ({ { "clip", clip } }));
+    juce::String text = "Got \"" + info["name"].toString() + "\" on the Playlist";
+    if (info.hasProperty ("bpm") || info.hasProperty ("key"))
+    {
+        text << " (";
+        if (info.hasProperty ("bpm")) text << juce::String ((double) info["bpm"], 0) << " BPM";
+        if (info.hasProperty ("key")) text << (info.hasProperty ("bpm") ? ", " : "") << info["key"].toString();
+        text << ")";
+    }
+    text << ". What should we do with it?\n"
+            "- \"build a beat around it\" (add a style: \"drill beat around it\")\n"
+            "- \"remix it as lo-fi jazz\" (AI remix on the Sk@H music engine)\n"
+            "- \"flip it\" (stems to MIDI, remade with Scattah's instruments)\n"
+            "- \"chop it\" to pads, \"warp it\" to the grid, \"convert the melody to MIDI\", \"split stems\"";
+    say (text);
 }
 
 void LocalBrain::flipDone (bool ok, const FlipResult& result)

@@ -2,6 +2,9 @@
 
 #include "ui/SkahBrain.h"
 #include "ui/SkahFlip.h"
+#include "ui/SkahGen.h"
+#include "ui/IdeaLab.h"
+#include "engine/SampleLibrary.h"
 #include "ui/SkahLocal.h"
 #include "ui/SkahTools.h"
 #include "ui/Theme.h"
@@ -19,9 +22,9 @@ std::atomic<int> workingPanels { 0 };
 // the prompts shown under an empty chat
 const char* starters[] = {
     "Dark trap beat, 140 BPM, eerie piano and hard 808s, like Metro Boomin",
-    "Afrobeats in F major with guitar, like Burna Boy",
-    "Flip a sample",
-    "How do I record vocals?",
+    "Make a song about late nights in Toronto, dark R&B, female vocals",
+    "Build a beat around a sample",
+    "Remix a sample as lo-fi jazz",
 };
 
 class Pill final : public juce::TextButton
@@ -44,15 +47,18 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
     std::unique_ptr<skah::Brain> brain;      // the Claude API (optional)
     std::unique_ptr<skah::LocalBrain> local; // Sk@H's own free, offline brain (the default)
     std::unique_ptr<skah::Flip> flip;
+    std::unique_ptr<skah::MusicGen> gen;     // Sk@H Music Engine: songs and remixes (runs for minutes, beside the chat)
+    std::unique_ptr<juce::FileChooser> sampleChooser;
+    juce::String genStatus;
 
     juce::Label title, subtitle, status;
     juce::TextEditor transcript, input;
-    juce::TextButton send { "Send" }, stopButton { "Stop" }, newChat { "New chat" }, gear { "Settings" }, flipButton { "Flip a sample" };
+    juce::TextButton send { "Send" }, stopButton { "Stop" }, newChat { "New chat" }, gear { "Settings" }, flipButton { "Flip a sample" }, songButton { "Make a song" }, ideaButton { "Idea Lab" };
     juce::OwnedArray<Pill> starterButtons;
 
     // settings view
     juce::Component settingsView;
-    juce::Label engineLabel, keyLabel, modelLabel, keyHelp;
+    juce::Label engineLabel, keyLabel, modelLabel, keyHelp, musicEngineInfo;
     juce::TextEditor keyField;
     juce::ComboBox engineBox, modelBox;
     juce::TextButton saveSettings { "Save" }, cancelSettings { "Cancel" };
@@ -84,10 +90,66 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
             [this] (bool ok, const skah::FlipResult& r) { local->flipDone (ok, r); setStatus ({}); });
         local->startFlip = [this] (bool chooseFile, bool useStems) { flip->start (chooseFile, useStems); };
 
+        // Sk@H Music Engine (ui/SkahGen): songs and remixes run beside the chat, which stays free meanwhile
+        gen = std::make_unique<skah::MusicGen> (e, skah::MusicGen::Callbacks {
+            [this] (const juce::String& t) { append ("Sk@H", t, theme::colour::textPrimary); },
+            [this] (const juce::String& a) { activity (a); },
+            [this] (const juce::String& st) { genStatus = st; if (! busy()) setStatus (st); },
+            [this] (bool ok) {
+                genStatus = {};
+                if (! busy()) setStatus ({});
+                if (ok) local->setFocusClip (skah::lastAudioClip (engine));
+                owner.repaint();
+            } });
+        tools.longTools = [this] (const juce::String& name, const juce::var& in) -> juce::var {
+            auto error = [] (const juce::String& why) { auto* o = new juce::DynamicObject(); o->setProperty ("error", why); return juce::var (o); };
+            auto started = [] (const juce::String& note) { auto* o = new juce::DynamicObject(); o->setProperty ("started", true); o->setProperty ("note", note); return juce::var (o); };
+            const int clip = in.hasProperty ("clip") ? (int) in["clip"] : -1;
+            if (name == "beat_around_sample")
+            {
+                local->beatAround (clip, in["style"].toString(), (bool) in["chords"]);
+                return started ("Building the beat around the sample now");
+            }
+            if (gen->running()) return error ("The music engine is already making something; it runs one at a time (say cancel to stop it)");
+            if (name == "generate_song")
+            {
+                acegen::SongRequest r;
+                r.caption = in["prompt"].toString().toStdString();
+                r.lyrics = in["lyrics"].toString().toStdString();
+                r.instrumental = (bool) in["instrumental"];
+                r.seconds = in.hasProperty ("seconds") ? (double) in["seconds"] : 60.0;
+                r.key = in["key"].toString().toStdString();
+                gen->song (r);
+                return started ("The song is cooking on this computer (a few minutes); it lands on the Playlist and Sk@H tells the person when it's done");
+            }
+            if (name == "remix_sample")
+            {
+                acegen::RemixRequest r;
+                r.caption = in["style"].toString().toStdString();
+                r.close = ! (bool) in["loose"];
+                r.strength = in.hasProperty ("amount") ? juce::jlimit (0.0, 1.0, (double) in["amount"]) : 0.5;
+                gen->remixClip (clip, r);
+                return started ("The remix is cooking on this computer (a few minutes); it lands under the original");
+            }
+            return error ("Unknown tool " + name);
+        };
+        local->longRunning = [this] { return gen->running(); };
+        local->cancelLong = [this] { gen->cancel(); };
+        local->chooseSample = [this] (std::function<void (int)> then) {
+            sampleChooser = std::make_unique<juce::FileChooser> ("Pick a sample for Sk@H", juce::File::getSpecialLocation (juce::File::userMusicDirectory),
+                                                                 "*.wav;*.mp3;*.aif;*.aiff;*.flac;*.ogg;*.m4a");
+            juce::Component::SafePointer<SkahPanel> safe (&owner);
+            sampleChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this, safe, then] (const juce::FileChooser& fc) {
+                if (safe == nullptr) return;
+                const auto file = fc.getResult();
+                then (file == juce::File() ? -1 : skah::placeSampleOnPlaylist (engine, file, true));
+            });
+        };
+
         title.setText ("Sk@H", juce::dontSendNotification);
         title.setFont (theme::font (22.0f, true));
         title.setColour (juce::Label::textColourId, skahRed);
-        subtitle.setText ("Your producer. Free and offline: beats, tweaks, sample flips, how-tos.", juce::dontSendNotification);
+        subtitle.setText ("Your producer. Free and offline: beats, songs with vocals, remixes, chops, how-tos.", juce::dontSendNotification);
         subtitle.setFont (theme::font (13.0f));
         subtitle.setColour (juce::Label::textColourId, theme::colour::textSecondary);
         status.setFont (theme::font (12.5f));
@@ -114,7 +176,22 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
 
         send.setColour (juce::TextButton::buttonColourId, skahRed);
         send.onClick = [this] { submit(); };
-        stopButton.onClick = [this] { brain->stop(); local->stop(); setStatus ("Stopping after this step..."); };
+        stopButton.onClick = [this] { brain->stop(); local->stop(); gen->cancel(); setStatus ("Stopping after this step..."); };
+        songButton.onClick = [this] {
+            input.setText ("Make a song about ");
+            input.grabKeyboardFocus();
+            input.moveCaretToEnd();
+            append ("Sk@H", "Describe the song after \"about\": what it's about, the style, the voice (male / female, rap / sung) and a length if you like. "
+                            "Add \"instrumental\" for no vocals, or paste your own lyrics after \"lyrics:\". Then press Return.",
+                    theme::colour::textPrimary);
+        };
+        songButton.setColour (juce::TextButton::buttonColourId, theme::colour::bg4);
+        songButton.setTooltip ("Sk@H Music Engine: a whole song with vocals (or instrumental) from a description, made on this computer");
+        owner.addAndMakeVisible (songButton);
+        ideaButton.onClick = [this] { IdeaLab::open (engine, 1); };
+        ideaButton.setColour (juce::TextButton::buttonColourId, theme::colour::bg4);
+        ideaButton.setTooltip ("Idea Lab: hum or beatbox into the mic, one-click ideas (Inspire me), mood chord pads");
+        owner.addAndMakeVisible (ideaButton);
         flipButton.onClick = [this] {
             if (busy()) return;
             append ("You", "Flip a sample", theme::colour::textPrimary);
@@ -152,6 +229,8 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
                          "The key stays on this Mac.",
                          juce::dontSendNotification);
         keyHelp.setFont (theme::font (13.0f));
+        musicEngineInfo.setFont (theme::font (13.0f));
+        musicEngineInfo.setColour (juce::Label::textColourId, theme::colour::textSecondary);
         keyHelp.setColour (juce::Label::textColourId, theme::colour::textSecondary);
         keyField.setPasswordCharacter ((juce::juce_wchar) 0x2022);
         keyField.setFont (theme::font (15.0f));
@@ -171,7 +250,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
         cancelSettings.onClick = [this] { showSettings (false); };
         for (juce::Component* c : { (juce::Component*) &engineLabel, (juce::Component*) &engineBox, (juce::Component*) &keyLabel, (juce::Component*) &modelLabel, (juce::Component*) &keyHelp,
                                     (juce::Component*) &keyField, (juce::Component*) &modelBox, (juce::Component*) &saveSettings,
-                                    (juce::Component*) &cancelSettings, (juce::Component*) &getKey })
+                                    (juce::Component*) &cancelSettings, (juce::Component*) &getKey, (juce::Component*) &musicEngineInfo })
             settingsView.addAndMakeVisible (c);
         owner.addChildComponent (settingsView);
 
@@ -187,7 +266,8 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
         append ("Sk@H", "Yo, I'm Sk@H, your producer, built into Scattah Studio: free, offline, no account. Tell me what we're making, and the more "
                         "you tell me the better it comes out: the style, artists it should feel like, the mood, tempo, key and the sounds you want. "
                         "I'll build it right here in your session, then we keep tweaking it together. Say \"surprise me\" and I'll just go.\n\n"
-                        "Got a sample? Hit \"Flip a sample\": I'll split it into stems, turn them into MIDI and remake it with Scattah's instruments. "
+                        "New: I make whole songs with vocals right on this Mac (\"Make a song\"), and you can drop a sample on this window: "
+                        "I'll remix it with AI, build a beat around it, chop it into pads, warp it or flip it. Say \"session view\" to perform your sections live. "
                         "You can also ask me how to do anything in Scattah Studio. Everything I do can be undone (Cmd+Z).",
                 theme::colour::textPrimary);
     }
@@ -229,6 +309,8 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
         input.setReadOnly (false);
         setStatus (busy ? "Sk@H is working..." : (settings.engine == "claude" && settings.apiKey.isEmpty() ? "Claude is picked but has no key: using the built-in brain." : ""));
         flipButton.setEnabled (! busy);
+        songButton.setEnabled (! busy);
+        if (! busy && genStatus.isNotEmpty()) setStatus (genStatus);
         for (auto* p : starterButtons) p->setVisible (! busy && ! showingSettings && transcriptIsJustTheGreeting());
         owner.resized();
     }
@@ -255,6 +337,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
         showingSettings = show;
         if (show)
         {
+            musicEngineInfo.setText ("Music engine (songs and remixes): " + skah::MusicGen::about() + " Songs are saved in Music/Scattah Studio/Sk@H.", juce::dontSendNotification);
             engineBox.setSelectedId (settings.engine == "claude" ? 2 : 1, juce::dontSendNotification);
             keyField.setText (settings.apiKey, false);
             int index = 0;
@@ -277,8 +360,14 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
         header.removeFromRight (6);
         newChat.setBounds (header.removeFromRight (90).reduced (0, 2));
         header.removeFromRight (6);
-        flipButton.setBounds (header.removeFromRight (116).reduced (0, 2));
+        flipButton.setBounds (header.removeFromRight (106).reduced (0, 2));
         flipButton.setVisible (! showingSettings);
+        header.removeFromRight (6);
+        songButton.setBounds (header.removeFromRight (100).reduced (0, 2));
+        songButton.setVisible (! showingSettings);
+        header.removeFromRight (6);
+        ideaButton.setBounds (header.removeFromRight (82).reduced (0, 2));
+        ideaButton.setVisible (! showingSettings);
         title.setBounds (header);
         subtitle.setBounds (r.removeFromTop (22));
         r.removeFromTop (8);
@@ -300,6 +389,8 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
             modelBox.setBounds (s.removeFromTop (32).withWidth (320));
             s.removeFromTop (16);
             auto buttons = s.removeFromTop (36);
+            s.removeFromTop (14);
+            musicEngineInfo.setBounds (s.removeFromTop (60));
             saveSettings.setBounds (buttons.removeFromLeft (110));
             buttons.removeFromLeft (8);
             cancelSettings.setBounds (buttons.removeFromLeft (110));
@@ -414,6 +505,30 @@ void SkahPanel::paint (juce::Graphics& g)
 void SkahPanel::resized()
 {
     if (impl != nullptr) impl->layout (getLocalBounds());
+}
+
+bool SkahPanel::isInterestedInFileDrag (const juce::StringArray& files)
+{
+    for (const auto& f : files)
+        if (SampleLibrary::isSampleFile (juce::File (f))) return true;
+    return false;
+}
+
+void SkahPanel::filesDropped (const juce::StringArray& files, int, int)
+{
+    if (impl == nullptr) return;
+    for (const auto& f : files)
+    {
+        const juce::File file (f);
+        if (! SampleLibrary::isSampleFile (file)) continue;
+        impl->append ("You", "(dropped " + file.getFileName() + ")", theme::colour::textSecondary);
+        const auto clip = skah::placeSampleOnPlaylist (impl->engine, file, true);
+        if (clip < 0)
+            impl->append ("Sk@H", "I can't read \"" + file.getFileName() + "\" as audio. Try a WAV, MP3, AIFF or FLAC.", theme::colour::warning);
+        else
+            impl->local->sampleAdded (clip);
+        return; // (one sample at a time)
+    }
 }
 
 void SkahPanel::sendForTest (const juce::String& text)

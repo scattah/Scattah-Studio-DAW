@@ -11,7 +11,8 @@ namespace lynx
 {
 class AudioEngine;
 
-class SkahPanel final : public juce::Component
+class SkahPanel final : public juce::Component,
+                        public juce::FileDragAndDropTarget
 {
 public:
     explicit SkahPanel (AudioEngine&);
@@ -19,6 +20,10 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+
+    // samples dropped on the window go on the Playlist and Sk@H asks what to do with them (remix, beat around, chop...)
+    bool isInterestedInFileDrag (const juce::StringArray& files) override;
+    void filesDropped (const juce::StringArray& files, int x, int y) override;
 
     // opens Sk@H's window (one at a time)
     static void open (AudioEngine&);

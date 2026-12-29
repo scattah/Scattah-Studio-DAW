@@ -3,6 +3,32 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [GitHub releases page](https://github.com/Ka1-S/LYNX-SHARE/releases).
 
+## Scattah Studio 0.5
+
+**Sk@H becomes a songwriter and a sampler.** Everything runs on your own Mac, free, with no account.
+
+- **Make a song (Suno-style).** Tell Sk@H what the song is about, the style and the voice ("make a song about late nights
+  in Toronto, dark R&B, female vocals"), or paste your own lyrics after "lyrics:". The Sk@H Music Engine (ACE-Step 1.5,
+  MIT licensed, run by acestep.cpp inside the app) writes and sings it at your project's tempo and key, and drops it on
+  the Playlist as an audio clip. Instrumental songs too. The model (3.3 GB) downloads once, after you agree; on an Intel
+  Mac a one-minute song takes several minutes, and you can keep working while it cooks.
+- **Send Sk@H a sample.** Drop an audio file on Sk@H's window: it lands on the Playlist with its tempo and key found, and
+  Sk@H asks what to do with it.
+  - "remix it as UK drill": an AI remix lined up under the original ("wilder" for a free take).
+  - "build a beat around it": the sample is warped to the grid and looped, with drums and an 808 in its key underneath.
+- **Ableton-style tools by voice:** "warp it" (lock to the tempo), "chop it" / "slice it per bar" (a Drum Rack with a pad
+  per slice and a pattern replaying them), "convert the melody to MIDI", "split stems", and "session view", which turns
+  your sections into scenes of the clip grid to launch live ("launch scene 2", "back to arrangement").
+- **Idea Lab** (Tools > Idea Lab, or the Idea Lab button in Sk@H's window), three ways to get an idea down:
+  - **Hum:** sing, hum or whistle a melody, or beatbox, into your mic. Live plays your instrument (or a beatbox kit) as you
+    go; Record counts in a bar over your pattern and the click and turns 4 or 8 bars into notes or a drum pattern.
+  - **Inspire me:** pick a mood (dark, sad, dreamy, happy, hype, R&B, epic, lo-fi) and a sound: a chord progression, a
+    melody and a bass line loop in a new pattern. Another take, or Keep it.
+  - **Chord pads:** a mood and a key give eight chords; click a pad or press 1-8 to play a full chord, record it, or
+    write the progression you tapped to the Piano Roll.
+- New Sk@H tools for the Claude brain too: inspire_idea, open_idea_lab, generate_song, remix_sample, beat_around_sample, analyse_clip, warp_clip,
+  slice_clip, audio_to_midi, split_stems, loop_clip, session_grid, launch_scene.
+
 ## 0.1.34 beta
 
 Brought forward to fix the Linux crash of 0.1.33, with everything that was ready: LMMS projects, more of Ableton Live, a

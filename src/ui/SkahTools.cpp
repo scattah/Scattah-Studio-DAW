@@ -4,6 +4,18 @@
 #include "engine/RemoteControl.h"
 #include "engine/RemoteNotes.h"
 #include "ui/SkahMusic.h"
+#include "ui/SkahGen.h"
+#include "ui/SkahHooks.h"
+#include "ui/AudioToMidi.h"
+#include "ui/StemExtract.h"
+#include "core/ClipLauncher.h"
+#include "core/IdeaLab.h"
+#include "core/ProjectKey.h"
+#include "ui/IdeaLab.h"
+#include "core/ClipWarp.h"
+#include "core/KeyFollow.h"
+#include "core/TempoDetect.h"
+#include "engine/SampleLibrary.h"
 #include "core/SynthPresets.h"
 #include "core/ChainPresets.h"
 #include "core/LynxTune.h"
@@ -640,6 +652,302 @@ juce::var Tools::runTool (const juce::String& name, const juce::var& in)
         return obj ({ { "undone", done } });
     }
 
+
+    // ---- Scattah Studio 0.5: the Sk@H Music Engine and Live-style audio tools ----------------------------------------
+
+    if (name == "generate_song" || name == "remix_sample" || name == "beat_around_sample")
+    {
+        if (longTools == nullptr) fail ("That needs Sk@H's chat window open");
+        return longTools (name, in);
+    }
+
+    // the audio clip a tool works on: "clip" (an index into the Playlist's clips), else the last audio clip
+    auto audioClip = [&] () -> int {
+        const auto& s = engine.getSong();
+        int clip = in.hasProperty ("clip") ? intArg (in, "clip", -1, -1, 1000000) : skah::lastAudioClip (engine);
+        if (clip < 0 || clip >= (int) s.playlist.size()) fail ("There's no audio clip on the Playlist (put a sample or a recording there first)");
+        const auto& c = s.playlist[(std::size_t) clip];
+        if (c.kind != ClipKind::audio || c.channel < 0 || c.channel >= (int) s.channels.size()) fail ("Clip " + juce::String (clip) + " isn't an audio clip");
+        return clip;
+    };
+
+    if (name == "list_audio_clips")
+    {
+        const auto& s = engine.getSong();
+        juce::Array<juce::var> out;
+        const auto barTicks = (double) std::max<std::int64_t> (1, s.barTicks());
+        for (int i = 0; i < (int) s.playlist.size(); ++i)
+        {
+            const auto& c = s.playlist[(std::size_t) i];
+            if (c.kind != ClipKind::audio || c.channel < 0 || c.channel >= (int) s.channels.size()) continue;
+            const auto& ch = s.channels[(std::size_t) c.channel];
+            out.add (obj ({ { "clip", i }, { "name", juce::String (ch.name) }, { "track", c.track }, { "start_bar", (double) c.start / barTicks },
+                            { "bars", (double) c.length / barTicks }, { "muted", c.muted || ch.muted }, { "warped", ! ch.sampler.warp.empty() } }));
+        }
+        return obj ({ { "audio_clips", out } });
+    }
+
+    // ---- Idea Lab: Inspire (a progression, melody and bass in a mood), and the window ---------------------------------
+    if (name == "open_idea_lab")
+    {
+        const auto tab = strArg (in, "tab", "inspire").toLowerCase();
+        IdeaLab::open (engine, tab.startsWith ("hum") || tab.startsWith ("beat") ? 0 : tab.startsWith ("pad") || tab.startsWith ("chord") ? 2 : 1);
+        return obj ({ { "opened", tab } });
+    }
+
+    if (name == "inspire_idea")
+    {
+        const auto mood = strArg (in, "mood", "dark").toLowerCase();
+        // the key: "A minor" / "F#" / "project" / empty (the project key, else the idea picks)
+        int root = -1, minorFlag = -1;
+        if (const auto keyText = strArg (in, "key").trim(); keyText.isNotEmpty() && ! keyText.equalsIgnoreCase ("auto"))
+        {
+            const auto first = keyText.upToFirstOccurrenceOf (" ", false, false);
+            if (const auto k = music::parseNote (first + "4")) root = ((*k % 12) + 12) % 12;
+            if (keyText.containsIgnoreCase ("min") || (first.endsWithIgnoreCase ("m") && first.length() <= 3)) minorFlag = 1;
+            else if (keyText.containsIgnoreCase ("maj")) minorFlag = 0;
+        }
+        else if (const auto pk = projectkey::get (engine.getSong()))
+        {
+            root = pk->root;
+            minorFlag = projectkey::isMinor (*pk) ? 1 : 0;
+        }
+        const auto bars = intArg (in, "bars", 4, 1, 16);
+        const auto seed = (std::uint32_t) (in.hasProperty ("seed") ? intArg (in, "seed", 1, 0, 1 << 30) : juce::Random::getSystemRandom().nextInt (1 << 30));
+        const auto idea = idealab::inspire (mood.toStdString(), root, minorFlag, seed, bars);
+        const bool wantChords = ! in.hasProperty ("chords") || (bool) in["chords"];
+        const bool wantMelody = ! in.hasProperty ("melody") || (bool) in["melody"];
+        const bool wantBass = ! in.hasProperty ("bass") || (bool) in["bass"];
+
+        // the pattern: the one given (another take of the same idea), else a new one
+        auto pattern = in.hasProperty ("pattern") ? intArg (in, "pattern", -1, -1, 100000) : -1;
+        if (pattern < 0 || pattern >= (int) engine.getSong().patterns.size())
+            pattern = (int) runTool ("new_pattern", obj ({ { "name", "Idea" }, { "bars", bars } }))["pattern"];
+        // the channels: reused when given and still there, else made with the sound asked for
+        const auto sound = strArg (in, "sound", "piano").toLowerCase();
+        auto instrumentFor = [&] (const juce::String& want, juce::String& preset) -> juce::String {
+            const auto list = runTool ("find_instruments", obj ({ { "query", "" } }))["instruments"];
+            auto idOf = [&] (const juce::String& n) -> juce::String {
+                if (const auto* a = list.getArray())
+                    for (const auto& e : *a)
+                        if (e["name"].toString().equalsIgnoreCase (n)) return e["instrument_id"].toString();
+                return {};
+            };
+            if (want == "piano" || want == "keys")
+                if (auto id = idOf ("FL Keys"); id.isNotEmpty()) { preset = {}; return id; }
+            preset = want == "bell" ? "Bell" : want == "lead" ? "Lead" : want == "pad" || want == "strings" ? "Pad" : want == "808" ? "808 Bass"
+                   : want == "bass" ? "Reese Bass" : want == "supersaw" ? "Supersaw" : "Pluck";
+            return idOf ("Synth");
+        };
+        auto channelFor = [&] (const char* role, const juce::String& want, const juce::String& label) -> int {
+            const auto given = in["channels"][role];
+            if (! given.isVoid() && (int) given >= 0 && (int) given < (int) engine.getSong().channels.size()) return (int) given;
+            juce::String preset;
+            const auto id = instrumentFor (want, preset);
+            if (id.isEmpty()) fail ("No instrument to play the idea on");
+            auto args = obj ({ { "instrument_id", id }, { "name", label } });
+            if (preset.isNotEmpty()) args.getDynamicObject()->setProperty ("preset", preset);
+            return (int) runTool ("add_instrument", args)["channel"];
+        };
+        auto toList = [] (const std::vector<idealab::IdeaNote>& notes) {
+            juce::Array<juce::var> out;
+            for (const auto& n : notes)
+                out.add (obj ({ { "note", n.key }, { "start", n.start }, { "length", n.length }, { "velocity", (double) n.velocity } }));
+            return out;
+        };
+        auto channels = obj ({});
+        const auto melodySound = strArg (in, "melody_sound", sound == "piano" || sound == "keys" || sound == "pad" || sound == "strings" ? "bell" : "piano");
+        const bool heavy = mood == "dark" || mood == "hype" || mood == "epic";
+        if (wantChords)
+        {
+            const auto c = channelFor ("chords", sound, "Idea chords");
+            runTool ("write_notes", obj ({ { "pattern", pattern }, { "channel", c }, { "notes", toList (idea.chords) }, { "mode", "replace" } }));
+            channels.getDynamicObject()->setProperty ("chords", c);
+        }
+        if (wantMelody)
+        {
+            const auto c = channelFor ("melody", melodySound, "Idea melody");
+            runTool ("write_notes", obj ({ { "pattern", pattern }, { "channel", c }, { "notes", toList (idea.melody) }, { "mode", "replace" } }));
+            channels.getDynamicObject()->setProperty ("melody", c);
+        }
+        if (wantBass)
+        {
+            const auto c = channelFor ("bass", heavy ? "808" : "bass", heavy ? "Idea 808" : "Idea bass");
+            runTool ("write_notes", obj ({ { "pattern", pattern }, { "channel", c }, { "notes", toList (idea.bass) }, { "mode", "replace" } }));
+            channels.getDynamicObject()->setProperty ("bass", c);
+        }
+        if (! (bool) in["silent"]) runTool ("play", obj ({ { "what", "pattern" }, { "pattern", pattern } }));
+        return obj ({ { "pattern", pattern }, { "key", juce::String (idealab::keyName (idea.root, idea.minor)) },
+                      { "mood", juce::String (idealab::moodById (mood.toStdString()).name) }, { "progression", juce::String (idea.progression) },
+                      { "channels", channels }, { "seed", (int) seed } });
+    }
+
+    if (name == "analyse_clip")
+    {
+        const auto clip = audioClip();
+        const auto& s = engine.getSong();
+        const auto& c = s.playlist[(std::size_t) clip];
+        const auto& ch = s.channels[(std::size_t) c.channel];
+        const auto path = juce::String::fromUTF8 (ch.samplePath.c_str());
+        const auto data = engine.getSampleLibrary().load (path);
+        if (data == nullptr || data->frames() < 2 || data->sampleRate <= 0.0) fail ("Can't read the clip's file");
+        auto r = obj ({ { "clip", clip }, { "name", juce::String (ch.name) }, { "seconds", (double) data->frames() / data->sampleRate },
+                        { "bars", (double) c.length / (double) std::max<std::int64_t> (1, s.barTicks()) }, { "start_bar", (double) c.start / (double) std::max<std::int64_t> (1, s.barTicks()) } });
+        const auto t = tempodetect::detect (data->leftData(), data->isStereo() ? data->rightData() : nullptr, data->frames(), data->sampleRate);
+        const auto named = autowarp::bpmInName (juce::File (path).getFileNameWithoutExtension().toStdString());
+        if (named > 0.0) r.getDynamicObject()->setProperty ("bpm", named);
+        else if (t.bpm > 0.0 && t.confidence >= 0.3) r.getDynamicObject()->setProperty ("bpm", std::round (t.bpm * 10.0) / 10.0);
+        auto key = keyfollow::loopKeyOf (s, c.channel);
+        if (! key) key = keyfollow::keyInName (juce::File (path).getFileNameWithoutExtension().toStdString());
+        if (! key) key = keyfollow::detectKey (*data).key;
+        if (key)
+        {
+            r.getDynamicObject()->setProperty ("key", juce::String (keyfollow::keyName (*key)));
+            r.getDynamicObject()->setProperty ("root", key->root);
+            r.getDynamicObject()->setProperty ("minor", key->minor);
+        }
+        return r;
+    }
+
+    if (name == "loop_clip")
+    {
+        // copies of the clip back to back until `until_bar` (the sample under a whole arrangement)
+        const auto clip = audioClip();
+        const auto barTicks = std::max<std::int64_t> (1, engine.getSong().barTicks());
+        const auto until = (std::int64_t) std::llround (numArg (in, "until_bar", 16.0, 1.0, 10000.0) * (double) barTicks);
+        int added = 0;
+        engine.editSong ([&] (Song& s) {
+            const auto c = s.playlist[(std::size_t) clip];
+            if (c.length <= 0) return;
+            for (auto at = c.start + c.length; at < until && added < 512; at += c.length)
+            {
+                auto copy = c;
+                copy.start = at;
+                copy.length = std::min (c.length, until - at);
+                s.playlist.push_back (copy);
+                ++added;
+            }
+        });
+        return obj ({ { "clip", clip }, { "copies", added } });
+    }
+
+    if (name == "warp_clip")
+    {
+        const auto clip = audioClip();
+        const auto& s = engine.getSong();
+        const auto path = juce::String::fromUTF8 (s.channels[(std::size_t) s.playlist[(std::size_t) clip].channel].samplePath.c_str());
+        const auto data = engine.getSampleLibrary().load (path);
+        if (data == nullptr) fail ("Can't read the clip's file");
+        int markers = 0;
+        const auto fileName = juce::File (path).getFileNameWithoutExtension().toStdString();
+        engine.editSong ([&] (Song& song) { markers = clipwarp::autoWarp (song, clip, *data, fileName); });
+        if (markers < 2) fail ("I couldn't find a steady beat in that clip to lock to the grid");
+        return obj ({ { "clip", clip }, { "warp_markers", markers }, { "tempo", engine.getSong().bpm } });
+    }
+
+    if (name == "slice_clip")
+    {
+        const auto clip = audioClip();
+        const auto per = strArg (in, "per", "transient").toLowerCase();
+        const int perId = per.startsWith ("bar") ? 2 : per.contains ("16") ? 6 : per.contains ("8") ? 5 : (per.startsWith ("beat") || per.contains ("quarter") || per.contains ("4")) ? 4 : 1;
+        const auto count = sliceClipToPads (engine, clip, perId, (bool) in["one_shot"]);
+        if (count <= 0) fail ("That clip couldn't be sliced");
+        return obj ({ { "clip", clip }, { "slices", count }, { "pattern", (int) engine.getSong().patterns.size() - 1 },
+                      { "note", "One pad per slice from C1 in a new Drum Rack channel, and a pattern replaying them on a new track under the clip" } });
+    }
+
+    if (name == "audio_to_midi")
+    {
+        const auto clip = audioClip();
+        const auto what = strArg (in, "what", "melody").toLowerCase();
+        if (what.startsWith ("drum"))
+            convertClipToMidi (engine, clip, a2m::Mode::drums, nullptr);
+        else
+        {
+            a2m::ConvertOptions o;
+            o.channel = -1;
+            o.quantize = (bool) in["quantize"];
+            o.polyphonic = what.startsWith ("harm") || what.startsWith ("chord");
+            if (what.startsWith ("bass")) { o.polyphonic = false; o.maxKey = 64; }
+            convertClipToMidi (engine, clip, o, nullptr);
+        }
+        return obj ({ { "started", true }, { "clip", clip }, { "note", "Converting in a progress window; the notes land in a new pattern on a new track under the clip" } });
+    }
+
+    if (name == "split_stems")
+    {
+        const auto clip = audioClip();
+        extractStemsFromClip (engine, clip, nullptr);
+        return obj ({ { "started", true }, { "clip", clip }, { "note", "The stem window is open: the stems land on new tracks under the clip" } });
+    }
+
+    if (name == "session_grid")
+    {
+        // Live's Session view from the arrangement: each distinct pattern of the Playlist becomes a scene (in the order
+        // the song first plays them), on the track it plays on; audio clips play in every scene on their own track
+        const auto& s0 = engine.getSong();
+        std::vector<int> patternOrder;
+        std::vector<Clip> byStart = s0.playlist;
+        std::stable_sort (byStart.begin(), byStart.end(), [] (const Clip& a, const Clip& b) { return a.start < b.start; });
+        for (const auto& c : byStart)
+            if (c.kind == ClipKind::pattern && std::find (patternOrder.begin(), patternOrder.end(), c.pattern) == patternOrder.end())
+                patternOrder.push_back (c.pattern);
+        if (patternOrder.empty() && skah::lastAudioClip (engine) < 0) fail ("The Playlist is empty: make a beat or add a sample first");
+        const auto scenes = std::max<int> (1, (int) patternOrder.size());
+        int placed = 0;
+        engine.editSong ([&] (Song& s) {
+            auto& grid = launcher::ensureGrid (s);
+            while ((int) grid.scenes.size() < scenes) launcher::insertScene (s, (int) grid.scenes.size());
+            std::set<std::pair<int, int>> filled;
+            for (const auto& c : byStart)
+            {
+                if (c.kind == ClipKind::pattern)
+                {
+                    const auto scene = (int) (std::find (patternOrder.begin(), patternOrder.end(), c.pattern) - patternOrder.begin());
+                    if (! filled.insert ({ c.track, scene }).second) continue;
+                    auto g = c;
+                    g.start = 0;
+                    if (launcher::setClip (s, c.track, scene, g) >= 0) ++placed;
+                }
+                else if (c.kind == ClipKind::audio)
+                    for (int scene = 0; scene < scenes; ++scene)
+                    {
+                        if (! filled.insert ({ c.track, scene }).second) continue;
+                        auto g = c;
+                        g.start = 0;
+                        if (launcher::setClip (s, c.track, scene, g) >= 0) ++placed;
+                    }
+            }
+            auto& g2 = *s.clipGrid;
+            for (int i = 0; i < scenes && i < (int) g2.scenes.size(); ++i)
+                if (i < (int) patternOrder.size() && patternOrder[(std::size_t) i] >= 0 && patternOrder[(std::size_t) i] < (int) s.patterns.size()
+                    && g2.scenes[(std::size_t) i].name.empty())
+                    g2.scenes[(std::size_t) i].name = s.patterns[(std::size_t) patternOrder[(std::size_t) i]].name;
+        });
+        const bool shown = appHooks().showClipGrid != nullptr && appHooks().showClipGrid();
+        return obj ({ { "scenes", scenes }, { "clips", placed }, { "grid_shown", shown } });
+    }
+
+    if (name == "launch_scene")
+    {
+        if (! engine.getSong().clipGrid) fail ("There's no clip grid yet: call session_grid first");
+        const auto scene = intArg (in, "scene", 0, 0, launcher::maxScenes - 1);
+        if (scene >= (int) engine.getSong().clipGrid->scenes.size()) fail ("There are only " + juce::String ((int) engine.getSong().clipGrid->scenes.size()) + " scenes");
+        launcher::Command c;
+        c.type = launcher::Command::Type::launchScene;
+        c.scene = scene;
+        engine.launcherCommand (c);
+        return obj ({ { "launched", scene } });
+    }
+
+    if (name == "stop_clips" || name == "back_to_arrangement")
+    {
+        launcher::Command c;
+        c.type = name == "stop_clips" ? launcher::Command::Type::stopAll : launcher::Command::Type::backToArrangement;
+        engine.launcherCommand (c);
+        return obj ({ { "done", true } });
+    }
+
     fail ("Unknown tool: " + name);
 }
 
@@ -670,6 +978,22 @@ juce::String Tools::describe (const juce::String& name, const juce::var& in)
     if (name == "play") return in["what"].toString() == "song" ? juce::String ("Playing the song") : juce::String ("Playing the pattern");
     if (name == "stop") return "Stopping playback";
     if (name == "undo") return "Undoing";
+    if (name == "generate_song") return "Making a song with the Sk@H music engine";
+    if (name == "remix_sample") return "Remixing the sample with the Sk@H music engine";
+    if (name == "beat_around_sample") return "Building a beat around the sample";
+    if (name == "list_audio_clips") return "Looking at the audio clips";
+    if (name == "analyse_clip") return "Finding the sample's tempo and key";
+    if (name == "inspire_idea") return "Cooking up an idea (" + (in.hasProperty ("mood") ? in["mood"].toString() : juce::String ("dark")) + ")";
+    if (name == "open_idea_lab") return "Opening the Idea Lab";
+    if (name == "loop_clip") return "Looping the sample under the beat";
+    if (name == "warp_clip") return "Warping the clip to the tempo";
+    if (name == "slice_clip") return "Slicing the clip to pads";
+    if (name == "audio_to_midi") return "Turning the audio into MIDI";
+    if (name == "split_stems") return "Splitting the audio into stems";
+    if (name == "session_grid") return "Building the clip grid (Session view)";
+    if (name == "launch_scene") return "Launching scene " + juce::String ((int) in["scene"] + 1);
+    if (name == "stop_clips") return "Stopping the clips";
+    if (name == "back_to_arrangement") return "Back to the arrangement";
     return name;
 }
 
@@ -761,6 +1085,49 @@ juce::var Tools::definitions()
               schema (obj ({ { "category", prop ("string", "Only this category (optional)") } }), {})),
         tool ("master_it", "Master the beat: a glue compressor and a limiter into a -0.3 dB ceiling on the master track (replaces the master's effects). Styles: loud (ready to post), balanced (cleaner, a little louder), warm (full and warm).",
               schema (obj ({ { "style", prop ("string", "loud, balanced or warm") } }), {})),
+        // ---- Scattah Studio 0.5 ----
+        tool ("generate_song", "Sk@H Music Engine (Suno-style, runs on this computer): a whole song from a prompt, with sung vocals or instrumental, at the project's tempo and key, landing on the Playlist as an audio clip. Takes several minutes on a laptop; the person can keep working. The first time it asks to download its 3.3 GB model.",
+              schema (obj ({ { "prompt", prop ("string", "Style, mood, instruments, voice, e.g. 'dark trap, eerie piano, hard 808s, male rap vocal'") },
+                             { "lyrics", prop ("string", "Lyrics to sing, with [Verse] / [Chorus] tags (omit: the engine writes them)") },
+                             { "instrumental", prop ("boolean", "No vocals") }, { "seconds", prop ("number", "Length in seconds (default 60, max 600); rounded to whole bars") },
+                             { "key", prop ("string", "e.g. 'A minor' (omit: the project key, or the engine picks)") } }), { "prompt" })),
+        tool ("remix_sample", "Sk@H Music Engine: an AI remix of an audio clip in a new style (it keeps the clip's timing, so it lines up). close = stays near the original; loose = a free reinterpretation. The original is muted.",
+              schema (obj ({ { "clip", prop ("integer", "Playlist clip index (omit: the last audio clip)") }, { "style", prop ("string", "The new style, e.g. 'UK drill, sliding 808s'") },
+                             { "loose", prop ("boolean", "A free reinterpretation instead of a close remix") }, { "amount", prop ("number", "0 to 1: how much of the original it follows (default 0.5)") } }),
+                      { "style" })),
+        tool ("beat_around_sample", "Keep the sample playing and build a beat around it: its tempo and key are detected, the sample is warped to the grid, and drums, 808 and (optionally) chords and a melody in its key are written and arranged under it.",
+              schema (obj ({ { "clip", prop ("integer", "Playlist clip index (omit: the last audio clip)") }, { "style", prop ("string", "trap, drill, boom bap, lo-fi, R&B, afrobeats, house...") },
+                             { "chords", prop ("boolean", "Add chords too (default false: the sample is the harmony)") } }), {})),
+        tool ("list_audio_clips", "The Playlist's audio clips (samples, recordings, Sk@H songs) with their clip index, name, track, start bar, length and whether they're warped.",
+              schema (obj ({}), {})),
+        tool ("inspire_idea", "Inspire me: a ready 4-bar idea (chord progression, melody and bass) in a mood and key, written into a pattern and looped. Moods: dark, sad, dreamy, happy, hype, love (R&B), epic, chill (lo-fi). Pass pattern and channels from the last result to replace that idea with another take.",
+              schema (obj ({ { "mood", prop ("string", "dark, sad, dreamy, happy, hype, love, epic or chill") }, { "sound", prop ("string", "The chords' sound: piano, keys, pluck, bell, pad, strings, lead or guitar") },
+                             { "melody_sound", prop ("string", "The melody's sound (default: bell over piano / keys / pads, else piano)") },
+                             { "key", prop ("string", "e.g. 'A minor' (omit: the project key, or one that fits the mood)") }, { "bars", prop ("integer", "4 (default) or 8") },
+                             { "chords", prop ("boolean", "Include the chords (default true)") }, { "melody", prop ("boolean", "Include the melody (default true)") },
+                             { "bass", prop ("boolean", "Include the bass (default true)") }, { "pattern", prop ("integer", "Replace the idea in this pattern") },
+                             { "channels", prop ("object", "{chords, melody, bass} channel indexes to reuse") } }), {})),
+        tool ("open_idea_lab", "Open the Idea Lab window: hum (sing a melody or beatbox into the mic: live and recorded to notes), inspire (one-click ideas) or pads (mood chord pads, one key = one chord).",
+              schema (obj ({ { "tab", prop ("string", "hum, inspire or pads") } }), {})),
+        tool ("analyse_clip", "An audio clip's tempo (BPM), key and length, detected from its file (or read from its name).",
+              schema (obj ({ { "clip", prop ("integer", "Playlist clip index (omit: the last audio clip)") } }), {})),
+        tool ("loop_clip", "Repeat an audio clip back to back on its track until a bar (e.g. a sample under the whole arrangement).",
+              schema (obj ({ { "clip", prop ("integer", "Playlist clip index (omit: the last audio clip)") }, { "until_bar", prop ("number", "Bar to fill to (0 = bar 1)") } }), { "until_bar" })),
+        tool ("warp_clip", "Live-style auto-warp: lock an audio clip to the project tempo with warp markers (it then follows tempo changes without changing pitch).",
+              schema (obj ({ { "clip", prop ("integer", "Playlist clip index (omit: the last audio clip)") } }), {})),
+        tool ("slice_clip", "Live's Slice to New MIDI Track: chop an audio clip into pads of a new Drum Rack (one pad per slice from C1) plus a pattern that replays them, ready to re-sequence.",
+              schema (obj ({ { "clip", prop ("integer", "Playlist clip index (omit: the last audio clip)") },
+                             { "per", prop ("string", "transient (default), bar, beat, 8th or 16th") }, { "one_shot", prop ("boolean", "Pads play to the slice's end instead of gated") } }), {})),
+        tool ("audio_to_midi", "Live's Convert to MIDI: turn an audio clip's melody, harmony (chords), bass or drums into notes in a new pattern under it (opens a progress window).",
+              schema (obj ({ { "clip", prop ("integer", "Playlist clip index (omit: the last audio clip)") }, { "what", prop ("string", "melody, harmony, bass or drums") },
+                             { "quantize", prop ("boolean", "Snap the notes to the grid") } }), {})),
+        tool ("split_stems", "Split an audio clip into drums, bass, instruments and vocals (HT-Demucs, on this computer); opens the stem window.",
+              schema (obj ({ { "clip", prop ("integer", "Playlist clip index (omit: the last audio clip)") } }), {})),
+        tool ("session_grid", "Ableton-style Session view: turn the arrangement into a clip grid (each section pattern becomes a scene, audio clips loop in every scene) and show it, to launch sections live.",
+              schema (obj ({}), {})),
+        tool ("launch_scene", "Launch a scene of the clip grid (0 = the first), in time with the music.", schema (obj ({ { "scene", prop ("integer", "Scene index") } }), { "scene" })),
+        tool ("stop_clips", "Stop every clip playing in the clip grid.", schema (obj ({}), {})),
+        tool ("back_to_arrangement", "Give the tracks back to the Playlist (the arrangement plays again).", schema (obj ({}), {})),
     };
     return tools;
 }

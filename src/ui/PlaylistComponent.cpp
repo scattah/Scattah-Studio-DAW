@@ -1,4 +1,5 @@
 #include <cstring>
+#include "ui/SkahHooks.h" // (Sk@H: Slice to New MIDI Track without the dialog)
 #include "ui/KeyText.h" // round 190uv (issue #393)
 #include "core/KeyRegions.h"     // round 190ti (Add key marker)
 #include "ui/PianoRollComponent.h" // round 190ti (its key menu)
@@ -13599,6 +13600,18 @@ void showSliceToNewTrackDialog (AudioEngine& engine, juce::Component& owner, int
                           true);
 }
 } // namespace
+
+// Sk@H (ui/SkahHooks.h): Slice to New MIDI Track without the dialog
+int sliceClipToPads (AudioEngine& engine, int clipIndex, int per, bool oneShot)
+{
+    const auto slicePer = (rack::SlicePer) juce::jlimit (0, rack::slicePerCount - 1, per);
+    const auto cut = clipSlices (engine, clipIndex, slicePer, true);
+    if (! cut.ok || cut.slices.empty())
+        return 0;
+    const auto count = juce::jmin ((int) cut.slices.size(), rack::maxSlicePads);
+    sliceClipToNewTrack (engine, clipIndex, slicePer, oneShot, true, nullptr);
+    return count;
+}
 
 std::unique_ptr<juce::Component> makeSliceDialogForSnapshot (AudioEngine& engine, int clipIndex, int per)
 {

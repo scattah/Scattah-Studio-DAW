@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 # macOS: Big Sur or newer (universal builds pass -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"); set before project()
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
-project(LYNX VERSION 0.4.0 LANGUAGES C CXX)
+project(LYNX VERSION 0.5.0 LANGUAGES C CXX)
 
 # The release stage (round 190vr): 0.1.34 is the first beta ("LYNX SHARE 0.1.34 beta", tag v0.1.34-beta). The app's
 # own version stays the bare number above (savedBy stamps, crash reports, the update check, live sessions); the stage
@@ -168,6 +168,8 @@ add_library(lynx_core STATIC
     src/core/SimplePads.cpp
     src/core/SimpleSteps.cpp
     src/core/KeyFollow.cpp
+    src/core/AceGen.cpp
+    src/core/IdeaLab.cpp
     src/core/LoopAnalysis.cpp
     src/core/SampleAnalysis.cpp
     src/core/LoopKeywords.cpp
@@ -897,6 +899,8 @@ if(LYNX_BUILD_APP)
         src/ui/SkahPanel.cpp
         src/ui/SkahLocal.cpp
         src/ui/SkahFlip.cpp
+        src/ui/SkahGen.cpp
+        src/ui/IdeaLab.cpp
         src/ui/SkahSelfTest.cpp
         src/ui/TouchKeyboard.cpp
         src/ui/TouchInput.cpp
@@ -1062,6 +1066,17 @@ endif()
 option(LYNX_BUILD_PLUGINS "Build LYNX's own plugins as VST3 and CLAP" OFF)
 if(LYNX_BUILD_APP AND LYNX_BUILD_PLUGINS)
     include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/LynxPlugins.cmake)
+endif()
+
+# Sk@H Music Engine (Scattah Studio 0.5): acestep.cpp built with the app (cmake/SkahEngine.cmake). On by default for the
+# Mac app; elsewhere -DSCATTAH_SKAH_ENGINE=ON adds it.
+if(APPLE)
+    option(SCATTAH_SKAH_ENGINE "Build the Sk@H Music Engine (acestep.cpp) into the app" ON)
+else()
+    option(SCATTAH_SKAH_ENGINE "Build the Sk@H Music Engine (acestep.cpp) into the app" OFF)
+endif()
+if(LYNX_BUILD_APP AND SCATTAH_SKAH_ENGINE)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/SkahEngine.cmake)
 endif()
 
 if(LYNX_BUILD_APP AND UNIX AND NOT APPLE)

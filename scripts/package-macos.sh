@@ -15,6 +15,10 @@ ditto "$APP" "$STAGE/Scattah Studio.app"
 ./scripts/fetch-onnxruntime.sh macos "$STAGE/Scattah Studio.app/Contents/Frameworks"
 # ad-hoc signature over the whole bundle: Apple Silicon refuses to run unsigned code, and a consistent bundle
 # signature turns "LYNX is damaged" into the normal "unidentified developer" prompt
+# the Sk@H Music Engine's helper programs (Contents/Helpers/ace, cmake/SkahEngine.cmake) are signed first, as nested code
+for helper in "$STAGE/Scattah Studio.app/Contents/Helpers/ace/"*; do
+    [[ -f "$helper" ]] && codesign --force --sign - "$helper"
+done
 codesign --force --deep --sign - "$STAGE/Scattah Studio.app"
 codesign --verify --deep --strict "$STAGE/Scattah Studio.app"
 ln -s /Applications "$STAGE/Applications"

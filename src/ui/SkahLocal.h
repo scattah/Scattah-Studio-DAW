@@ -47,6 +47,13 @@ public:
     // Implemented by ui/SkahFlip; it reports through the callbacks and calls flipDone.
     std::function<void (bool chooseFile, bool useStems)> startFlip;
 
+    // Scattah Studio 0.5, set by the chat window: the Sk@H Music Engine's running job (generate_song / remix_sample run
+    // through the tools and report to the chat themselves), and a file picker that puts a sample on the Playlist and
+    // hands back its clip index (-1: nothing picked).
+    std::function<bool()> longRunning;
+    std::function<void()> cancelLong;
+    std::function<void (std::function<void (int clip)>)> chooseSample;
+
     LocalBrain (ToolRunner, Callbacks);
     ~LocalBrain() override;
 
@@ -57,6 +64,16 @@ public:
 
     // ui/SkahFlip: the flip finished (or failed: `ok` false, the reason already told)
     void flipDone (bool ok, const FlipResult&);
+
+    // Keep a sample playing and build a beat around it (beat_around_sample): its tempo and key are read, it's warped to
+    // the grid and looped, and drums, 808 and optionally chords in its key are written and arranged under it.
+    void beatAround (int clip, const juce::String& style, bool chords);
+
+    // A sample was dropped on the chat window and put on the Playlist as clip `clip`: Sk@H says what it found and what
+    // it can do with it, and the next "remix it" / "beat around it" / "slice it" works on it.
+    void sampleAdded (int clip);
+    // the audio clip "it" means from now on (a song or remix the music engine just made)
+    void setFocusClip (int clip);
 
     // (tests) every queued step runs at once instead of one per timer tick
     bool runImmediately = false;
@@ -74,6 +91,7 @@ private:
     };
     std::deque<Step> steps;
     bool stopRequested = false;
+    bool handling = false; // inside send(): send() starts the queued steps itself
 
     void timerCallback() override;
     void queue (const juce::String& activity, std::function<void()> action);
