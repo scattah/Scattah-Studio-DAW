@@ -2,8 +2,8 @@
 # Run workflow) and publishes Scattah-Studio-<version>-macos-intel.dmg under Releases (tag v<version>), where the
 # app's own update check finds it.
 #
-# It builds on GitHub's Apple-silicon Mac (macos-15) for Intel (x86_64), as LYNX SHARE's own workflow did: Homebrew
-# no longer has ready-made tools for GitHub's Intel Macs, so there the tool install alone took over 5 hours and failed.
+# It builds on GitHub's Intel Mac (macos-15-intel: the Apple-silicon queue was often full). The build tools come
+# ready-made from their own releases, not Homebrew (which builds them from source on Intel Macs, for hours).
 # The first build takes 2 to 4 hours (the program is large); later builds reuse the compiler cache and are faster.
 name: Build Scattah Studio for Mac
 
@@ -45,8 +45,18 @@ jobs:
 
       - name: Build tools
         run: |
-          brew list ninja > /dev/null 2>&1 || brew install ninja
-          brew list ccache > /dev/null 2>&1 || brew install ccache
+          # ready-made ninja and ccache from their own releases, checked by SHA-256 (Homebrew builds them from source on
+          # GitHub's Intel Macs, which took the whole 6 hours)
+          mkdir -p "$RUNNER_TEMP/tools" && cd "$RUNNER_TEMP/tools"
+          curl -fsSL -o ninja-mac.zip https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-mac.zip
+          echo "c99048673aa765960a99cf10c6ddb9f1fad506099ff0a0e137ad8960a88f321b  ninja-mac.zip" | shasum -a 256 -c -
+          unzip -oq ninja-mac.zip
+          curl -fsSL -o ccache.tar.gz https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-darwin.tar.gz
+          echo "de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72  ccache.tar.gz" | shasum -a 256 -c -
+          tar xzf ccache.tar.gz --strip-components 1 ccache-4.14.4-darwin/ccache
+          chmod +x ninja ccache
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+          ./ninja --version && ./ccache --version | head -1
 
       - uses: actions/cache/restore@v4
         with:
@@ -66,8 +76,8 @@ jobs:
             -DCMAKE_OSX_ARCHITECTURES=x86_64 -DLYNX_LTO=OFF -DSCATTAH_REPO="${{ github.repository }}" \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache
-          # (-j 2: the runner has 3 cores and 7 GB, and the largest files need over 2 GB each to compile)
-          cmake --build build --target LYNX -- -k 0 -j 2
+          # (-j 3: the Intel runner has 4 cores and 14 GB, and the largest files need over 2 GB each to compile)
+          cmake --build build --target LYNX -- -k 0 -j 3
           ccache --show-stats || true
 
       # (saved even when the build fails or times out, so the next run picks up where this one stopped)
@@ -77,7 +87,7 @@ jobs:
           path: .ccache
           key: ccache-scattah-mac-x86_64-${{ github.sha }}
 
-      # (the Intel app runs on this Apple-silicon runner through Rosetta; if it can't, the package simply has no demo song)
+      # (the Intel app runs natively here; if it can't start, the package simply has no demo song)
       - name: Quick check and demo project
         run: |
           softwareupdate --install-rosetta --agree-to-license > /dev/null 2>&1 || true
@@ -108,3 +118,4 @@ jobs:
           else
             gh release create "$TAG" ./*.dmg SHA256SUMS.txt --title "Scattah Studio $TAG for Mac" --notes "$notes" --target "$GITHUB_SHA"
           fi
+          
