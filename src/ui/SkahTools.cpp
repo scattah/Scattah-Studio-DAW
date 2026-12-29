@@ -9,6 +9,8 @@
 #include "ui/AudioToMidi.h"
 #include "ui/StemExtract.h"
 #include "core/ClipLauncher.h"
+#include "core/ActionSearch.h"
+#include "core/MusicKnowledge.h"
 #include "core/IdeaLab.h"
 #include "core/ProjectKey.h"
 #include "ui/IdeaLab.h"
@@ -286,6 +288,56 @@ juce::var Tools::run (const juce::String& name, const juce::var& input)
 juce::var Tools::runTool (const juce::String& name, const juce::var& in)
 {
     if (name == "get_session") return session();
+
+    if (name == "music_knowledge")
+        return obj ({ { "notes", juce::String (knowledge::lookup (strArg (in, "query").toStdString())) } });
+
+    if (name == "produce" || name == "analyze_mix") fail ("That needs Sk@H's chat window open");
+
+    if (name == "find_action" || name == "run_action")
+    {
+        if (appHooks().paletteItems == nullptr) fail ("The app's actions aren't reachable here (no main window)");
+        const auto items = appHooks().paletteItems();
+        std::vector<actionsearch::Entry> entries;
+        entries.reserve (items.size());
+        for (const auto& it : items) entries.push_back (it.entry);
+        if (name == "find_action")
+        {
+            juce::Array<juce::var> out;
+            for (auto i : actionsearch::find (entries, strArg (in, "query").toStdString()))
+            {
+                const auto& e = entries[(std::size_t) i];
+                if (e.kind == actionsearch::Kind::recent) continue; // (recent projects: opening one is the person's call)
+                auto o = obj ({ { "id", juce::String (e.id) }, { "name", juce::String (e.text) }, { "where", juce::String (e.where) } });
+                if (! e.keys.empty()) o.getDynamicObject()->setProperty ("keys", juce::String (e.keys));
+                if (! e.state.empty()) o.getDynamicObject()->setProperty ("state", juce::String (e.state));
+                if (! e.enabled) o.getDynamicObject()->setProperty ("available_now", false);
+                out.add (o);
+                if (out.size() >= 8) break;
+            }
+            if (out.isEmpty()) fail ("Nothing matches \"" + strArg (in, "query") + "\": try other words");
+            return obj ({ { "actions", out } });
+        }
+        const auto id = strArg (in, "id").toStdString();
+        for (const auto& it : items)
+            if (it.entry.id == id)
+            {
+                if (it.entry.kind == actionsearch::Kind::recent) fail ("Opening a recent project is the person's call: ask them to open it from File > Open recent");
+                const auto label = (juce::String (it.entry.text) + " " + juce::String (it.entry.id) + " " + juce::String (it.entry.where)).toLowerCase();
+                bool risky = false;
+                for (auto w : { "quit", "exit", "close", "new project", "new from template", "open", "revert", "delete", "clear", "remove all", "reset", "uninstall" })
+                    risky = risky || label.contains (w);
+                if (label.contains ("open") && (label.contains ("mixer") || label.contains ("piano") || label.contains ("browser") || label.contains ("playlist")
+                                                || label.contains ("channel rack") || label.contains ("window") || label.contains ("settings")))
+                    risky = false; // (opening a window is harmless)
+                if (risky && ! (bool) in["confirm"])
+                    fail ("\"" + juce::String (it.entry.text) + "\" can discard work: ask the person first, then call again with confirm true");
+                if (! it.entry.enabled) fail ("\"" + juce::String (it.entry.text) + "\" can't run right now (it's greyed out in its menu)");
+                if (it.run == nullptr || ! it.run()) fail ("\"" + juce::String (it.entry.text) + "\" didn't run");
+                return obj ({ { "done", juce::String (it.entry.text) }, { "where", juce::String (it.entry.where) } });
+            }
+        fail ("No action has the id \"" + strArg (in, "id") + "\": use an id from find_action");
+    }
 
     if (name == "find_instruments" || name == "find_effects")
     {
@@ -655,7 +707,19 @@ juce::var Tools::runTool (const juce::String& name, const juce::var& in)
 
     // ---- Scattah Studio 0.5: the Sk@H Music Engine and Live-style audio tools ----------------------------------------
 
-    if (name == "generate_song" || name == "remix_sample" || name == "beat_around_sample")
+    if (name == "set_music_quality")
+    {
+        const auto want = strArg (in, "quality").toLowerCase().trim();
+        if (want.isEmpty())
+            return obj ({ { "quality", juce::String (acegen::qualityId (MusicGen::quality())) }, { "about", MusicGen::qualityText (MusicGen::quality()) },
+                          { "ready", MusicGen::modelsInstalled() } });
+        const auto q = acegen::qualityFromId (want.toStdString());
+        if (! q) fail ("quality must be fast, high or best");
+        MusicGen::setQuality (*q);
+        return obj ({ { "quality", want }, { "about", MusicGen::qualityText (*q) }, { "ready", MusicGen::modelsInstalled() } });
+    }
+
+    if (name == "generate_song" || name == "sample_to_song" || name == "remix_sample" || name == "beat_around_sample")
     {
         if (longTools == nullptr) fail ("That needs Sk@H's chat window open");
         return longTools (name, in);
@@ -979,6 +1043,7 @@ juce::String Tools::describe (const juce::String& name, const juce::var& in)
     if (name == "stop") return "Stopping playback";
     if (name == "undo") return "Undoing";
     if (name == "generate_song") return "Making a song with the Sk@H music engine";
+    if (name == "set_music_quality") return "Setting the music engine's quality";
     if (name == "remix_sample") return "Remixing the sample with the Sk@H music engine";
     if (name == "beat_around_sample") return "Building a beat around the sample";
     if (name == "list_audio_clips") return "Looking at the audio clips";
@@ -994,6 +1059,12 @@ juce::String Tools::describe (const juce::String& name, const juce::var& in)
     if (name == "launch_scene") return "Launching scene " + juce::String ((int) in["scene"] + 1);
     if (name == "stop_clips") return "Stopping the clips";
     if (name == "back_to_arrangement") return "Back to the arrangement";
+    if (name == "sample_to_song") return "Building a whole song around the sample";
+    if (name == "produce") return "Producing: " + in["request"].toString().substring (0, 80);
+    if (name == "analyze_mix") return "Listening to the mix";
+    if (name == "music_knowledge") return "Checking my notes on " + in["query"].toString();
+    if (name == "find_action") return "Looking up \"" + in["query"].toString() + "\"";
+    if (name == "run_action") return "Running " + in["id"].toString();
     return name;
 }
 
@@ -1086,11 +1157,13 @@ juce::var Tools::definitions()
         tool ("master_it", "Master the beat: a glue compressor and a limiter into a -0.3 dB ceiling on the master track (replaces the master's effects). Styles: loud (ready to post), balanced (cleaner, a little louder), warm (full and warm).",
               schema (obj ({ { "style", prop ("string", "loud, balanced or warm") } }), {})),
         // ---- Scattah Studio 0.5 ----
-        tool ("generate_song", "Sk@H Music Engine (Suno-style, runs on this computer): a whole song from a prompt, with sung vocals or instrumental, at the project's tempo and key, landing on the Playlist as an audio clip. Takes several minutes on a laptop; the person can keep working. The first time it asks to download its 3.3 GB model.",
+        tool ("generate_song", "Sk@H Music Engine (Suno-style, runs on this computer): a whole song from a prompt, with sung vocals or instrumental, at the project's tempo and key, landing on the Playlist as an audio clip. Takes several minutes on a laptop; the person can keep working. The first time it asks to download its models (3 to 11 GB, by the quality chosen); set_music_quality picks fast, high or best.",
               schema (obj ({ { "prompt", prop ("string", "Style, mood, instruments, voice, e.g. 'dark trap, eerie piano, hard 808s, male rap vocal'") },
                              { "lyrics", prop ("string", "Lyrics to sing, with [Verse] / [Chorus] tags (omit: the engine writes them)") },
                              { "instrumental", prop ("boolean", "No vocals") }, { "seconds", prop ("number", "Length in seconds (default 60, max 600); rounded to whole bars") },
                              { "key", prop ("string", "e.g. 'A minor' (omit: the project key, or the engine picks)") } }), { "prompt" })),
+        tool ("set_music_quality", "The Sk@H Music Engine's quality: fast (small models, quickest), high (the engine's recommended models: much better vocals, lyrics and structure; ~8 GB) or best (the XL model, richest sound, slowest; ~11 GB, 16 GB of RAM). Omit quality to read the current one. New models download the next time a song is made.",
+              schema (obj ({ { "quality", prop ("string", "fast, high or best") } }), {})),
         tool ("remix_sample", "Sk@H Music Engine: an AI remix of an audio clip in a new style (it keeps the clip's timing, so it lines up). close = stays near the original; loose = a free reinterpretation. The original is muted.",
               schema (obj ({ { "clip", prop ("integer", "Playlist clip index (omit: the last audio clip)") }, { "style", prop ("string", "The new style, e.g. 'UK drill, sliding 808s'") },
                              { "loose", prop ("boolean", "A free reinterpretation instead of a close remix") }, { "amount", prop ("number", "0 to 1: how much of the original it follows (default 0.5)") } }),
@@ -1128,6 +1201,25 @@ juce::var Tools::definitions()
         tool ("launch_scene", "Launch a scene of the clip grid (0 = the first), in time with the music.", schema (obj ({ { "scene", prop ("integer", "Scene index") } }), { "scene" })),
         tool ("stop_clips", "Stop every clip playing in the clip grid.", schema (obj ({}), {})),
         tool ("back_to_arrangement", "Give the tracks back to the Playlist (the arrangement plays again).", schema (obj ({}), {})),
+        tool ("sample_to_song", "Suno-style sample to song: a whole song (drums, bass, keys, vocals with lyrics...) built around an audio clip on the Playlist, at the sample's tempo and key, on the person's computer, then (stems true, default) split into stems on their own tracks. The heaviest job: 20+ minutes on a laptop; it reports by itself when done.",
+              schema (obj ({ { "clip", prop ("integer", "Playlist clip index of the sample (omit: the last audio clip)") },
+                             { "prompt", prop ("string", "The style and what to add, e.g. 'dark R&B, soft drums, sub bass, female vocals about Toronto nights'") },
+                             { "lyrics", prop ("string", "Lyrics with [Verse] / [Chorus] tags; omit and the songwriter writes them") },
+                             { "instrumental", prop ("boolean", "No vocals") },
+                             { "seconds", prop ("number", "Song length (default 90)") },
+                             { "stems", prop ("boolean", "Split the result into stems (default true)") } }), { "prompt" })),
+        tool ("produce", "Sk@H's beat engine: builds a whole beat or song in one go (channels, drums, 808, chords, melody, sections, mix, arrangement) and plays it, or changes the beat it built ('hats busier', 'new melody', 'darker chords', 'louder 808', 'change the key to F minor', 'switch to drill', 'faster'). Returns what it made.",
+              schema (obj ({ { "request", prop ("string", "Plain words with the details: style, mood, BPM, key, sounds, artists, e.g. 'dark trap 140 BPM in F minor, piano chords, bell melody, sliding 808s'; or the change") },
+                             { "structure", prop ("string", "Optional song plan: sections with bars, e.g. 'intro 8, hook 16, verse 16, hook 16, bridge 8, hook 16, outro 8' (sections: intro, hook, verse, bridge, breakdown, outro)") } }),
+                     { "request" })),
+        tool ("analyze_mix", "Listen to the mix: renders the song (or the current pattern) offline and measures loudness (LUFS), peaks and clipping, each channel's level and frequency balance, the low end (kick vs 808 clash), stereo width, and what is too loud or buried. Returns findings with fixes. Takes a few seconds to a minute.",
+              schema (obj ({ { "what", obj ({ { "type", "string" }, { "enum", juce::Array<juce::var> { "song", "pattern" } }, { "description", "song (default when the Playlist has clips) or the current pattern" } }) } }), {})),
+        tool ("music_knowledge", "Sk@H's music notes for 2026: a genre's or an artist's sound (tempo, groove, drums, bass, harmony, sounds, vocals, mix, arrangement, references, where it stands in 2026, the tags for the music engine), or what's trending in 2026 (query 'trends'). Look it up before building a style you're unsure of, and when someone names an artist or a new genre (sexy drill, jerk, Afro house, speed garage, pluggnb, botanica...).",
+              schema (obj ({ { "query", prop ("string", "A genre, an artist, or 'trends'") } }), { "query" })),
+        tool ("find_action", "Search everything Scattah Studio can do from its menus, keys, switches and settings (the command palette). Returns up to 8 matches with an id for run_action, where it lives, its keys and its state.",
+              schema (obj ({ { "query", prop ("string", "A few words, e.g. 'metronome', 'export mp3', 'mixer', 'snap', 'browser', 'dark theme'") } }), { "query" })),
+        tool ("run_action", "Run an action found with find_action (opens the window, flips the switch, runs the menu item). Actions that discard work (new, open, close, quit, delete, clear, revert) need confirm true, after the person said yes.",
+              schema (obj ({ { "id", prop ("string", "The id from find_action") }, { "confirm", prop ("boolean", "The person agreed to an action that discards work") } }), { "id" })),
     };
     return tools;
 }

@@ -1,6 +1,7 @@
 #include "ui/AutoLookEditor.h"
 #include "ui/SkahPanel.h" // Sk@H, Scattah Studio's built-in producer
 #include "ui/SkahHooks.h"
+#include "ui/SkahMind.h"
 #include "ui/IdeaLab.h"
 #include "core/StartupGuard.h" // round 190vu (issue #433): the safe start
 #include "ui/FlMods.h"
@@ -1465,11 +1466,17 @@ MainComponent::MainComponent (AudioEngine& e, bool restoreUserSettings)
         safe->setClipGridView (PlaylistArea::GridView::grid);
         return true;
     };
+    // Sk@H's find_action / run_action: the command palette's items
+    skah::appHooks().paletteItems = [safe = juce::Component::SafePointer<MainComponent> (this)] {
+        return safe == nullptr ? std::vector<PaletteItem>() : safe->commandPaletteItems();
+    };
 }
 
 MainComponent::~MainComponent()
 {
     skah::appHooks().showClipGrid = nullptr;
+    skah::appHooks().paletteItems = nullptr;
+    skah::LocalMind::get().shutdown(); // (Sk@H's brain on this Mac stops with the app)
     if (const auto job = pendingSave) // (round 190sp: the project being written reaches the disk before the window goes)
         job->written.wait (-1);
     if (ui::keytext::liveMap() == &keyMap)

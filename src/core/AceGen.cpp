@@ -1,6 +1,7 @@
 #include "core/AceGen.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -8,20 +9,57 @@
 
 namespace lynx::acegen
 {
-const std::vector<ModelFile>& models()
+namespace
 {
-    // (sizes and SHA-256 from the Hugging Face tree of the pinned revision, 28 December 2026)
-    static const std::vector<ModelFile> list {
-        { "acestep-5Hz-lm-0.6B-Q8_0.gguf", 709846656, "bdaf9e292d4470f31c19cafeaca1b74936a114667e3a85e5d33b65247e9908ec",
-          "the songwriter (lyrics, tempo, key, structure)" },
-        { "acestep-v15-turbo-Q4_K_M.gguf", 1445710272, "55b4d8514850f3d0f82536f37e99673aaf48df802b5ae5b153eea32a2e2daa5e",
-          "the music generator (turbo, 8 steps)" },
-        { "Qwen3-Embedding-0.6B-Q8_0.gguf", 784144960, "972f23255e46adfe744a0eb9a0039f3c63988f65753b0968d776e8b27168c321",
-          "the text reader" },
-        { "vae-BF16.gguf", 337420928, "0599862ac5d15cd308e1d2e368373aea6c02e25ebd1737ad4a4562a0901b0ef8",
-          "the audio decoder" },
-    };
-    return list;
+const ModelFile lm06 { "acestep-5Hz-lm-0.6B-Q8_0.gguf", 709846656, "bdaf9e292d4470f31c19cafeaca1b74936a114667e3a85e5d33b65247e9908ec",
+                       "the songwriter, small (lyrics, tempo, key, structure)" };
+const ModelFile lm4b { "acestep-5Hz-lm-4B-Q8_0.gguf", 4457323648, "972f91147a167f0c041f1b158d67985a82c0f6a852e68cdf70e46030cf08b1bc",
+                       "the songwriter, large (lyrics, tempo, key, structure)" };
+const ModelFile ditQ4 { "acestep-v15-turbo-Q4_K_M.gguf", 1445710272, "55b4d8514850f3d0f82536f37e99673aaf48df802b5ae5b153eea32a2e2daa5e",
+                        "the music generator (turbo, compact)" };
+const ModelFile ditQ8 { "acestep-v15-turbo-Q8_0.gguf", 2549528000, "288f708a61cfc241013a98a62f98ba331f83fe34d0d3559acdd9b0f6a2f7cd6b",
+                        "the music generator (turbo, full detail)" };
+const ModelFile ditXL { "acestep-v15-xl-turbo-Q8_0.gguf", 5305828736, "4f1044fb646374fb5730e10f64325766883eb2fc02a643c1b403f2d61f39dc19",
+                        "the music generator (XL turbo, full detail)" };
+const ModelFile textEnc { "Qwen3-Embedding-0.6B-Q8_0.gguf", 784144960, "972f23255e46adfe744a0eb9a0039f3c63988f65753b0968d776e8b27168c321",
+                          "the text reader" };
+// the base DiTs (the stem tasks: complete, lego, extract), revision 666ac70
+const ModelFile baseQ4 { "acestep-v15-base-Q4_K_M.gguf", 1445710208, "942ec6a7bc11a40809af5f337063f2af2acc63e4fcd4a92b0cb42dc2bc7c41e8",
+                         "the song builder (base, compact)" };
+const ModelFile baseQ8 { "acestep-v15-base-Q8_0.gguf", 2549527936, "10329f321010cedc3571c24b6371d002ce49238f48be47def4a1c76bf27ee150",
+                         "the song builder (base, full detail)" };
+const ModelFile baseXL { "acestep-v15-xl-base-Q8_0.gguf", 5305828704, "45d05b88ccbfa0ea27208ea618d7f0749b2be040b457cfa661d37646ea39f207",
+                         "the song builder (XL base, full detail)" };
+const ModelFile vae { "vae-BF16.gguf", 337420928, "0599862ac5d15cd308e1d2e368373aea6c02e25ebd1737ad4a4562a0901b0ef8", "the audio decoder" };
+} // namespace
+
+// (sizes and SHA-256 from the Hugging Face tree of the pinned revision, 28-29 December 2026)
+const std::vector<ModelFile>& models (Quality q)
+{
+    static const std::vector<ModelFile> fast { lm06, ditQ4, textEnc, vae };
+    static const std::vector<ModelFile> high { lm4b, ditQ8, textEnc, vae };
+    static const std::vector<ModelFile> best { lm4b, ditXL, textEnc, vae };
+    return q == Quality::fast ? fast : q == Quality::best ? best : high;
+}
+
+const char* lmFile (Quality q) { return models (q)[0].file; }
+const char* ditFile (Quality q) { return models (q)[1].file; }
+const char* qualityId (Quality q) { return q == Quality::fast ? "fast" : q == Quality::best ? "best" : "high"; }
+const char* qualityName (Quality q) { return q == Quality::fast ? "Fast" : q == Quality::best ? "Best" : "High"; }
+
+std::optional<Quality> qualityFromId (const std::string& id)
+{
+    if (id == "fast") return Quality::fast;
+    if (id == "high") return Quality::high;
+    if (id == "best") return Quality::best;
+    return std::nullopt;
+}
+
+Quality defaultQuality (std::int64_t ramMegabytes)
+{
+    if (ramMegabytes >= 15 * 1024) return Quality::best;
+    if (ramMegabytes >= 7 * 1024) return Quality::high;
+    return Quality::fast;
 }
 
 std::string modelUrl (const ModelFile& m)
@@ -29,10 +67,10 @@ std::string modelUrl (const ModelFile& m)
     return std::string ("https://huggingface.co/") + modelRepo + "/resolve/" + modelRevision + "/" + m.file;
 }
 
-std::int64_t totalBytes()
+std::int64_t totalBytes (Quality q)
 {
     std::int64_t t = 0;
-    for (const auto& m : models()) t += m.bytes;
+    for (const auto& m : models (q)) t += m.bytes;
     return t;
 }
 
@@ -119,8 +157,76 @@ std::string songJson (const SongRequest& r)
     if (! trim (r.language).empty()) o << ",\n  \"vocal_language\": " << quote (trim (r.language));
     o << ",\n  \"seed\": " << r.seed;
     o << ",\n  \"output_format\": \"wav16\"";
-    o << ",\n  \"lm_model\": \"acestep-5Hz-lm-0.6B-Q8_0.gguf\"";
-    o << ",\n  \"synth_model\": \"acestep-v15-turbo-Q4_K_M.gguf\"";
+    o << ",\n  \"lm_model\": " << quote (lmFile (r.quality));
+    o << ",\n  \"synth_model\": " << quote (ditFile (r.quality));
+    o << "\n}\n";
+    return o.str();
+}
+
+const char* stemDitFile (Quality q) { return q == Quality::fast ? baseQ4.file : q == Quality::best ? baseXL.file : baseQ8.file; }
+
+int stemSteps (Quality q) { return q == Quality::fast ? 24 : q == Quality::best ? 50 : 32; }
+
+std::vector<ModelFile> sampleSongModels (Quality q)
+{
+    std::vector<ModelFile> out;
+    for (const auto& m : models (q))
+        if (std::string (m.file) != ditFile (q)) out.push_back (m);
+    out.push_back (q == Quality::fast ? baseQ4 : q == Quality::best ? baseXL : baseQ8);
+    return out;
+}
+
+std::vector<std::string> tracksFor (const std::string& caption, bool instrumental)
+{
+    std::string c = caption;
+    for (auto& ch : c) ch = (char) std::tolower ((unsigned char) ch);
+    auto has = [&c] (std::initializer_list<const char*> words) {
+        for (auto w : words)
+            if (c.find (w) != std::string::npos) return true;
+        return false;
+    };
+    std::vector<std::string> t { "drums", "bass" };
+    if (has ({ "piano", "keys", "rhodes", "r&b", "rnb", "soul", "jazz", "lofi", "lo-fi", "gospel", "house", "ballad" })) t.push_back ("keyboard");
+    if (has ({ "synth", "trap", "drill", "edm", "pop", "electro", "techno", "future", "hyperpop", "phonk", "dance" })) t.push_back ("synth");
+    if (has ({ "guitar", "rock", "afro", "country", "acoustic", "indie", "reggae", "latin", "flamenco", "funk" })) t.push_back ("guitar");
+    if (has ({ "string", "orchestra", "cinematic", "epic", "violin", "cello", "drill" })) t.push_back ("strings");
+    if (has ({ "afro", "latin", "reggaeton", "dembow", "amapiano", "dancehall", "percussion", "conga", "shaker" })) t.push_back ("percussion");
+    if (has ({ "horn", "brass", "trumpet", "sax" })) t.push_back ("brass");
+    if (t.size() == 2) t.push_back ("keyboard"); // (something melodic besides the sample)
+    if (! instrumental)
+    {
+        t.push_back ("vocals");
+        if (has ({ "choir", "harmon", "backing", "ad-lib", "adlib", "gospel" })) t.push_back ("backing_vocals");
+    }
+    return t;
+}
+
+std::string sampleSongJson (const SampleSongRequest& r)
+{
+    auto tracks = r.tracks.empty() ? tracksFor (r.caption, r.instrumental) : r.tracks;
+    std::string track;
+    for (const auto& t : tracks)
+    {
+        if (! track.empty()) track += " | ";
+        std::string up = t;
+        for (auto& ch : up) ch = (char) std::toupper ((unsigned char) ch);
+        track += up;
+    }
+    std::ostringstream o;
+    o << "{\n  \"task_type\": \"complete\"";
+    o << ",\n  \"track\": " << quote (track);
+    o << ",\n  \"caption\": " << quote (trim (r.caption));
+    const auto lyrics = r.instrumental ? std::string ("[Instrumental]") : trim (r.lyrics);
+    o << ",\n  \"lyrics\": " << quote (lyrics);
+    if (r.bpm > 0.0) o << ",\n  \"bpm\": " << (int) std::lround (std::clamp (r.bpm, 30.0, 300.0));
+    o << ",\n  \"duration\": " << number (std::clamp (r.seconds, 10.0, 600.0));
+    if (! trim (r.key).empty()) o << ",\n  \"keyscale\": " << quote (trim (r.key));
+    o << ",\n  \"timesignature\": \"4\"";
+    o << ",\n  \"inference_steps\": " << stemSteps (r.quality);
+    o << ",\n  \"seed\": " << r.seed;
+    o << ",\n  \"output_format\": \"wav16\"";
+    o << ",\n  \"lm_model\": " << quote (lmFile (r.quality));
+    o << ",\n  \"synth_model\": " << quote (stemDitFile (r.quality));
     o << "\n}\n";
     return o.str();
 }
@@ -137,7 +243,7 @@ std::string remixJson (const RemixRequest& r)
     o << ",\n  \"audio_cover_strength\": " << number (strength);
     o << ",\n  \"seed\": " << r.seed;
     o << ",\n  \"output_format\": \"wav16\"";
-    o << ",\n  \"synth_model\": \"acestep-v15-turbo-Q4_K_M.gguf\"";
+    o << ",\n  \"synth_model\": " << quote (ditFile (r.quality));
     o << "\n}\n";
     return o.str();
 }

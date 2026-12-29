@@ -1,0 +1,79 @@
+#pragma once
+
+// Sk@H's voice (Scattah Studio 0.6, "Jarvis"): the person talks to Sk@H through the microphone (whisper.cpp, MIT,
+// bundled in Contents/Helpers/voice, with OpenAI's Whisper base.en model, MIT, downloaded once, ~148 MB) and Sk@H
+// answers out loud with the Mac's own voice (/usr/bin/say). Everything runs on this computer. The level of what is
+// heard or said drives the disc's hologram (SkahOrb). Message thread.
+
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <functional>
+#include <memory>
+
+namespace lynx
+{
+class AudioEngine;
+}
+
+namespace lynx::skah
+{
+class Voice final : private juce::Timer
+{
+public:
+    explicit Voice (AudioEngine&);
+    ~Voice() override;
+
+    // --- hearing
+    static bool hearingPresent();   // whisper-cli is in this build
+    static bool hearingInstalled(); // its model is downloaded
+    static juce::String hearingConsent();
+    void downloadHearing (std::function<void (bool, juce::String)> done);
+    // Starts listening; it stops by itself after a pause (or stopListening()), then `heard (text)` (empty: nothing
+    // understood) or `failed (why)`.
+    bool startListening (std::function<void (juce::String)> heard, std::function<void (juce::String)> failed);
+    void stopListening();
+    bool listening() const noexcept { return mode == Mode::listening; }
+    bool transcribing() const noexcept { return mode == Mode::transcribing; }
+
+    // --- speaking
+    static bool canSpeak();
+    void speak (const juce::String& text); // replaces what's being said
+    void stopSpeaking();
+    bool speaking() const noexcept { return mode == Mode::speaking; }
+    bool enabled = true;                   // answers out loud
+
+    // 0..1: what's heard (listening) or said (speaking) right now, for the hologram
+    float level() const noexcept { return currentLevel; }
+
+    // the text as it should be said: "Sk@H" is "Scattah", no markdown, no lists' dashes
+    static juce::String forSpeech (const juce::String&);
+
+private:
+    enum class Mode { idle, listening, transcribing, speaking };
+    AudioEngine& engine;
+    Mode mode = Mode::idle;
+    float currentLevel = 0.0f;
+    struct Impl;
+    std::unique_ptr<Impl> impl;
+    void timerCallback() override;
+    void finishListening();
+};
+
+// The Sk@H disc with its hologram: it spins slowly while Sk@H works, and the center glows and ripples with the voice
+// (what Sk@H says, or what it hears). Clicking it starts / stops listening.
+class SkahOrb final : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
+{
+public:
+    SkahOrb();
+    void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    std::function<float()> levelSource;   // 0..1
+    std::function<int()> stateSource;     // 0 idle, 1 working, 2 listening, 3 speaking
+    std::function<void()> onClick;
+
+private:
+    juce::Image disc;
+    float angle = 0.0f, glow = 0.0f, phase = 0.0f;
+    std::array<float, 48> bars {};
+    void timerCallback() override;
+};
+} // namespace lynx::skah

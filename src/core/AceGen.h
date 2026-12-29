@@ -24,13 +24,24 @@ struct ModelFile
     const char* what; // for the consent dialog
 };
 
-// Serveurperso/ACE-Step-1.5-GGUF at revision 666ac70 (MIT): the smallest set that sings — the 0.6B language model, the
-// turbo DiT at Q4_K_M (8 steps), the Qwen3 text encoder and the VAE. ~3.3 GB.
-const std::vector<ModelFile>& models();
+// How good (and how big and slow) the engine is. Serveurperso/ACE-Step-1.5-GGUF at revision 666ac70 (MIT); every level
+// has the Qwen3 text encoder and the VAE, plus:
+//  - fast: the 0.6B songwriter and the turbo DiT at Q4_K_M (~3.3 GB; the smallest set that sings)
+//  - high: the 4B songwriter and the turbo DiT at Q8_0: acestep.cpp's own recommended set (~8.1 GB, 8 GB of RAM)
+//  - best: the 4B songwriter and the XL (4B) turbo DiT at Q8_0 (~10.9 GB, 16 GB of RAM)
+enum class Quality { fast, high, best };
+const char* qualityId (Quality);            // "fast", "high", "best"
+const char* qualityName (Quality);          // "Fast", "High", "Best"
+std::optional<Quality> qualityFromId (const std::string&);
+// the level a computer with this much memory should start on
+Quality defaultQuality (std::int64_t ramMegabytes);
+const std::vector<ModelFile>& models (Quality = Quality::high);
+const char* lmFile (Quality);
+const char* ditFile (Quality);
 inline constexpr const char* modelRevision = "666ac70204440867d8c01ba4b119cc79c95b370a";
 inline constexpr const char* modelRepo = "Serveurperso/ACE-Step-1.5-GGUF";
 std::string modelUrl (const ModelFile& m);
-std::int64_t totalBytes();
+std::int64_t totalBytes (Quality = Quality::high);
 
 // --- requests ----------------------------------------------------------------------------------------------------------
 
@@ -44,6 +55,7 @@ struct SongRequest
     std::string key;               // "A minor", "F# major"; empty: the model picks
     std::string language;          // "en"...; empty: detected
     std::int64_t seed = -1;        // -1: random
+    Quality quality = Quality::high;
 };
 
 struct RemixRequest
@@ -54,7 +66,35 @@ struct RemixRequest
     double strength = 0.5;         // how much of the source the model follows (0..1)
     bool keepVocals = false;       // false: "[Instrumental]"
     std::int64_t seed = -1;
+    Quality quality = Quality::high;
 };
+
+// Scattah Studio 0.6, sample to song (Suno's "add instrumental / add vocals"): the sample is looped to the song's
+// length and ACE-Step's "complete" task writes the whole song around it (the sample stays in it), with the songwriter
+// planning lyrics and structure. The stem tasks need the base DiT (not turbo): base Q4_K_M at fast, base Q8_0 at high,
+// XL base Q8_0 at best, beside the quality level's songwriter, text reader and audio decoder.
+struct SampleSongRequest
+{
+    std::string caption;           // the style and what to add ("dark R&B, soft drums, sub bass, female vocals")
+    std::string lyrics;            // empty: the songwriter writes them (when vocals are added)
+    bool instrumental = false;
+    double bpm = 0.0;              // the sample's tempo
+    double seconds = 90.0;         // the song's length (the sample is looped to it, whole bars)
+    std::string key;               // the sample's key ("A minor"), empty: not known
+    std::vector<std::string> tracks; // what to add (acestep's names: drums, bass, keyboard, synth, guitar, strings,
+                                     // percussion, vocals, backing_vocals, brass, woodwinds, fx); empty: from the caption
+    std::int64_t seed = -1;
+    Quality quality = Quality::high;
+};
+const char* stemDitFile (Quality);
+// the files a sample song needs at this quality (the songwriter, text reader, decoder and the base DiT)
+std::vector<ModelFile> sampleSongModels (Quality);
+// What to add around a sample for this caption (drums and bass always; vocals unless instrumental)
+std::vector<std::string> tracksFor (const std::string& caption, bool instrumental);
+// The JSON for ace-lm (then ace-synth with --src-audio = the looped sample)
+std::string sampleSongJson (const SampleSongRequest&);
+// DiT steps on the base model at this quality (it isn't distilled: more steps, more detail)
+int stemSteps (Quality);
 
 // The JSON ace-lm reads (it writes back request0.json with the lyrics, tempo, key and audio codes filled in)
 std::string songJson (const SongRequest&);

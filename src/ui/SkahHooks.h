@@ -5,6 +5,9 @@
 // with no window (tests) they stay empty and the tools say so. Message thread.
 
 #include <functional>
+#include <vector>
+
+#include "ui/ActionSearch.h"
 
 namespace lynx
 {
@@ -22,6 +25,9 @@ struct AppHooks
 {
     // switches to the Clip-launch layout and shows the clip grid; false when there is no window
     std::function<bool()> showClipGrid;
+    // Scattah Studio 0.6 (find_action / run_action): the command palette's items, every menu item, key-map action,
+    // switch and settings page with what it runs
+    std::function<std::vector<PaletteItem>()> paletteItems;
 };
 
 AppHooks& appHooks();

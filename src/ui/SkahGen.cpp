@@ -1,5 +1,6 @@
 #include "ui/SkahGen.h"
 #include "ui/SkahHooks.h"
+#include "ui/StemExtract.h"
 
 #include "core/KeyFollow.h"
 #include "core/Offline.h"
@@ -143,9 +144,34 @@ juce::File MusicGen::modelFolder()
    #endif
 }
 
+acegen::Quality MusicGen::quality()
+{
+    const auto saved = modelFolder().getChildFile ("quality.txt").loadFileAsString().trim().toStdString();
+    if (const auto q = acegen::qualityFromId (saved)) return *q;
+    return acegen::defaultQuality (juce::SystemStats::getMemorySizeInMegabytes());
+}
+
+void MusicGen::setQuality (acegen::Quality q)
+{
+    modelFolder().createDirectory();
+    modelFolder().getChildFile ("quality.txt").replaceWithText (acegen::qualityId (q));
+}
+
+juce::String MusicGen::qualityText (acegen::Quality q)
+{
+    const auto gb = juce::String ((double) acegen::totalBytes (q) / 1.0e9, 1) + " GB";
+    switch (q)
+    {
+        case acegen::Quality::fast: return "Fast: quickest, simplest songs (" + gb + ")";
+        case acegen::Quality::best: return "Best: the XL model, the richest sound; slowest, needs 16 GB of memory (" + gb + ")";
+        case acegen::Quality::high: break;
+    }
+    return "High: the engine's recommended models, much better vocals and lyrics (" + gb + ")";
+}
+
 bool MusicGen::modelsInstalled()
 {
-    for (const auto& m : acegen::models())
+    for (const auto& m : acegen::models (quality()))
         if (! installed (m)) return false;
     return true;
 }
@@ -153,9 +179,9 @@ bool MusicGen::modelsInstalled()
 juce::String MusicGen::about()
 {
     if (! programsPresent()) return "Sk@H's music engine isn't in this build of Scattah Studio (the ace programs are missing from " + programFolder().getFullPathName() + ").";
-    if (modelsInstalled()) return "Sk@H's music engine is ready (ACE-Step 1.5, on this computer).";
+    if (modelsInstalled()) return "Sk@H's music engine is ready (ACE-Step 1.5 on this computer, " + juce::String (acegen::qualityName (quality())) + " quality).";
     std::int64_t missing = 0;
-    for (const auto& m : acegen::models())
+    for (const auto& m : acegen::models (quality()))
         if (! installed (m)) missing += m.bytes;
     return "Sk@H's music engine needs its AI model the first time: " + juce::String ((double) missing / 1.0e9, 1) + " GB, downloaded once, then it works offline.";
 }
@@ -172,12 +198,16 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
         Job() : juce::Thread ("Sk@H music engine") {}
         // what to make
         bool isRemix = false;
+        bool isSampleSong = false;   // 0.6: a whole song around a sample (complete)
+        bool stems = false;          // then split into stems
+        acegen::SampleSongRequest sampleReq;
         acegen::SongRequest songReq;
         acegen::RemixRequest remixReq;
         juce::File source;    // remix: the file
         bool deleteSource = false; // (a WAV made from another format, removed when the job ends)
         ~Job() override { if (deleteSource) source.deleteFile(); }
         double seconds = 60.0;
+        acegen::Quality quality = acegen::Quality::high;
         // what came out
         juce::File output, lmJson;
         juce::String error;
@@ -212,7 +242,7 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
             struct Cleanup { juce::File f; ~Cleanup() { f.deleteRecursively(); } } cleanup { work };
 
             // 1. the model, once
-            const auto& list = acegen::models();
+            const auto list = isSampleSong ? acegen::sampleSongModels (quality) : acegen::models (quality);
             std::int64_t needed = 0, got = 0;
             for (const auto& m : list)
                 if (! installed (m)) needed += m.bytes;
@@ -227,7 +257,24 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
             // 2. the programs
             const auto request = work.getChildFile ("request.json");
             juce::String synthRequest;
-            if (! isRemix)
+            if (isSampleSong)
+            {
+                // the songwriter plans the song (lyrics, structure, codes), then the base DiT completes the sample into it
+                request.replaceWithText (acegen::sampleSongJson (sampleReq));
+                acegen::Progress p (true, seconds);
+                if (! runProgram ("ace-lm", { "--request", request.getFullPathName() }, p)) return;
+                lmJson = juce::File (acegen::lmOutput (request.getFullPathName().toStdString()));
+                if (! lmJson.existsAsFile())
+                {
+                    error = "the songwriter finished without writing the song's plan";
+                    return;
+                }
+                synthRequest = lmJson.getFullPathName();
+                acegen::Progress q (true, seconds);
+                q.line ("[LM-Phase2] Step 1, 1 active, 100000 total codes");
+                if (! runProgram ("ace-synth", { "--request", synthRequest, "--src-audio", source.getFullPathName() }, q)) return;
+            }
+            else if (! isRemix)
             {
                 request.replaceWithText (acegen::songJson (songReq));
                 acegen::Progress p (true, seconds);
@@ -261,8 +308,8 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
             // 3. kept in Music/Scattah Studio/Sk@H (the project refers to it like any sample)
             const auto folder = musicFolder();
             folder.createDirectory();
-            const auto name = safeName (juce::String (acegen::clipName (isRemix ? remixReq.caption : songReq.caption, 40)))
-                              + (isRemix ? " (Sk@H remix)" : " (Sk@H)") + " " + juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S");
+            const auto name = safeName (juce::String (acegen::clipName (isSampleSong ? sampleReq.caption : isRemix ? remixReq.caption : songReq.caption, 40)))
+                              + (isSampleSong ? " (Sk@H sample song)" : isRemix ? " (Sk@H remix)" : " (Sk@H)") + " " + juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S");
             output = folder.getNonexistentChildFile (name, ".wav", false);
             if (! made.copyFileTo (output))
             {
@@ -441,27 +488,31 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
         }
         if (! modelsInstalled() && offline::enabled())
         {
-            say ("Scattah Studio is in offline mode, so I can't download the music model it needs once (3.3 GB). Start it without offline mode and ask again.");
+            say ("Scattah Studio is in offline mode, so I can't download the music models it needs once. Start it without offline mode and ask again.");
             return false;
         }
         return true;
     }
 
     // the model's download needs a yes, once
-    void withConsent (std::function<void()> go)
+    void withConsent (std::function<void()> go, bool sampleSong = false)
     {
-        if (modelsInstalled())
+        const auto q = quality();
+        const auto list = sampleSong ? acegen::sampleSongModels (q) : acegen::models (q);
+        std::int64_t missing = 0;
+        for (const auto& m : list)
+            if (! installed (m)) missing += m.bytes;
+        if (missing == 0)
         {
             go();
             return;
         }
-        std::int64_t missing = 0;
-        for (const auto& m : acegen::models())
-            if (! installed (m)) missing += m.bytes;
-        const auto text = "Sk@H's music engine is ACE-Step 1.5 (MIT license, by ACE Studio and StepFun). Its model isn't part of Scattah Studio: it is downloaded once ("
-                          + juce::String ((double) missing / 1.0e9, 1) + " GB, from Hugging Face) and kept in\n" + modelFolder().getFullPathName()
-                          + "\n\nAfter that everything runs on this computer, with no internet and no account. On an Intel Mac a one-minute song takes several minutes; "
-                            "you can keep working while it cooks.";
+        const auto text = "Sk@H's music engine is ACE-Step 1.5 (MIT license, by ACE Studio and StepFun), at " + juce::String (acegen::qualityName (q))
+                          + " quality. Its models aren't part of Scattah Studio: they are downloaded once (" + juce::String ((double) missing / 1.0e9, 1)
+                          + " GB, from Hugging Face) and kept in\n" + modelFolder().getFullPathName()
+                          + "\n\nAfter that everything runs on this computer, with no internet and no account. On an Intel Mac a one-minute song takes "
+                          + (q == acegen::Quality::fast ? "a few minutes" : q == acegen::Quality::high ? "around 5 to 15 minutes" : "15 minutes or more")
+                          + "; you can keep working while it cooks. (Change the quality in Sk@H's Settings, or say \"fast quality\" / \"best quality\".)";
         std::weak_ptr<Impl> weak = shared_from_this();
         juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "Sk@H music engine", text, "Download", "Not now", nullptr,
                                             juce::ModalCallbackFunction::create ([weak, go] (int result) {
@@ -497,7 +548,9 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
                 r.key = acegen::keyText (k->root, projectkey::isMinor (*k));
         withConsent ([this, r] {
             auto j = std::make_unique<Job>();
+            j->quality = quality();
             j->songReq = r;
+            j->songReq.quality = j->quality;
             j->seconds = r.seconds;
             sourceClip = -1;
             start (std::move (j));
@@ -565,14 +618,104 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
         }
         withConsent ([this, r, source, temporary, clipIndex, seconds] {
             auto j = std::make_unique<Job>();
+            j->quality = quality();
             j->isRemix = true;
             j->remixReq = r;
+            j->remixReq.quality = j->quality;
             j->source = source;
             j->deleteSource = temporary;
             j->seconds = seconds;
             sourceClip = clipIndex;
             start (std::move (j));
         });
+    }
+
+    void sampleToSong (int clipIndex, acegen::SampleSongRequest r, bool stems)
+    {
+        if (! preflight()) { if (cb.done) cb.done (false); return; }
+        if (clipIndex < 0) clipIndex = lastAudioClip (engine);
+        const auto& s = engine.getSong();
+        if (clipIndex < 0 || clipIndex >= (int) s.playlist.size() || s.playlist[(std::size_t) clipIndex].kind != ClipKind::audio)
+        {
+            say ("There's no sample on your Playlist to build a song from. Drop one on this window (or say \"pick a sample\") and ask again.");
+            if (cb.done) cb.done (false);
+            return;
+        }
+        const auto& ch = s.channels[(std::size_t) s.playlist[(std::size_t) clipIndex].channel];
+        const auto data = engine.getSampleLibrary().load (juce::String::fromUTF8 (ch.samplePath.c_str()));
+        if (data == nullptr || data->frames() < 2)
+        {
+            say ("I can't read that clip's audio.");
+            if (cb.done) cb.done (false);
+            return;
+        }
+        // the sample's tempo and key: the song is made in them, so the sample sits in it
+        double bpm = 0.0;
+        if (const auto t = tempoOf (*data)) bpm = t->bpm;
+        if (! (bpm > 0.0)) bpm = s.bpm;
+        r.bpm = bpm;
+        if (r.key.empty())
+        {
+            if (const auto k = keyfollow::detectKey (*data).key) r.key = acegen::keyText (k->root, k->minor);
+            else if (const auto pk = projectkey::get (s)) r.key = acegen::keyText (pk->root, projectkey::isMinor (*pk));
+        }
+        if (r.seconds <= 0.0) r.seconds = 90.0;
+        r.seconds = acegen::wholeBars (r.seconds, bpm, 4);
+
+        // the sample looped to the song's length: whole bars of it (a one-shot or a long sample: as it is, then silence)
+        const double rate = data->sampleRate;
+        const auto total = (int) std::llround (r.seconds * rate);
+        const auto frames = (int) data->frames();
+        const double bar = 4.0 * 60.0 / bpm * rate;
+        int loop = frames;
+        if (frames > (int) bar * 0.9)
+        {
+            const auto bars = juce::jmax (1.0, std::round ((double) frames / bar));
+            if (std::abs (bars * bar - frames) < 0.12 * bar * bars) loop = juce::jmin (frames, (int) std::llround (bars * bar));
+        }
+        juce::AudioBuffer<float> out (2, total);
+        out.clear();
+        for (int at = 0; at < total; at += loop)
+        {
+            const int n = juce::jmin (loop, total - at);
+            out.copyFrom (0, at, data->leftData(), n);
+            out.copyFrom (1, at, data->isStereo() ? data->rightData() : data->leftData(), n);
+            // a short fade at each seam
+            const int fade = juce::jmin (n, (int) (0.004 * rate));
+            out.applyGainRamp (at, fade, 0.0f, 1.0f);
+            if (frames >= (int) bar * 0.9 && n > fade) out.applyGainRamp (at + n - fade, fade, 1.0f, 0.0f);
+            if (frames < (int) bar * 0.9) break; // (a one-shot plays once)
+        }
+        const auto source = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("scattah-skah-sample", ".wav", false);
+        {
+            juce::WavAudioFormat wav;
+            auto stream = std::make_unique<juce::FileOutputStream> (source);
+            std::unique_ptr<juce::AudioFormatWriter> writer (stream->openedOk() ? wav.createWriterFor (stream.get(), rate, 2u, 16, {}, 0) : nullptr);
+            if (writer == nullptr || ! writer->writeFromAudioSampleBuffer (out, 0, total))
+            {
+                say ("I couldn't prepare the sample for the engine (can't write " + source.getFullPathName() + ").");
+                if (cb.done) cb.done (false);
+                return;
+            }
+            stream.release();
+        }
+        say ("Building a whole " + juce::String (juce::roundToInt (r.seconds)) + "-second song around your sample at " + juce::String (bpm, 0) + " BPM"
+             + (r.key.empty() ? juce::String() : " in " + juce::String (r.key)) + ": " + juce::String (r.instrumental ? "an instrumental" : "with vocals")
+             + (stems ? ", then I'll split it into stems for you" : juce::String()) + ". This is the heavy one: on an Intel Mac it takes a while "
+             + "(20 minutes or more at High). Keep working; I'll say when it's in.");
+        withConsent ([this, r, source, clipIndex, stems] {
+            auto j = std::make_unique<Job>();
+            j->quality = quality();
+            j->isSampleSong = true;
+            j->stems = stems;
+            j->sampleReq = r;
+            j->sampleReq.quality = j->quality;
+            j->source = source;
+            j->deleteSource = true;
+            j->seconds = r.seconds;
+            sourceClip = clipIndex;
+            start (std::move (j));
+        }, true);
     }
 
     void timerCallback() override
@@ -625,8 +768,18 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
         }
         const auto seconds = (double) data->frames() / data->sampleRate;
         const auto path = j.output.getFullPathName().toStdString();
-        const auto label = (j.isRemix ? "Remix: " : "Sk@H: ") + acegen::clipName (j.isRemix ? j.remixReq.caption : j.songReq.caption, 24);
+        const auto label = (j.isRemix ? "Remix: " : "Sk@H: ") + acegen::clipName (j.isSampleSong ? j.sampleReq.caption : j.isRemix ? j.remixReq.caption : j.songReq.caption, 24);
         engine.stop();
+        if (j.isSampleSong)
+        {
+            // the song was made at the sample's tempo: the project takes it; the sample's own clip goes quiet
+            const double songBpm = j.sampleReq.bpm;
+            const int src = sourceClip;
+            engine.editSong ([songBpm, src] (Song& s) {
+                if (songBpm > 0.0) s.bpm = songBpm;
+                if (src >= 0 && src < (int) s.playlist.size()) s.playlist[(std::size_t) src].muted = true;
+            });
+        }
         if (! j.isRemix)
         {
             const auto bpm = engine.getSong().bpm;
@@ -700,16 +853,25 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
                     text << "\n(All the lyrics are saved next to the audio, in " << j.lmJson.getFileName() << ".)";
                 }
             }
+            if (j.isSampleSong)
+                text << "\nIt's built around your sample (I muted the sample's own clip so you hear the song; unmute it to layer them).";
             text << "\n\nIt's an audio clip: drag it, chop it, slice it to pads (\"slice it\"), or say \"make another\", \"remix it as drill\" or \"split it into stems\".";
         }
         else
             text << "Remix done: it's on a new Playlist track, lined up with the original, which I muted so you hear the remix (unmute the original's channel to compare). "
                     "Say \"remix it again\" for another take, or \"wilder\" / \"closer\" to change how far it goes.";
         text << "\nSaved in " << j.output.getParentDirectory().getFullPathName() << ".";
+        if (j.isSampleSong && j.stems)
+            text << "\nNow splitting it into stems (vocals, drums, bass, the rest): they land on their own tracks under the song, ready to mix.";
         say (text);
         engine.seek (0.0);
         engine.play();
         if (cb.status) cb.status ({});
+        if (j.isSampleSong && j.stems)
+        {
+            const int clip = (int) engine.getSong().playlist.size() - 1;
+            extractStemsFromClip (engine, clip, nullptr);
+        }
         if (cb.done) cb.done (true);
     }
 
@@ -739,6 +901,7 @@ void MusicGen::remixFile (const juce::File& f, acegen::RemixRequest r)
     impl->remixClip (clip, std::move (r));
 }
 void MusicGen::cancel() { impl->cancel(); }
+void MusicGen::sampleToSong (int clipIndex, acegen::SampleSongRequest r, bool stems) { impl->sampleToSong (clipIndex, std::move (r), stems); }
 } // namespace lynx::skah
 
 namespace lynx::skah

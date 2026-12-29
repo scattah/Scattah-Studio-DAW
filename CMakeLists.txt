@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 # macOS: Big Sur or newer (universal builds pass -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"); set before project()
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
-project(LYNX VERSION 0.5.0 LANGUAGES C CXX)
+project(LYNX VERSION 0.6.0 LANGUAGES C CXX)
 
 # The release stage (round 190vr): 0.1.34 is the first beta ("LYNX SHARE 0.1.34 beta", tag v0.1.34-beta). The app's
 # own version stays the bare number above (savedBy stamps, crash reports, the update check, live sessions); the stage
@@ -170,6 +170,8 @@ add_library(lynx_core STATIC
     src/core/KeyFollow.cpp
     src/core/AceGen.cpp
     src/core/IdeaLab.cpp
+    src/core/MixAnalysis.cpp
+    src/core/MusicKnowledge.cpp
     src/core/LoopAnalysis.cpp
     src/core/SampleAnalysis.cpp
     src/core/LoopKeywords.cpp
@@ -629,7 +631,7 @@ if(LYNX_BUILD_APP)
         ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/resources/macos/lynx-icon-1024.png"
         ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/resources/macos/lynx-icon-256.png"
         MICROPHONE_PERMISSION_ENABLED TRUE
-        MICROPHONE_PERMISSION_TEXT "Scattah Studio records audio from your microphone or audio interface when you arm a track and press Record, or when you hum or beatbox into the Idea Lab."
+        MICROPHONE_PERMISSION_TEXT "Scattah Studio records audio from your microphone or audio interface when you arm a track and press Record, or when you hum or beatbox into the Idea Lab, or talk to Sk@H (heard on this Mac only)."
         DOCUMENT_EXTENSIONS lynx flp mid
         HARDENED_RUNTIME_ENABLED FALSE
         PLIST_TO_MERGE "<plist><dict><key>CFBundleName</key><string>Scattah Studio</string><key>CFBundleDisplayName</key><string>Scattah Studio</string><key>LSMinimumSystemVersion</key><string>11.0</string><key>NSHighResolutionCapable</key><true/></dict></plist>")
@@ -901,6 +903,10 @@ if(LYNX_BUILD_APP)
         src/ui/SkahFlip.cpp
         src/ui/SkahGen.cpp
         src/ui/IdeaLab.cpp
+        src/ui/SkahLLM.cpp
+        src/ui/SkahMind.cpp
+        src/ui/SkahListen.cpp
+        src/ui/SkahVoice.cpp
         src/ui/SkahSelfTest.cpp
         src/ui/TouchKeyboard.cpp
         src/ui/TouchInput.cpp
@@ -1077,6 +1083,28 @@ else()
 endif()
 if(LYNX_BUILD_APP AND SCATTAH_SKAH_ENGINE)
     include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/SkahEngine.cmake)
+endif()
+
+# Sk@H's AI brain (Scattah Studio 0.6): llama.cpp's llama-server built with the app (cmake/SkahBrain.cmake). On by
+# default for the Mac app; elsewhere -DSCATTAH_SKAH_BRAIN=ON adds it.
+if(APPLE)
+    option(SCATTAH_SKAH_BRAIN "Build Sk@H's AI brain (llama.cpp's llama-server) into the app" ON)
+else()
+    option(SCATTAH_SKAH_BRAIN "Build Sk@H's AI brain (llama.cpp's llama-server) into the app" OFF)
+endif()
+if(LYNX_BUILD_APP AND SCATTAH_SKAH_BRAIN)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/SkahBrain.cmake)
+endif()
+
+# Sk@H's ears (Scattah Studio 0.6): whisper.cpp's whisper-cli built with the app (cmake/SkahVoice.cmake). On by default
+# for the Mac app; elsewhere -DSCATTAH_SKAH_VOICE=ON adds it.
+if(APPLE)
+    option(SCATTAH_SKAH_VOICE "Build Sk@H's ears (whisper.cpp's whisper-cli) into the app" ON)
+else()
+    option(SCATTAH_SKAH_VOICE "Build Sk@H's ears (whisper.cpp's whisper-cli) into the app" OFF)
+endif()
+if(LYNX_BUILD_APP AND SCATTAH_SKAH_VOICE)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/SkahVoice.cmake)
 endif()
 
 if(LYNX_BUILD_APP AND UNIX AND NOT APPLE)

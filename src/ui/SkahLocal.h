@@ -54,13 +54,19 @@ public:
     std::function<void()> cancelLong;
     std::function<void (std::function<void (int clip)>)> chooseSample;
 
+    // Scattah Studio 0.6: listen to the mix (ui/SkahListen: the tool result and a report for the chat, later), and teach
+    // mode (after each build, how to do it by hand and why it works; `teachChanged` saves the switch)
+    std::function<void (std::function<void (juce::var result, juce::String text)>)> listenMix;
+    bool teach = false;
+    std::function<void (bool)> teachChanged;
+
     LocalBrain (ToolRunner, Callbacks);
     ~LocalBrain() override;
 
     void send (const juce::String& message);
     void stop();
     void newChat();
-    bool busy() const noexcept { return ! steps.empty(); }
+    bool busy() const noexcept { return ! steps.empty() || waitingAsync; }
 
     // ui/SkahFlip: the flip finished (or failed: `ok` false, the reason already told)
     void flipDone (bool ok, const FlipResult&);
@@ -92,6 +98,12 @@ private:
     std::deque<Step> steps;
     bool stopRequested = false;
     bool handling = false; // inside send(): send() starts the queued steps itself
+    bool planThisTurn = false; // this message planned the song's sections (a beat, not a sung song)
+    bool waitingAsync = false; // a turn waiting for a long job (listening to the mix): it ends when the job reports
+    std::shared_ptr<bool> alive = std::make_shared<bool> (true);
+    bool handleProducerTools (const juce::String& message, const juce::String& n); // 0.6: plans, listening, teach, app actions
+    bool runAppAction (const juce::String& n);
+    juce::String lesson() const;
 
     void timerCallback() override;
     void queue (const juce::String& activity, std::function<void()> action);

@@ -1,0 +1,158 @@
+#include "ui/SkahListen.h"
+
+#include "core/MixAnalysis.h"
+#include "engine/AudioEngine.h"
+#include "engine/Exporter.h"
+
+#include <juce_audio_formats/juce_audio_formats.h>
+#include <atomic>
+
+namespace lynx::skah
+{
+namespace
+{
+std::atomic<bool> busy { false };
+
+juce::var obj (std::initializer_list<std::pair<const char*, juce::var>> fields)
+{
+    auto* o = new juce::DynamicObject();
+    for (const auto& [k, v] : fields) o->setProperty (k, v);
+    return juce::var (o);
+}
+
+double r1 (double v) { return std::round (v * 10.0) / 10.0; }
+
+juce::var bandsOf (const mixanalysis::Measures& m)
+{
+    return obj ({ { "sub_under_60hz", r1 (m.bands[0] * 100.0) }, { "low_60_250", r1 (m.bands[1] * 100.0) }, { "lowmid_250_2k", r1 (m.bands[2] * 100.0) },
+                  { "highmid_2k_6k", r1 (m.bands[3] * 100.0) }, { "air_over_6k", r1 (m.bands[4] * 100.0) } });
+}
+
+struct Audio
+{
+    juce::String name;
+    std::vector<float> l, r;
+};
+
+bool readFile (const juce::File& f, Audio& out, double& rate)
+{
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (f));
+    if (reader == nullptr || reader->lengthInSamples <= 0) return false;
+    const auto n = (int) juce::jmin<juce::int64> (reader->lengthInSamples, (juce::int64) (reader->sampleRate * 600.0));
+    juce::AudioBuffer<float> buf ((int) juce::jmax (1u, reader->numChannels), n);
+    reader->read (&buf, 0, n, 0, true, true);
+    rate = reader->sampleRate;
+    out.l.assign (buf.getReadPointer (0), buf.getReadPointer (0) + n);
+    const int rc = buf.getNumChannels() > 1 ? 1 : 0;
+    out.r.assign (buf.getReadPointer (rc), buf.getReadPointer (rc) + n);
+    return true;
+}
+} // namespace
+
+bool listening() { return busy.load(); }
+
+void listenToMix (AudioEngine& engine, bool pattern, std::function<void (juce::var, juce::String)> done)
+{
+    auto fail = [&done] (const juce::String& why) { if (done) done (obj ({ { "error", why } }), "I couldn't listen to the mix: " + why + "."); };
+    if (busy.exchange (true)) return fail ("I'm already listening to it");
+
+    const auto& song = engine.getSong();
+    bool anyClip = false;
+    for (const auto& c : song.playlist) anyClip = anyClip || c.kind == ClipKind::pattern || c.kind == ClipKind::audio;
+    exportopts::Options o;
+    o.format = exportopts::Format::wav;
+    o.wavBits = 32;
+    o.sampleRate = 44100.0;
+    o.dither = exportopts::DitherMode::none;
+    o.tail = exportopts::TailMode::leave;
+    o.maxTailSeconds = 3.0;
+    o.range = pattern || ! anyClip ? exportopts::Range::pattern : exportopts::Range::song;
+    o.stems = exportopts::Stems::channels;
+    o.stemsIncludeMaster = true;
+    o.showWhenDone = false;
+    o.sections = false;
+    o.moreFormats = 0;
+
+    const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("skah-listen-" + juce::Uuid().toString().substring (0, 10));
+    folder.createDirectory();
+    auto plan = std::make_shared<StemPlan> (planStemExport (song, o, folder.getChildFile ("mix_$track.wav")));
+    if (plan->items.empty())
+    {
+        folder.deleteRecursively();
+        busy = false;
+        return fail ("there's nothing to render yet");
+    }
+    const bool usedPattern = o.range == exportopts::Range::pattern;
+
+    juce::Thread::launch ([plan, folder, done, usedPattern] {
+        std::vector<char> made (plan->items.size(), 0);
+        runStemExport (
+            *plan, [] (std::function<void()> f) { juce::MessageManager::callAsync (std::move (f)); }, [] { return false; }, [] (double) {},
+            [] (const juce::String&) {}, [&made] (std::size_t i, bool ok, float) { if (ok && i < made.size()) made[i] = 1; }, false, false);
+
+        Audio mix;
+        std::vector<Audio> stems;
+        double rate = 44100.0;
+        bool haveMix = false;
+        for (std::size_t i = 0; i < plan->items.size(); ++i)
+        {
+            if (made[i] == 0) continue;
+            const auto& item = plan->items[i];
+            Audio a;
+            a.name = item.name;
+            if (! readFile (item.file, a, rate)) continue;
+            if (item.track == 0 && ! haveMix) { mix = std::move (a); haveMix = true; }
+            else stems.push_back (std::move (a));
+        }
+        folder.deleteRecursively();
+
+        juce::var result;
+        juce::String text;
+        if (! haveMix)
+        {
+            result = obj ({ { "error", "the render failed" } });
+            text = "I couldn't listen to the mix: the render failed.";
+        }
+        else
+        {
+            std::vector<mixanalysis::Signal> signals;
+            std::vector<std::string> names;
+            names.reserve (stems.size());
+            for (const auto& s : stems) names.push_back (s.name.toStdString());
+            for (std::size_t i = 0; i < stems.size(); ++i)
+                signals.push_back ({ names[i], stems[i].l.data(), stems[i].r.data(), (long) stems[i].l.size() });
+            const auto report = mixanalysis::analyze ({ "Mix", mix.l.data(), mix.r.data(), (long) mix.l.size() }, signals, rate);
+
+            juce::Array<juce::var> channels, findings;
+            for (const auto& m : report.stems)
+                channels.add (obj ({ { "name", juce::String (m.name) }, { "lufs", r1 (m.lufs) }, { "peak_db", r1 (m.samplePeakDb) },
+                                     { "low_end_share_under_150hz", r1 (m.lowShare150 * 100.0) }, { "bands_percent", bandsOf (m) } }));
+            for (const auto& f : report.findings)
+                findings.add (obj ({ { "priority", f.priority }, { "found", juce::String (f.what) }, { "fix", juce::String (f.fix) }, { "channel", juce::String (f.channel) }, { "auto_fix", juce::String (f.action) } }));
+            const auto& m = report.mix;
+            result = obj ({ { "listened_to", usedPattern ? "the current pattern" : "the song" }, { "seconds", r1 ((double) mix.l.size() / rate) },
+                            { "summary", juce::String (report.summary) },
+                            { "mix", obj ({ { "lufs", r1 (m.lufs) }, { "true_peak_dbtp", r1 (m.truePeakDb) }, { "crest_db", r1 (m.crestDb) },
+                                            { "clipped_samples", (int) m.clipped }, { "stereo_correlation", std::round (m.correlation * 100.0) / 100.0 },
+                                            { "side_vs_mid_db", r1 (m.sideDb) }, { "bands_percent", bandsOf (m) } }) },
+                            { "channels", channels }, { "findings", findings } });
+
+            text << "I listened to " << (usedPattern ? "the pattern" : "the song") << ". " << juce::String (report.summary);
+            int shown = 0;
+            for (const auto& f : report.findings)
+            {
+                if (++shown > 4) break;
+                text << "\n- " << juce::String (f.what) << " " << juce::String (f.fix);
+            }
+            if (report.findings.size() > 4) text << "\n(" << juce::String ((int) report.findings.size() - 4) << " smaller things too.)";
+            if (! report.findings.empty()) text << "\n\nWant me to fix " << (report.findings.size() == 1 ? "it" : "these") << "? Say \"fix the mix\" (or \"master it\" when the balance is right).";
+        }
+        juce::MessageManager::callAsync ([done, result, text] {
+            busy = false;
+            if (done) done (result, text);
+        });
+    });
+}
+} // namespace lynx::skah

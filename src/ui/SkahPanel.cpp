@@ -6,6 +6,10 @@
 #include "ui/IdeaLab.h"
 #include "engine/SampleLibrary.h"
 #include "ui/SkahLocal.h"
+#include "ui/SkahListen.h"
+#include "ui/SkahMind.h"
+#include "ui/SkahVoice.h"
+#include "core/MusicKnowledge.h"
 #include "ui/SkahTools.h"
 #include "ui/Theme.h"
 #include "ui/ToolWindow.h"
@@ -25,6 +29,8 @@ const char* starters[] = {
     "Make a song about late nights in Toronto, dark R&B, female vocals",
     "Build a beat around a sample",
     "Remix a sample as lo-fi jazz",
+    "Check my mix and tell me what to fix",
+    "Plan a full song: moody R&B at 70 BPM with a bridge",
 };
 
 class Pill final : public juce::TextButton
@@ -38,7 +44,7 @@ public:
 };
 } // namespace
 
-struct SkahPanel::Impl : private juce::TextEditor::Listener
+struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
 {
     SkahPanel& owner;
     AudioEngine& engine;
@@ -50,6 +56,18 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
     std::unique_ptr<skah::MusicGen> gen;     // Sk@H Music Engine: songs and remixes (runs for minutes, beside the chat)
     std::unique_ptr<juce::FileChooser> sampleChooser;
     juce::String genStatus;
+    // Scattah Studio 0.6: a produce call from the AI brain runs on the beat engine (LocalBrain); its words come back to
+    // the brain as the tool's result instead of going to the chat
+    std::function<void (juce::var)> produceDone;
+    juce::StringArray produceSaid;
+    bool waitingForMind = false;
+    // Sk@H's voice: the disc's hologram, the mic, and saying answers out loud
+    std::unique_ptr<skah::Voice> voice;
+    skah::SkahOrb orb;
+    juce::TextButton talk { "Talk" };
+    juce::ToggleButton speakToggle { "Say every answer out loud (answers to what you say are always spoken)" };
+    bool spokenTurn = false; // the AI brain on this Mac is starting for a message
+    bool offeredBrain = false;
 
     juce::Label title, subtitle, status;
     juce::TextEditor transcript, input;
@@ -58,7 +76,12 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
 
     // settings view
     juce::Component settingsView;
-    juce::Label engineLabel, keyLabel, modelLabel, keyHelp, musicEngineInfo;
+    juce::Label engineLabel, keyLabel, modelLabel, keyHelp, musicEngineInfo, qualityLabel { {}, "Song quality (music engine)" };
+    juce::Label brainLabel { {}, "Sk@H's AI brain on this Mac" }, brainInfo;
+    juce::ComboBox brainBox;
+    juce::TextButton brainDownload { "Download the brain" };
+    juce::ToggleButton teachToggle { "Teach mode: explain each step and how to do it yourself" };
+    juce::ComboBox qualityBox;
     juce::TextEditor keyField;
     juce::ComboBox engineBox, modelBox;
     juce::TextButton saveSettings { "Save" }, cancelSettings { "Cancel" };
@@ -67,6 +90,16 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
 
     Impl (SkahPanel& o, AudioEngine& e) : owner (o), engine (e), tools (e)
     {
+        voice = std::make_unique<skah::Voice> (e);
+        orb.levelSource = [this] { return voice->level(); };
+        orb.stateSource = [this] { return voice->speaking() ? 3 : (voice->listening() || voice->transcribing()) ? 2 : busy() ? 1 : 0; };
+        orb.onClick = [this] { toggleTalk(); };
+        orb.setTooltip ("Sk@H. Click to talk (or press Talk)");
+        owner.addAndMakeVisible (orb);
+        talk.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff1b2a3a));
+        talk.setTooltip ("Talk to Sk@H: say what you want, it stops listening when you pause");
+        talk.onClick = [this] { toggleTalk(); };
+        owner.addAndMakeVisible (talk);
         brain = std::make_unique<skah::Brain> (
             [this] (const juce::String& name, const juce::var& in) { return tools.run (name, in); },
             [] (const juce::String& name, const juce::var& in) { return skah::Tools::describe (name, in); },
@@ -79,10 +112,56 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
         local = std::make_unique<skah::LocalBrain> (
             [this] (const juce::String& name, const juce::var& in) { return tools.run (name, in); },
             skah::LocalBrain::Callbacks {
-                [this] (const juce::String& t) { append ("Sk@H", t, theme::colour::textPrimary); },
+                [this] (const juce::String& t) {
+                    if (produceDone != nullptr) produceSaid.add (t);
+                    else append ("Sk@H", t, theme::colour::textPrimary);
+                },
                 [this] (const juce::String& a) { setStatus (a + "..."); activity (a); },
-                [this] (const juce::String& err) { append ("Sk@H", err, theme::colour::warning); },
-                [this] { setBusy (false); } });
+                [this] (const juce::String& err) {
+                    if (produceDone != nullptr) produceSaid.add ("Problem: " + err);
+                    else append ("Sk@H", err, theme::colour::warning);
+                },
+                [this] {
+                    if (produceDone != nullptr)
+                    {
+                        auto done = std::move (produceDone);
+                        produceDone = nullptr;
+                        auto* o = new juce::DynamicObject();
+                        o->setProperty ("beat_engine_said", produceSaid.joinIntoString ("\n"));
+                        produceSaid.clear();
+                        done (juce::var (o));
+                        return;
+                    }
+                    setBusy (false);
+                } });
+        local->teach = settings.teach;
+        local->teachChanged = [this] (bool on) { settings.teach = on; settings.save(); };
+        local->listenMix = [this] (std::function<void (juce::var, juce::String)> then) { skah::listenToMix (engine, false, std::move (then)); };
+        // the tools that finish later, for the AI brains: the beat engine, and listening to the mix
+        brain->asyncTool = [this] (const juce::String& name, const juce::var& in, std::function<void (juce::var)> done) {
+            if (name == "produce")
+            {
+                if (local->busy())
+                {
+                    auto* o = new juce::DynamicObject();
+                    o->setProperty ("error", "The beat engine is busy; try again in a moment");
+                    done (juce::var (o));
+                    return true;
+                }
+                auto request = in["request"].toString().trim();
+                if (in["structure"].toString().isNotEmpty()) request << ", structure: " << in["structure"].toString();
+                produceSaid.clear();
+                produceDone = std::move (done);
+                local->send (request.isNotEmpty() ? request : juce::String ("surprise me"));
+                return true;
+            }
+            if (name == "analyze_mix")
+            {
+                skah::listenToMix (engine, in["what"].toString() == "pattern", [done] (juce::var result, juce::String) { done (result); });
+                return true;
+            }
+            return false;
+        };
         flip = std::make_unique<skah::Flip> (
             e, [this] (const juce::String& name, const juce::var& in) { return tools.run (name, in); },
             [this] (const juce::String& t) { append ("Sk@H", t, theme::colour::textPrimary); },
@@ -114,7 +193,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
             if (name == "generate_song")
             {
                 acegen::SongRequest r;
-                r.caption = in["prompt"].toString().toStdString();
+                r.caption = knowledge::engineCaption (in["prompt"].toString().toStdString());
                 r.lyrics = in["lyrics"].toString().toStdString();
                 r.instrumental = (bool) in["instrumental"];
                 r.seconds = in.hasProperty ("seconds") ? (double) in["seconds"] : 60.0;
@@ -122,10 +201,20 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
                 gen->song (r);
                 return started ("The song is cooking on this computer (a few minutes); it lands on the Playlist and Sk@H tells the person when it's done");
             }
+            if (name == "sample_to_song")
+            {
+                acegen::SampleSongRequest r;
+                r.caption = knowledge::engineCaption (in["prompt"].toString().toStdString());
+                r.lyrics = in["lyrics"].toString().toStdString();
+                r.instrumental = (bool) in["instrumental"];
+                r.seconds = in.hasProperty ("seconds") ? (double) in["seconds"] : 90.0;
+                gen->sampleToSong (clip, r, in.hasProperty ("stems") ? (bool) in["stems"] : true);
+                return started ("The song is being built around the sample on this computer (20+ minutes on a laptop); it lands on the Playlist, then splits into stems, and Sk@H tells the person when it's done");
+            }
             if (name == "remix_sample")
             {
                 acegen::RemixRequest r;
-                r.caption = in["style"].toString().toStdString();
+                r.caption = knowledge::engineCaption (in["style"].toString().toStdString());
                 r.close = ! (bool) in["loose"];
                 r.strength = in.hasProperty ("amount") ? juce::jlimit (0.0, 1.0, (double) in["amount"]) : 0.5;
                 gen->remixClip (clip, r);
@@ -149,7 +238,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
         title.setText ("Sk@H", juce::dontSendNotification);
         title.setFont (theme::font (22.0f, true));
         title.setColour (juce::Label::textColourId, skahRed);
-        subtitle.setText ("Your producer. Free and offline: beats, songs with vocals, remixes, chops, how-tos.", juce::dontSendNotification);
+        subtitle.setText ("Your producer: beats, whole songs, mix feedback, remixes, chops, lessons. Free, on your Mac.", juce::dontSendNotification);
         subtitle.setFont (theme::font (13.0f));
         subtitle.setColour (juce::Label::textColourId, theme::colour::textSecondary);
         status.setFont (theme::font (12.5f));
@@ -176,7 +265,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
 
         send.setColour (juce::TextButton::buttonColourId, skahRed);
         send.onClick = [this] { submit(); };
-        stopButton.onClick = [this] { brain->stop(); local->stop(); gen->cancel(); setStatus ("Stopping after this step..."); };
+        stopButton.onClick = [this] { brain->stop(); local->stop(); gen->cancel(); skah::LocalMind::get().cancel(); setStatus ("Stopping after this step..."); };
         songButton.onClick = [this] {
             input.setText ("Make a song about ");
             input.grabKeyboardFocus();
@@ -218,19 +307,42 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
         }
 
         // settings view
-        engineLabel.setText ("Sk@H's brain", juce::dontSendNotification);
-        engineBox.addItem ("Built in: free, offline, no key (recommended)", 1);
-        engineBox.addItem ("Claude API: understands anything, needs a paid key", 2);
+        engineLabel.setText ("Sk@H thinks with", juce::dontSendNotification);
+        engineBox.addItem ("Sk@H's AI brain (recommended): understands anything, plans songs, runs the app", 1);
+        engineBox.addItem ("Sk@H quick mode: instant answers for simple requests", 3);
         engineBox.setTitle ("Sk@H's brain");
+        brainLabel.setFont (theme::font (14.0f, true));
+        brainLabel.setColour (juce::Label::textColourId, theme::colour::textPrimary);
+        brainInfo.setFont (theme::font (13.0f));
+        brainInfo.setColour (juce::Label::textColourId, theme::colour::textSecondary);
+        for (auto t : { skahllm::Tier::standard, skahllm::Tier::smart })
+            brainBox.addItem (juce::String (skahllm::tierName (t)) + (t == skahllm::Tier::smart ? ", 5.7 GB: for Macs with 16 GB or more" : ", 2.7 GB: any Mac with 8 GB"), (int) t + 1);
+        brainBox.setTitle ("Brain size");
+        brainBox.onChange = [this] {
+            skah::LocalMind::setTier ((skahllm::Tier) (brainBox.getSelectedId() - 1));
+            refreshBrainInfo();
+        };
+        brainDownload.setColour (juce::TextButton::buttonColourId, skahRed);
+        brainDownload.onClick = [this] { offerBrainDownload (true); };
+        teachToggle.setColour (juce::ToggleButton::textColourId, theme::colour::textPrimary);
+        speakToggle.setColour (juce::ToggleButton::textColourId, theme::colour::textPrimary);
         keyLabel.setText ("Anthropic API key (only for the Claude option)", juce::dontSendNotification);
         modelLabel.setText ("Claude model", juce::dontSendNotification);
-        keyHelp.setText ("Sk@H's built-in brain is free and runs on this Mac with no internet. Optionally, Sk@H can think with Claude "
-                         "(by Anthropic) instead, which understands any request but costs API credit (roughly 15 to 40 cents a beat). "
-                         "The key stays on this Mac.",
+        keyHelp.setText ("Sk@H is its own AI: it thinks right here on your Mac, free, with no account, no key and no internet, and nothing you say "
+                         "leaves your computer. Until its brain is downloaded (below), it answers in quick mode.",
                          juce::dontSendNotification);
         keyHelp.setFont (theme::font (13.0f));
         musicEngineInfo.setFont (theme::font (13.0f));
         musicEngineInfo.setColour (juce::Label::textColourId, theme::colour::textSecondary);
+        qualityLabel.setFont (theme::font (14.0f, true));
+        qualityLabel.setColour (juce::Label::textColourId, theme::colour::textPrimary);
+        for (auto q : { acegen::Quality::fast, acegen::Quality::high, acegen::Quality::best })
+            qualityBox.addItem (skah::MusicGen::qualityText (q), (int) q + 1);
+        qualityBox.setTitle ("Song quality");
+        qualityBox.onChange = [this] {
+            skah::MusicGen::setQuality ((acegen::Quality) (qualityBox.getSelectedId() - 1));
+            musicEngineInfo.setText (skah::MusicGen::about() + " Songs are saved in Music/Scattah Studio/Sk@H.", juce::dontSendNotification);
+        };
         keyHelp.setColour (juce::Label::textColourId, theme::colour::textSecondary);
         keyField.setPasswordCharacter ((juce::juce_wchar) 0x2022);
         keyField.setFont (theme::font (15.0f));
@@ -240,26 +352,121 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
         modelBox.setTitle ("Model");
         saveSettings.setColour (juce::TextButton::buttonColourId, skahRed);
         saveSettings.onClick = [this] {
-            settings.engine = engineBox.getSelectedId() == 2 ? "claude" : "local";
-            settings.apiKey = keyField.getText().trim();
-            const auto index = modelBox.getSelectedItemIndex();
+            settings.engine = engineBox.getSelectedId() == 3 ? "local" : "auto";
+            settings.teach = teachToggle.getToggleState();
+            settings.speakAll = speakToggle.getToggleState();
+            local->teach = settings.teach;
+            const auto index = -1;
             if (index >= 0) settings.model = skah::modelChoices()[(std::size_t) index].id;
             settings.save();
             showSettings (false);
         };
         cancelSettings.onClick = [this] { showSettings (false); };
-        for (juce::Component* c : { (juce::Component*) &engineLabel, (juce::Component*) &engineBox, (juce::Component*) &keyLabel, (juce::Component*) &modelLabel, (juce::Component*) &keyHelp,
-                                    (juce::Component*) &keyField, (juce::Component*) &modelBox, (juce::Component*) &saveSettings,
-                                    (juce::Component*) &cancelSettings, (juce::Component*) &getKey, (juce::Component*) &musicEngineInfo })
+        for (juce::Component* c : { (juce::Component*) &engineLabel, (juce::Component*) &engineBox, (juce::Component*) &keyHelp, (juce::Component*) &saveSettings,
+                                    (juce::Component*) &cancelSettings, (juce::Component*) &musicEngineInfo,
+                                    (juce::Component*) &qualityLabel, (juce::Component*) &qualityBox, (juce::Component*) &brainLabel,
+                                    (juce::Component*) &brainInfo, (juce::Component*) &brainBox, (juce::Component*) &brainDownload,
+                                    (juce::Component*) &teachToggle, (juce::Component*) &speakToggle })
             settingsView.addAndMakeVisible (c);
         owner.addChildComponent (settingsView);
 
         greet();
         setBusy (false);
+        // the AI brain wakes up in the background, so the first answer is quicker
+        if (useMind()) skah::LocalMind::get().whenReady ([this, safe = juce::Component::SafePointer<SkahPanel> (&owner)] (bool ok, juce::String) {
+            if (safe != nullptr && ok) warmUp();
+        });
+        startTimer (500);
     }
 
-    bool useClaude() const { return settings.engine == "claude" && settings.apiKey.isNotEmpty(); }
-    bool busy() const { return brain->busy() || local->busy(); }
+    ~Impl() override { stopTimer(); }
+
+    // which brain answers
+    // (Sk@H is its own AI: no outside service. The Claude path stays in the code for development only, behind an
+    // environment variable.)
+    bool useClaude() const { return settings.apiKey.isNotEmpty() && juce::SystemStats::getEnvironmentVariable ("SCATTAH_DEV_CLAUDE", {}) == "1"; }
+    bool useMind() const { return ! useClaude() && settings.engine != "local" && skah::LocalMind::available(); }
+    bool busy() const { return brain->busy() || local->busy() || waitingForMind; }
+    juce::String brainName() const
+    {
+        if (useClaude()) return "Sk@H (dev)";
+        if (useMind()) return "Sk@H's AI brain (on this Mac)";
+        return "Sk@H's quick rules";
+    }
+
+    skah::Settings mindSettings() const
+    {
+        auto s = settings;
+        s.onThisMac = true;
+        s.localEndpoint = skah::LocalMind::get().endpoint();
+        s.localKey = skah::LocalMind::get().key();
+        return s;
+    }
+
+    void warmUp()
+    {
+        auto prompt = skah::localSystemPrompt();
+        if (settings.teach) prompt << "\n\n" << skah::teachPrompt();
+        juce::Array<juce::var> hello;
+        auto* o = new juce::DynamicObject();
+        o->setProperty ("role", "user");
+        o->setProperty ("content", "hi");
+        hello.add (juce::var (o));
+        skah::LocalMind::get().warmUp (skahllm::chatRequest (prompt, skahllm::onlyTools (skah::Tools::definitions(), skah::localToolNames()), hello, 1));
+    }
+
+    void refreshBrainInfo()
+    {
+        auto& mind = skah::LocalMind::get();
+        const auto st = mind.status();
+        brainInfo.setText (st.isNotEmpty() ? st : skah::LocalMind::about(), juce::dontSendNotification);
+        const bool downloading = mind.state() == skah::LocalMind::State::downloading;
+        brainDownload.setButtonText (downloading ? "Stop the download" : "Download the brain");
+        brainDownload.setVisible (skah::LocalMind::programPresent() && (downloading || ! skah::LocalMind::installed()));
+    }
+
+    void timerCallback() override
+    {
+        auto& mind = skah::LocalMind::get();
+        if (showingSettings) refreshBrainInfo();
+        if (mind.state() == skah::LocalMind::State::downloading || mind.state() == skah::LocalMind::State::starting)
+        {
+            const auto st = mind.status();
+            if (st.isNotEmpty() && ! brain->busy() && ! local->busy()) setStatus (st);
+        }
+    }
+
+    // the brain's download, with the person's yes
+    void offerBrainDownload (bool fromSettings)
+    {
+        auto& mind = skah::LocalMind::get();
+        if (mind.state() == skah::LocalMind::State::downloading)
+        {
+            mind.cancel();
+            return;
+        }
+        if (! skah::LocalMind::programPresent() || skah::LocalMind::installed()) return;
+        juce::Component::SafePointer<SkahPanel> safe (&owner);
+        juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "Sk@H's AI brain", skah::LocalMind::consentText(), "Download", "Not now", nullptr,
+                                            juce::ModalCallbackFunction::create ([this, safe, fromSettings] (int result) {
+                                                if (safe == nullptr || result != 1) return;
+                                                append ("Sk@H", "Downloading my brain (once). Keep working; I'll say when I'm ready. Until then I use my quick rules.", theme::colour::textPrimary);
+                                                juce::ignoreUnused (fromSettings);
+                                                skah::LocalMind::get().download ([this, safe] (bool ok, juce::String error) {
+                                                    if (safe == nullptr) return;
+                                                    if (ok)
+                                                    {
+                                                        append ("Sk@H", "My AI brain is installed. From now on I think right here on your Mac: plain requests, whole-song plans, mix feedback, "
+                                                                        "and I can work any part of the app. Ask me anything.", theme::colour::textPrimary);
+                                                        if (useMind()) skah::LocalMind::get().whenReady ([this, safe] (bool ready, juce::String) { if (safe != nullptr && ready) warmUp(); });
+                                                    }
+                                                    else append ("Sk@H", "The brain's download didn't finish: " + error + ". Try again from Settings.", theme::colour::warning);
+                                                    refreshBrainInfo();
+                                                    setBusy (busy());
+                                                });
+                                                refreshBrainInfo();
+                                            }));
+    }
 
     void greet()
     {
@@ -268,12 +475,14 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
                         "I'll build it right here in your session, then we keep tweaking it together. Say \"surprise me\" and I'll just go.\n\n"
                         "New: I make whole songs with vocals right on this Mac (\"Make a song\"), and you can drop a sample on this window: "
                         "I'll remix it with AI, build a beat around it, chop it into pads, warp it or flip it. Say \"session view\" to perform your sections live. "
-                        "You can also ask me how to do anything in Scattah Studio. Everything I do can be undone (Cmd+Z).",
+                        "Say \"check my mix\" and I'll listen and tell you what to fix; ask me to plan a whole song; turn on teach mode and I'll show you how I do it. "
+                        "You can also ask me how to do anything in Scattah Studio, or to run any part of it. Everything I do can be undone (Cmd+Z).",
                 theme::colour::textPrimary);
     }
 
     void append (const juce::String& who, const juce::String& text, juce::Colour colour)
     {
+        if (who == "Sk@H" && colour != theme::colour::textSecondary && (spokenTurn || settings.speakAll)) voice->speak (text);
         transcript.moveCaretToEnd();
         if (! transcript.isEmpty()) transcript.insertTextAtCaret ("\n\n");
         transcript.setColour (juce::TextEditor::textColourId, who == "You" ? theme::colour::textSecondary : skahRed);
@@ -307,7 +516,9 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
         send.setEnabled (! busy);
         stopButton.setEnabled (busy);
         input.setReadOnly (false);
-        setStatus (busy ? "Sk@H is working..." : (settings.engine == "claude" && settings.apiKey.isEmpty() ? "Claude is picked but has no key: using the built-in brain." : ""));
+        setStatus (busy ? (useMind() || waitingForMind ? "Sk@H is thinking on this Mac..." : "Sk@H is working...")
+                        : (settings.engine != "local" && skah::LocalMind::programPresent() && ! skah::LocalMind::installed()
+                               ? "Quick mode: download Sk@H's brain in Settings for the full Sk@H." : ""));
         flipButton.setEnabled (! busy);
         songButton.setEnabled (! busy);
         if (! busy && genStatus.isNotEmpty()) setStatus (genStatus);
@@ -317,17 +528,101 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
 
     bool transcriptIsJustTheGreeting() const { return transcript.getText().startsWith ("Sk@H") && ! transcript.getText().contains ("\nYou\n"); }
 
-    void submit()
+    // the mic: listen, then send what was said
+    void toggleTalk()
+    {
+        if (voice->listening()) { voice->stopListening(); return; }
+        if (voice->speaking()) { voice->stopSpeaking(); return; }
+        if (voice->transcribing() || busy()) return;
+        if (! skah::Voice::hearingPresent())
+        {
+            append ("Sk@H", "My ears (the speech recognizer) aren't in this build of Scattah Studio. Type to me for now.", theme::colour::warning);
+            return;
+        }
+        if (! skah::Voice::hearingInstalled())
+        {
+            juce::Component::SafePointer<SkahPanel> safe (&owner);
+            juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "Talk to Sk@H", skah::Voice::hearingConsent(), "Download", "Not now", nullptr,
+                                                juce::ModalCallbackFunction::create ([this, safe] (int result) {
+                                                    if (safe == nullptr || result != 1) return;
+                                                    setStatus ("Downloading Sk@H's ears (148 MB, once)...");
+                                                    voice->downloadHearing ([this, safe] (bool ok, juce::String error) {
+                                                        if (safe == nullptr) return;
+                                                        setStatus ({});
+                                                        if (ok) { append ("Sk@H", "I can hear you now. Press Talk (or click my disc) and tell me what to make.", theme::colour::textPrimary); toggleTalk(); }
+                                                        else append ("Sk@H", "The download didn't finish: " + error + ".", theme::colour::warning);
+                                                    });
+                                                }));
+            return;
+        }
+        juce::Component::SafePointer<SkahPanel> safe (&owner);
+        const bool started = voice->startListening (
+            [this, safe] (juce::String heard) {
+                if (safe == nullptr) return;
+                talk.setButtonText ("Talk");
+                setStatus ({});
+                if (heard.isEmpty()) { setStatus ("I didn't catch anything. Press Talk and try again."); return; }
+                input.setText (heard);
+                submit (true);
+            },
+            [this, safe] (juce::String why) {
+                if (safe == nullptr) return;
+                talk.setButtonText ("Talk");
+                append ("Sk@H", "I can't hear you: " + why + ".", theme::colour::warning);
+            });
+        if (started)
+        {
+            talk.setButtonText ("Done");
+            setStatus ("Listening... talk, then pause (or press Done).");
+        }
+    }
+
+    void submit (bool spoken = false)
     {
         const auto text = input.getText().trim();
         if (text.isEmpty() || busy()) return;
+        spokenTurn = spoken;
         input.clear();
         append ("You", text, theme::colour::textPrimary);
         setBusy (true);
         if (useClaude())
+        {
             brain->send (text, {}, settings);
-        else
-            local->send (text);
+            return;
+        }
+        if (useMind())
+        {
+            waitingForMind = true;
+            juce::Component::SafePointer<SkahPanel> safe (&owner);
+            skah::LocalMind::get().whenReady ([this, safe, text] (bool ok, juce::String error) {
+                if (safe == nullptr) return;
+                waitingForMind = false;
+                if (ok)
+                {
+                    brain->send (text, {}, mindSettings());
+                    if (! brain->busy()) setBusy (false);
+                    return;
+                }
+                append ("Sk@H", "My AI brain didn't start (" + error + "), so I'll use my quick rules for this one.", theme::colour::warning);
+                local->send (text);
+                if (! local->busy()) setBusy (false);
+            });
+            return;
+        }
+        local->send (text);
+        // the AI brain, offered once a chat while it isn't downloaded
+        if (! offeredBrain && settings.engine != "local" && skah::LocalMind::programPresent() && ! skah::LocalMind::installed()
+            && skah::LocalMind::get().state() != skah::LocalMind::State::downloading)
+        {
+            offeredBrain = true;
+            juce::Component::SafePointer<SkahPanel> safe (&owner);
+            juce::Timer::callAfterDelay (1500, [this, safe] {
+                if (safe == nullptr) return;
+                append ("Sk@H", "Tip: I'm in quick mode right now. Download my brain (free, 2.7 GB once; it runs on this Mac with no internet) "
+                                "and I'll understand anything you say, plan whole songs and work every part of the app: Settings > Download the brain.",
+                        theme::colour::textSecondary);
+            });
+        }
     }
 
     void textEditorReturnKeyPressed (juce::TextEditor&) override { submit(); }
@@ -337,13 +632,18 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
         showingSettings = show;
         if (show)
         {
-            musicEngineInfo.setText ("Music engine (songs and remixes): " + skah::MusicGen::about() + " Songs are saved in Music/Scattah Studio/Sk@H.", juce::dontSendNotification);
-            engineBox.setSelectedId (settings.engine == "claude" ? 2 : 1, juce::dontSendNotification);
-            keyField.setText (settings.apiKey, false);
+            qualityBox.setSelectedId ((int) skah::MusicGen::quality() + 1, juce::dontSendNotification);
+            musicEngineInfo.setText (skah::MusicGen::about() + " Songs are saved in Music/Scattah Studio/Sk@H.", juce::dontSendNotification);
+            engineBox.setSelectedId (settings.engine == "local" ? 3 : 1, juce::dontSendNotification);
+            brainBox.setSelectedId ((int) skah::LocalMind::tier() + 1, juce::dontSendNotification);
+            teachToggle.setToggleState (settings.teach, juce::dontSendNotification);
+            speakToggle.setToggleState (settings.speakAll, juce::dontSendNotification);
+            refreshBrainInfo();
+
             int index = 0;
             for (std::size_t i = 0; i < skah::modelChoices().size(); ++i)
                 if (settings.model == skah::modelChoices()[i].id) index = (int) i;
-            modelBox.setSelectedItemIndex (index, juce::dontSendNotification);
+            juce::ignoreUnused (index);
         }
         settingsView.setVisible (show);
         for (juce::Component* c : { (juce::Component*) &transcript, (juce::Component*) &input, (juce::Component*) &send,
@@ -355,7 +655,9 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
     void layout (juce::Rectangle<int> r)
     {
         r = r.reduced (16);
+        orb.setBounds (r.getX() - 4, r.getY() - 6, 64, 64);
         auto header = r.removeFromTop (30);
+        header.removeFromLeft (62);
         gear.setBounds (header.removeFromRight (84).reduced (0, 2));
         header.removeFromRight (6);
         newChat.setBounds (header.removeFromRight (90).reduced (0, 2));
@@ -369,7 +671,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
         ideaButton.setBounds (header.removeFromRight (82).reduced (0, 2));
         ideaButton.setVisible (! showingSettings);
         title.setBounds (header);
-        subtitle.setBounds (r.removeFromTop (22));
+        subtitle.setBounds (r.removeFromTop (22).withTrimmedLeft (62));
         r.removeFromTop (8);
         if (showingSettings)
         {
@@ -378,19 +680,31 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
             engineLabel.setBounds (s.removeFromTop (22));
             engineBox.setBounds (s.removeFromTop (32).withWidth (juce::jmin (440, s.getWidth())));
             s.removeFromTop (10);
-            keyHelp.setBounds (s.removeFromTop (72));
-            s.removeFromTop (8);
-            keyLabel.setBounds (s.removeFromTop (22));
-            keyField.setBounds (s.removeFromTop (34));
+            keyHelp.setBounds (s.removeFromTop (54));
+            s.removeFromTop (4);
+
             s.removeFromTop (6);
-            getKey.setBounds (s.removeFromTop (24).withWidth (320));
+
             s.removeFromTop (10);
-            modelLabel.setBounds (s.removeFromTop (22));
-            modelBox.setBounds (s.removeFromTop (32).withWidth (320));
-            s.removeFromTop (16);
-            auto buttons = s.removeFromTop (36);
+
             s.removeFromTop (14);
-            musicEngineInfo.setBounds (s.removeFromTop (60));
+            brainLabel.setBounds (s.removeFromTop (22));
+            {
+                auto row = s.removeFromTop (32);
+                brainBox.setBounds (row.removeFromLeft (juce::jmin (380, row.getWidth() - 170)));
+                row.removeFromLeft (8);
+                brainDownload.setBounds (row.withWidth (160));
+            }
+            brainInfo.setBounds (s.removeFromTop (40));
+            teachToggle.setBounds (s.removeFromTop (26));
+            speakToggle.setBounds (s.removeFromTop (26));
+            s.removeFromTop (10);
+            auto buttons = s.removeFromTop (36);
+            s.removeFromTop (12);
+            qualityLabel.setBounds (s.removeFromTop (22));
+            qualityBox.setBounds (s.removeFromTop (32).withWidth (juce::jmin (s.getWidth(), 560)));
+            s.removeFromTop (4);
+            musicEngineInfo.setBounds (s.removeFromTop (54));
             saveSettings.setBounds (buttons.removeFromLeft (110));
             buttons.removeFromLeft (8);
             cancelSettings.setBounds (buttons.removeFromLeft (110));
@@ -400,6 +714,9 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
         status.setBounds (bottom.removeFromTop (20));
         auto row = bottom.reduced (0, 4);
         auto buttons = row.removeFromRight (90);
+        talk.setBounds (row.removeFromLeft (64).reduced (0, 1));
+        talk.setVisible (! showingSettings);
+        row.removeFromLeft (8);
         send.setBounds (buttons.removeFromTop (row.getHeight() / 2).reduced (0, 1));
         stopButton.setBounds (buttons.reduced (0, 1));
         row.removeFromRight (8);
@@ -407,12 +724,13 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener
         r.removeFromBottom (8);
         if (starterButtons.getFirst() != nullptr && starterButtons.getFirst()->isVisible())
         {
-            auto pills = r.removeFromBottom (2 * 36 + 6);
-            auto line1 = pills.removeFromTop (36), line2 = pills.removeFromBottom (36);
-            for (int i = 0; i < starterButtons.size(); ++i)
+            const int lines = (starterButtons.size() + 1) / 2;
+            auto pills = r.removeFromBottom (lines * 36 + 6);
+            for (int l = 0; l < lines; ++l)
             {
-                auto& line = i < 2 ? line1 : line2;
-                starterButtons[i]->setBounds (line.removeFromLeft (line.getWidth() / (i % 2 == 0 ? 2 : 1)).reduced (3, 2));
+                auto line = pills.removeFromTop (36);
+                for (int k = 0; k < 2; ++k)
+                    if (auto* b = starterButtons[l * 2 + k]) b->setBounds (line.removeFromLeft (line.getWidth() / (k == 0 ? 2 : 1)).reduced (3, 2));
             }
             r.removeFromBottom (8);
         }

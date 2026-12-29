@@ -1,4 +1,5 @@
 #include "ui/SkahLocal.h"
+#include "core/MusicKnowledge.h"
 
 #include "ui/SkahMusic.h"
 
@@ -459,6 +460,10 @@ struct LocalBrain::Memory
     int lastIdeaPattern = -1;
     juce::var lastIdeaChannels;
     bool lastRemixLoose = false;
+    // Scattah Studio 0.6
+    std::vector<std::pair<juce::String, int>> plan; // the song's sections and their bars (empty: the usual 48 bars)
+    juce::var lastMix;                              // the last analyze_mix result ("fix the mix" applies it)
+    juce::String lastKnowledgeGenre;                // a genre just explained ("make one" builds it)
     int errors = 0;
     juce::String lastError;
 };
@@ -517,6 +522,16 @@ const std::vector<Alias>& styleAliases()
     return list;
 }
 
+// a 2026 genre or an artist from Sk@H's music notes (core/MusicKnowledge.h) the style table doesn't name
+const knowledge::Genre* knownGenre (const juce::String& n)
+{
+    const auto text = n.toStdString();
+    const auto* g = knowledge::findGenre (text);
+    if (g == nullptr)
+        if (const auto* a = knowledge::findArtist (text)) g = knowledge::genreById (a->genre);
+    return g;
+}
+
 // The first style named (and the words that named it)
 juce::String findStyle (const juce::String& n, juce::String* matched = nullptr)
 {
@@ -529,6 +544,13 @@ juce::String findStyle (const juce::String& n, juce::String* matched = nullptr)
                 best = a.style;
                 bestWord = w;
             }
+    // nothing in the table: Sk@H's 2026 notes (sexy drill, Afro house, speed garage, jerk, pluggnb, corridos...)
+    if (best.isEmpty())
+        if (const auto* g = knownGenre (n))
+        {
+            best = g->nearestStyle;
+            bestWord = g->name;
+        }
     if (matched != nullptr) *matched = bestWord;
     return best;
 }
@@ -691,6 +713,9 @@ Spec specFromMessage (const juce::String& n, const juce::String& style)
     readMoods (n, s);
     readSounds (n, s);
     if (const auto bpm = readTempo (n)) s.bpm = *bpm;
+    // a 2026 genre from the notes plays at its own tempo (speed garage 135, Afro house 122...), not its nearest style's
+    else if (const auto* g = knownGenre (n); g != nullptr && juce::String (g->nearestStyle) == s.style && juce::String (g->id) != s.style)
+        s.bpm = (g->bpmLo + g->bpmHi) / 2;
     int root = -1, minorFlag = -1;
     if (readKey (n, root, minorFlag))
     {
@@ -715,6 +740,51 @@ bool wantsBuild (const juce::String& n)
 {
     return hasAny (n, { "make", "create", "build", "cook", "cook up", "produce", "generate", "give me", "i want", "i need", "can you make", "beat", "beats",
                         "instrumental", "song", "track", "loop", "typebeat", "riddim", "new beat", "another beat", "start" });
+}
+
+// A song plan in the message: "intro 8, hook 16, verse 16 ..." or "8 bar intro, 16 bar hook" (two sections or more)
+std::vector<std::pair<juce::String, int>> parseStructure (const juce::String& n)
+{
+    static const std::vector<std::pair<const char*, const char*>> words { { "intro", "Intro" }, { "hook", "Hook" }, { "chorus", "Hook" }, { "drop", "Hook" },
+                                                                            { "verse", "Verse" }, { "bridge", "Bridge" }, { "breakdown", "Breakdown" },
+                                                                            { "break", "Breakdown" }, { "outro", "Outro" } };
+    juce::StringArray t;
+    t.addTokens (n, " ", "");
+    t.removeEmptyStrings();
+    std::vector<std::pair<juce::String, int>> out;
+    auto number = [&t] (int i) { return i >= 0 && i < t.size() && t[i].containsOnly ("0123456789") ? t[i].getIntValue() : 0; };
+    for (int i = 0; i < t.size(); ++i)
+    {
+        auto word = t[i].trimCharactersAtEnd ("0123456789s");
+        for (const auto& [w, name] : words)
+            if (word == w)
+            {
+                int bars = number (i + 1);
+                if (bars == 0 && (t[i - 1] == "bar" || t[i - 1] == "bars")) bars = number (i - 2);
+                if (bars == 0) bars = number (i - 1);
+                if (bars > 0) out.push_back ({ name, juce::jlimit (1, 64, bars) });
+                break;
+            }
+    }
+    if (out.size() < 2) out.clear();
+    return out;
+}
+
+std::vector<std::pair<juce::String, int>> defaultPlan()
+{
+    return { { "Intro", 8 }, { "Hook", 16 }, { "Verse", 16 }, { "Hook", 16 }, { "Bridge", 8 }, { "Hook", 16 }, { "Outro", 8 } };
+}
+
+juce::String planText (const std::vector<std::pair<juce::String, int>>& plan)
+{
+    juce::StringArray parts;
+    int total = 0;
+    for (const auto& [name, bars] : plan)
+    {
+        parts.add (name + " " + juce::String (bars));
+        total += bars;
+    }
+    return parts.joinIntoString (", ") + " (" + juce::String (total) + " bars)";
 }
 
 // ---- answers -----------------------------------------------------------------------------------------------------------
@@ -820,7 +890,11 @@ juce::String howToAnswer (const juce::String& question)
 
 LocalBrain::LocalBrain (ToolRunner runner, Callbacks cb) : run (std::move (runner)), callbacks (std::move (cb)), mem (std::make_unique<Memory>()) {}
 
-LocalBrain::~LocalBrain() { stopTimer(); }
+LocalBrain::~LocalBrain()
+{
+    *alive = false;
+    stopTimer();
+}
 
 void LocalBrain::say (const juce::String& text)
 {
@@ -892,6 +966,7 @@ void LocalBrain::timerCallback()
 
 void LocalBrain::finishTurn()
 {
+    if (waitingAsync) return; // (the long job ends the turn when it reports)
     stopRequested = false;
     if (callbacks.finished) callbacks.finished();
 }
@@ -1212,6 +1287,7 @@ void LocalBrain::handle (const juce::String& message)
 {
     auto& m = *mem;
     const auto n = normalise (message);
+    planThisTurn = false;
 
     // a flip still running
     if (m.flipRunning && hasAny (n, { "cancel", "stop" }))
@@ -1241,6 +1317,35 @@ void LocalBrain::handle (const juce::String& message)
         say (capabilities());
         return;
     }
+
+    // Sk@H's music notes: "what's hot in 2026", "what is sexy drill", "tell me about afro house", "how do i make a jerk beat"
+    {
+        const bool trends = hasAny (n, { "whats hot", "what is hot", "whats trending", "what is trending", "trending genres", "hot genres", "music trends", "trends",
+                                         "what's popular", "whats popular", "whats new in music", "what are people making", "sound of 2026", "sound of the year" });
+        const bool askGenre = hasAny (n, { "what is", "whats", "tell me about", "explain", "how do i make", "how to make", "how do you make", "describe", "teach me" })
+                              && ! hasAny (n, { "make me", "and make", "then make", "build me" });
+        if (trends)
+        {
+            say (juce::String (knowledge::trends2026()) + "\n\nWant me to cook one of them? Say \"make an Afro house beat\" or \"sexy drill beat\".");
+            return;
+        }
+        if (askGenre)
+            if (const auto* g = knowledge::findGenre (n.toStdString()); g != nullptr && ! (juce::String (g->id) == "trap" && hasAny (n, { "trap door" })))
+            {
+                say (juce::String (knowledge::lookup (n.toStdString())) + "\nSay \"make one\" and I'll build a " + juce::String (g->name) + " beat.");
+                mem->lastKnowledgeGenre = g->name;
+                return;
+            }
+    }
+    if (mem->lastKnowledgeGenre.isNotEmpty() && hasAny (n, { "make one", "build one", "make it", "cook one", "lets make one", "try it" }) && tokens.size() <= 5)
+    {
+        const auto genreName = mem->lastKnowledgeGenre;
+        mem->lastKnowledgeGenre = {};
+        handle ("make a " + genreName + " beat");
+        return;
+    }
+
+    if (handleProducerTools (message, n)) return;
 
     // ---- Scattah Studio 0.5: the Sk@H Music Engine, remixes, and Live-style audio tools --------------------------------
     {
@@ -1333,14 +1438,22 @@ void LocalBrain::handle (const juce::String& message)
             return;
         }
 
-        // a whole song from a prompt (Suno-style)
-        const bool songWords = hasAny (n, { "make a song", "make me a song", "write a song", "write me a song", "generate a song", "create a song", "full song",
-                                            "song about", "song with vocals", "with vocals", "sing", "singing", "suno", "ai song", "make a track with vocals",
-                                            "song for", "a song that", "make another song", "another song", "new song", "cook up a song" });
-        const bool songNoun = has (n, "song") && hasAny (n, { "make", "create", "generate", "write", "give me", "cook", "cook up", "instrumental", "produce", "i need", "i want" })
-                              && ! hasAny (n, { "export", "save", "play the song", "mix the song", "master the song", "master my song", "arrange the song", "my song" });
-        if (! howQ && (songWords || songNoun) && ! hasAny (n, { "autotune", "auto tune", "vocal chain", "tune my", "record" }))
+        // the music engine's quality
+        if (! howQ && hasAny (n, { "best quality", "max quality", "highest quality", "high quality", "better quality", "fast quality", "fast mode", "quality mode",
+                                   "music quality", "song quality", "xl model", "bigger model", "stronger model" }))
         {
+            const juce::String q = hasAny (n, { "fast", "quick", "faster" }) ? "fast"
+                                 : hasAny (n, { "best", "max", "highest", "xl", "strongest" }) ? "best" : "high";
+            const auto r = tool ("set_music_quality", obj ({ { "quality", q } }));
+            if (r.hasProperty ("error")) { say (r["error"].toString()); return; }
+            say ("Music engine set to " + r["about"].toString() + "."
+                 + ((bool) r["ready"] ? juce::String (" Its models are already here.") : juce::String (" I'll download its models (once) the next time you make a song or a remix."))
+                 + (q == "best" ? " Best wants 16 GB of memory; if your Mac has 8 GB, say \"high quality\"." : juce::String()));
+            return;
+        }
+
+        // the song's caption from the message: style, moods, sounds, the voice, what it's about
+        auto songCaption = [&] (bool& instrumentalOut) {
             juce::String caption;
             const auto style = findStyle (n);
             if (style.isNotEmpty()) caption << styleById (style).name;
@@ -1371,6 +1484,58 @@ void LocalBrain::handle (const juce::String& message)
                 topic = topic.trim();
                 if (topic.isNotEmpty()) caption << ", a song about " << topic;
             }
+            instrumentalOut = instrumental;
+            return caption;
+        };
+
+        // Scattah Studio 0.6: a whole song built around a sample, then split into stems (Suno's "add instrumental / vocals")
+        const bool sampleSongWords = hasAny (n, { "song from this sample", "song from my sample", "song from the sample", "song out of this", "song out of my", "song out of the",
+                                                  "into a song", "into a full song", "into a whole song", "song around", "sample to song", "full song with this", "full song from",
+                                                  "whole song from", "add vocals to", "put vocals on", "vocals on this", "vocals on my", "finish this sample", "complete this sample",
+                                                  "complete my sample", "finish my sample", "song with this sample", "song with my sample", "song with the sample", "song from it",
+                                                  "song out of it", "make it a song", "make it a full song", "turn it into a song" });
+        if (! howQ && sampleSongWords)
+        {
+            bool instrumental = false;
+            auto caption = songCaption (instrumental);
+            if (caption.isEmpty()) caption = "modern hip hop, punchy drums, deep bass, melodic, male sung vocals";
+            const bool stems = ! hasAny (n, { "no stems", "without stems", "dont split", "don't split" });
+            double seconds = 90.0;
+            {
+                juce::StringArray t;
+                t.addTokens (n, " ", "");
+                t.removeEmptyStrings();
+                for (int i = 0; i + 1 < t.size(); ++i)
+                    if (t[i].containsOnly ("0123456789.") && t[i].isNotEmpty())
+                    {
+                        if (t[i + 1].startsWith ("min")) seconds = t[i].getDoubleValue() * 60.0;
+                        else if (t[i + 1].startsWith ("sec")) seconds = t[i].getDoubleValue();
+                    }
+            }
+            const auto lowerMsg = message.toLowerCase();
+            juce::String lyrics;
+            if (auto at = lowerMsg.indexOf ("lyrics:"); at >= 0 && ! instrumental) lyrics = message.substring (at + 7).trim();
+            withClip ([this, caption, instrumental, stems, seconds, lyrics] (int clip) {
+                auto in = obj ({ { "clip", clip }, { "prompt", caption }, { "instrumental", instrumental }, { "stems", stems }, { "seconds", seconds } });
+                if (lyrics.isNotEmpty()) in.getDynamicObject()->setProperty ("lyrics", lyrics);
+                const auto r = tool ("sample_to_song", in);
+                if (r.hasProperty ("error")) say ("I couldn't start it: " + r["error"].toString());
+            }, "Pick the sample to build the song around (WAV, MP3, AIFF, FLAC).");
+            return;
+        }
+
+        // a whole song from a prompt (Suno-style)
+        const bool songWords = hasAny (n, { "make a song", "make me a song", "write a song", "write me a song", "generate a song", "create a song", "full song",
+                                            "song about", "song with vocals", "with vocals", "sing", "singing", "suno", "ai song", "make a track with vocals",
+                                            "song for", "a song that", "make another song", "another song", "new song", "cook up a song" });
+        const bool songNoun = has (n, "song") && hasAny (n, { "make", "create", "generate", "write", "give me", "cook", "cook up", "instrumental", "produce", "i need", "i want" })
+                              && ! hasAny (n, { "export", "save", "play the song", "mix the song", "master the song", "master my song", "arrange the song", "my song" });
+        const bool plannedBeat = planThisTurn && ! hasAny (n, { "vocals", "vocal", "sing", "singing", "sung", "lyrics", "voice", "suno" });
+        if (! howQ && (songWords || songNoun) && ! plannedBeat && ! hasAny (n, { "autotune", "auto tune", "vocal chain", "tune my", "record" }))
+        {
+            bool instrumental = false;
+            auto caption = songCaption (instrumental);
+            const auto lower = message.toLowerCase();
             if (caption.isEmpty()) caption = mem->lastSongPrompt.isNotEmpty() && hasAny (n, { "another", "again" }) ? mem->lastSongPrompt : juce::String ("catchy modern hip hop, punchy drums, melodic, male rap vocal");
             juce::var in = obj ({ { "prompt", caption }, { "instrumental", instrumental } });
             // lyrics written after "lyrics:"
@@ -2150,7 +2315,225 @@ void LocalBrain::handle (const juce::String& message)
         return;
     }
 
+    if (runAppAction (n)) return;
     say ("I didn't catch that one. " + capabilities());
+}
+
+// ---- Scattah Studio 0.6: song plans, listening to the mix, teach mode, the app's actions ------------------------------
+
+juce::String LocalBrain::lesson() const
+{
+    const auto& sty = styleById (mem->spec.style);
+    juce::String t;
+    t << "Do it yourself (teach mode):\n"
+      << "1. F6 opens the Channel Rack: the + at its bottom (or F8) adds an instrument; that's how the Kick, 808 and keys channels got there.\n"
+      << "2. Drums: click a channel's step buttons (each is a 16th note). Melodies, chords and the 808: select the channel and press F7 for the Piano Roll, draw with the pencil, right-click deletes.\n"
+      << "3. Each section is its own pattern: Patterns menu > New pattern (or the + by the pattern box on the toolbar).\n"
+      << "4. F5 Playlist: pick a pattern and click on a track to lay the song out; switch the toolbar from PAT to SONG to hear the whole thing.\n"
+      << "5. F9 Mixer: the faders set the balance (kick and 808 loudest, hats under them); the limiter on the Master keeps the peaks safe.\n"
+      << "Why it works: " << sty.name << " lives on " << sty.feel << "; the 808 plays the chords' roots, so the low end and the harmony agree.\n"
+      << "Try this: mute the hats (the green light on their channel) and bring them back after 4 bars. That drop-out is the oldest trick in the book.";
+    return t;
+}
+
+bool LocalBrain::runAppAction (const juce::String& n)
+{
+    static const char* verbs[] = { "open", "show", "hide", "close the", "toggle", "turn on", "turn off", "enable", "disable", "switch to", "go to", "bring up", "start the", "stop the" };
+    juce::String rest;
+    for (auto v : verbs)
+        if (n.startsWith (" " + juce::String (v) + " "))
+        {
+            rest = n.substring ((int) juce::String (v).length() + 2).trim();
+            break;
+        }
+    for (auto lead : { "the ", "my ", "a " })
+        if (rest.startsWith (lead)) rest = rest.substring ((int) std::strlen (lead));
+    if (rest.isEmpty() || rest.length() > 40) return false;
+    const auto found = tool ("find_action", obj ({ { "query", rest } }));
+    const auto* list = found["actions"].getArray();
+    if (list == nullptr || list->isEmpty()) return false;
+    juce::var pick;
+    for (const auto& a : *list)
+        if (! a.hasProperty ("available_now")) { pick = a; break; }
+    if (pick.isVoid()) pick = (*list)[0];
+    const auto r = tool ("run_action", obj ({ { "id", pick["id"] } }));
+    const auto where = pick["where"].toString(), keys = pick["keys"].toString();
+    if (r.hasProperty ("error"))
+    {
+        --mem->errors;
+        say ("\"" + pick["name"].toString() + "\" is in " + where + (keys.isNotEmpty() ? " (" + keys + ")" : juce::String()) + ". "
+             + (r["error"].toString().contains ("discard") ? "It can throw away work, so I'll leave that one to you." : r["error"].toString() + "."));
+        return true;
+    }
+    say ("Done: " + pick["name"].toString() + (where.isNotEmpty() ? " (" + where + (keys.isNotEmpty() ? ", " + keys : juce::String()) + ")" : juce::String()) + ".");
+    return true;
+}
+
+bool LocalBrain::handleProducerTools (const juce::String& message, const juce::String& n)
+{
+    auto& m = *mem;
+    juce::ignoreUnused (message);
+    const bool howQ = hasAny (n, { "how do i", "how to", "how can i", "where is", "where do i" });
+
+    // teach mode
+    if (hasAny (n, { "teach mode", "teaching mode", "teach me as you go", "teach me while you", "explain as you go", "explain what you do", "show me how you do it",
+                     "teach me how you", "explain each step" }))
+    {
+        teach = ! hasAny (n, { "off", "stop", "disable", "no more", "without" });
+        if (teachChanged) teachChanged (teach);
+        say (teach ? "Teach mode on. After each thing I build I'll show you how to do it by hand, and why it sounds good. Say \"teach mode off\" to stop."
+                   : "Teach mode off. Ask \"how do I...\" any time and I'll explain.");
+        return true;
+    }
+
+    // listening to the mix
+    const bool listen = hasAny (n, { "check my mix", "check the mix", "check my beat", "listen to my mix", "listen to the mix", "listen to it", "listen to my beat",
+                                     "listen to this", "how does it sound", "how does my mix sound", "how does the mix sound", "how does my beat sound", "hows my mix",
+                                     "how is my mix", "hows the mix", "mix feedback", "feedback on my", "rate my mix", "rate my beat", "analyze my mix", "analyse my mix",
+                                     "analyze the mix", "analyse the mix", "analyze mix", "is it too loud", "is my mix", "critique", "review my mix", "check again",
+                                     "listen again", "is it mixed", "does it slap" });
+    if (listen && ! howQ)
+    {
+        if (listenMix == nullptr) { say ("I can't listen from here: open Sk@H's window and ask again."); return true; }
+        if (callbacks.activity) callbacks.activity ("Listening to the mix");
+        waitingAsync = true;
+        std::weak_ptr<bool> weak = alive;
+        listenMix ([this, weak] (juce::var result, juce::String text) {
+            if (weak.expired() || ! *weak.lock()) return;
+            mem->lastMix = result;
+            if (teach && ! result.hasProperty ("error"))
+                text << "\n\nHow to check it yourself: the Mixer (F9) shows each track's level; the Master's limiter (Apex Limiter) has a loudness meter in LUFS. "
+                        "Rap and trap releases sit around -9 to -12 LUFS; keep the true peak under -1 dB. Solo the kick and the 808 together (the S buttons) to hear whether they fight.";
+            say (text);
+            waitingAsync = false;
+            finishTurn();
+        });
+        return true;
+    }
+
+    // fixing what the listen found
+    if (hasAny (n, { "fix the mix", "fix my mix", "fix it all", "fix those", "fix these", "fix them", "apply the fixes", "do the fixes", "fix that", "fix it for me", "fix the levels" }))
+    {
+        const auto* findings = m.lastMix["findings"].getArray();
+        if (findings == nullptr)
+        {
+            say ("Let me listen first: say \"check my mix\" and I'll tell you what I hear, then \"fix the mix\".");
+            return true;
+        }
+        auto fixes = std::make_shared<juce::StringArray>();
+        auto byHand = std::make_shared<juce::StringArray>();
+        bool master = false;
+        for (const auto& f : *findings)
+        {
+            const auto action = f["auto_fix"].toString(), channel = f["channel"].toString();
+            if (action == "master") master = true;
+            else if ((action.startsWith ("down") || action.startsWith ("up")) && channel.isNotEmpty())
+            {
+                const auto db = action.fromFirstOccurrenceOf (" ", false, false).getDoubleValue() * (action.startsWith ("down") ? -1.0 : 1.0);
+                queue ("Turning " + channel + (db < 0 ? " down" : " up"), [this, channel, db, fixes] {
+                    const auto session = tool ("get_session", obj ({}));
+                    if (const auto* list = session["channels"].getArray())
+                        for (const auto& c : *list)
+                            if (c["name"].toString() == channel)
+                            {
+                                const auto v = juce::jlimit (0.05, 1.0, (double) c["volume"] * std::pow (10.0, db / 20.0));
+                                if (! tool ("mix", obj ({ { "channel", c["channel"] }, { "volume", v } })).hasProperty ("error"))
+                                    fixes->add (channel + (db < 0 ? " down " : " up ") + juce::String (std::abs (db), 0) + " dB");
+                                return;
+                            }
+                });
+            }
+            else if (f["priority"].toString() != "3") byHand->add (f["fix"].toString());
+        }
+        if (master)
+            queue ("Mastering", [this, fixes] {
+                if (! tool ("master_it", obj ({ { "style", "loud" } })).hasProperty ("error")) fixes->add ("mastered it (loud, true peak under -1 dB)");
+            });
+        queue ({}, [this, fixes, byHand] {
+            juce::String t = fixes->isEmpty() ? juce::String ("Nothing there I can fix with the faders.") : "Fixed: " + fixes->joinIntoString (", ") + ".";
+            if (! byHand->isEmpty())
+            {
+                t << "\nBy hand (or ask me for each):";
+                for (int i = 0; i < juce::jmin (3, byHand->size()); ++i) t << "\n- " << (*byHand)[i];
+            }
+            t << "\nSay \"check again\" and I'll listen to the new version. Cmd+Z undoes it.";
+            mem->lastMix = juce::var();
+            say (t);
+        });
+        return true;
+    }
+
+    // a song plan: sections and bars ("intro 8, hook 16, verse 16 ..."), or "plan a song" (my usual plan)
+    auto plan = parseStructure (n);
+    const bool planWords = hasAny (n, { "plan a song", "plan me a song", "plan the song", "plan a beat", "plan out", "song plan", "song structure", "full structure",
+                                        "structure it", "arrange it like a song", "full arrangement", "with a bridge", "add a bridge", "longer song", "make it longer" });
+    if (plan.empty() && planWords && ! howQ) plan = defaultPlan();
+    if (! plan.empty() && ! howQ)
+    {
+        m.plan = plan;
+        planThisTurn = true;
+        const bool onlyArrange = m.built && findStyle (n).isEmpty() && ! hasAny (n, { "new beat", "another beat", "new song", "start over", "fresh" });
+        if (! onlyArrange)
+        {
+            say ("The plan: " + planText (plan) + ". Each section gets its own pattern (the intro stripped back, the hook with everything"
+                 + juce::String (std::any_of (plan.begin(), plan.end(), [] (const auto& x) { return x.first == "Bridge"; }) ? ", the bridge with the drums out" : "")
+                 + ", the verse lighter so a vocal fits).");
+            return false; // (the build goes on with the plan in memory: a new beat, or my questions first)
+        }
+        // re-arrange the beat that's there with the new plan
+        const bool melody = m.spec.melodySound.isNotEmpty();
+        for (const auto& [name, bars] : plan)
+        {
+            const bool there = std::any_of (m.sections.begin(), m.sections.end(), [&name = name] (const Section& x) { return x.name == name; });
+            if (there || (name != "Bridge" && name != "Breakdown")) continue;
+            m.sections.push_back (name == "Bridge" ? Section { "Bridge", -1, false, true, true, melody, false, 0, 0.85f }
+                                                   : Section { "Breakdown", -1, false, false, true, false, false, 0, 0.7f });
+            const auto i = m.sections.size() - 1;
+            queue ("Making the " + name + " pattern", [this, i] {
+                auto& sec = mem->sections[i];
+                const auto r = tool ("new_pattern", obj ({ { "name", juce::String ("Sk@H ") + sec.name }, { "bars", 4 } }));
+                if (r.hasProperty ("pattern")) sec.pattern = (int) r["pattern"];
+            });
+        }
+        juce::StringArray roles;
+        for (const auto& [role, ch] : m.channels) roles.add (role);
+        renderParts (roles);
+        queue ("Arranging the song", [this] {
+            auto& mm = *mem;
+            const bool clear = mm.arrangeStartBar == 0; // (the Playlist was empty before I built: it's all mine to re-arrange)
+            if (! clear)
+            {
+                int total = 0;
+                for (const auto& [name, bars] : mm.plan) total += bars;
+                mm.arrangeStartBar += 56;
+                juce::ignoreUnused (total);
+            }
+            juce::Array<juce::var> clips;
+            int bar = mm.arrangeStartBar;
+            for (const auto& [name, bars] : mm.plan)
+            {
+                int k = 0;
+                for (std::size_t i = 0; i < mm.sections.size(); ++i)
+                    if (mm.sections[i].name == name) k = (int) i;
+                for (int done = 0; done < bars; done += 4)
+                {
+                    if (mm.sections[(std::size_t) k].pattern >= 0)
+                        clips.add (obj ({ { "pattern", mm.sections[(std::size_t) k].pattern }, { "start_bar", bar }, { "bars", juce::jmin (4, bars - done) },
+                                          { "track", mm.arrangeTrack + k } }));
+                    bar += juce::jmin (4, bars - done);
+                }
+            }
+            tool ("arrange", obj ({ { "clips", clips }, { "clear_existing", clear } }));
+            if (mm.spec.around >= 0) tool ("loop_clip", obj ({ { "clip", mm.spec.around }, { "until_bar", bar } }));
+            tool ("play", obj ({ { "what", "song" } }));
+        });
+        queue ({}, [this, clear = m.arrangeStartBar == 0] {
+            say ("Re-arranged: " + planText (mem->plan) + (clear ? juce::String() : juce::String (", after the old arrangement on the Playlist"))
+                 + ". Playing it. Want another section, a longer hook, or \"check my mix\"?");
+        });
+        return true;
+    }
+    return false;
 }
 
 void LocalBrain::build (bool fresh)
@@ -2185,6 +2568,7 @@ void LocalBrain::build (bool fresh)
     if (s.melodySound == s.chordSound) s.melodySound = s.chordSound == "piano" ? "bell" : "piano";
 
     const bool newSet = fresh || ! m.built;
+    if (newSet && ! planThisTurn) m.plan.clear(); // (a new beat without a plan: the usual 48 bars)
     if (newSet)
     {
         m.channels.clear();
@@ -2293,6 +2677,15 @@ void LocalBrain::build (bool fresh)
             { "Verse", -1, true, true, true, false, false, -1, 0.8f },
             { "Outro", -1, false, false, true, melody, false, 0, 0.6f },
         };
+        // a planned song's extra sections: a bridge (drums out, the harmony and the melody carry it) and a breakdown
+        // (chords alone)
+        for (const auto& [name, bars] : m.plan)
+        {
+            const bool there = std::any_of (m.sections.begin(), m.sections.end(), [&name] (const Section& x) { return x.name == name; });
+            if (there) continue;
+            if (name == "Bridge") m.sections.push_back ({ "Bridge", -1, false, true, true, melody, false, 0, 0.85f });
+            else if (name == "Breakdown") m.sections.push_back ({ "Breakdown", -1, false, false, true, false, false, 0, 0.7f });
+        }
         for (std::size_t i = 0; i < m.sections.size(); ++i)
             queue ("Making the " + m.sections[i].name + " pattern", [this, i] {
                 auto& sec = mem->sections[i];
@@ -2342,20 +2735,28 @@ void LocalBrain::build (bool fresh)
     // the arrangement
     if (newSet)
         queue ("Arranging the song", [this] {
-            const int order[] = { 0, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 3 }; // Intro, Hook x2, Verse x2, Hook x2, Verse x2, Hook x2, Outro
+            // the plan's sections (or the usual Intro, Hook x2, Verse x2, Hook x2, Verse x2, Hook x2, Outro), 4 bars a clip
+            std::vector<std::pair<juce::String, int>> plan = mem->plan;
+            if (plan.empty()) plan = { { "Intro", 4 }, { "Hook", 8 }, { "Verse", 8 }, { "Hook", 8 }, { "Verse", 8 }, { "Hook", 8 }, { "Outro", 4 } };
             juce::Array<juce::var> clips;
             int bar = mem->arrangeStartBar;
-            for (auto k : order)
+            for (const auto& [name, bars] : plan)
             {
+                int k = 0;
+                for (std::size_t i = 0; i < mem->sections.size(); ++i)
+                    if (mem->sections[i].name == name) k = (int) i;
                 const auto& sec = mem->sections[(std::size_t) k];
-                if (sec.pattern >= 0)
-                    clips.add (obj ({ { "pattern", sec.pattern }, { "start_bar", bar }, { "bars", 4 }, { "track", mem->arrangeTrack + k } }));
-                bar += 4;
+                for (int done = 0; done < bars; done += 4)
+                {
+                    if (sec.pattern >= 0)
+                        clips.add (obj ({ { "pattern", sec.pattern }, { "start_bar", bar }, { "bars", juce::jmin (4, bars - done) }, { "track", mem->arrangeTrack + k } }));
+                    bar += juce::jmin (4, bars - done);
+                }
             }
             tool ("arrange", obj ({ { "clips", clips } }));
             // a beat around a sample: the sample plays under the whole arrangement
             if (mem->spec.around >= 0)
-                tool ("loop_clip", obj ({ { "clip", mem->spec.around }, { "until_bar", mem->arrangeStartBar + 48 } }));
+                tool ("loop_clip", obj ({ { "clip", mem->spec.around }, { "until_bar", bar } }));
         });
     queue ("Playing it", [this] { tool ("play", obj ({ { "what", "song" } })); });
 
@@ -2377,9 +2778,10 @@ void LocalBrain::build (bool fresh)
         if (sp.around >= 0)
             text << "\n- Built around \"" << mm.aroundName << "\": it's warped to the grid and loops under the whole song"
                  << (sp.noChords ? ", and it carries the harmony (say \"add chords\" for keys too)." : ".");
-        text << "\n- Arranged: Intro, Hook, Verse, Hook, Verse, Hook, Outro (48 bars). Playing now.";
+        text << "\n- Arranged: " << (mm.plan.empty() ? juce::String ("Intro, Hook, Verse, Hook, Verse, Hook, Outro (48 bars)") : planText (mm.plan)) << ". Playing now.";
         if (mm.errors > 0) text << "\n(Some steps didn't go through: " << mm.lastError << ")";
-        text << "\n\nWant the hats busier, the 808 louder, new chords, a new melody, or a different key? Cmd+Z undoes anything.";
+        text << "\n\nWant the hats busier, the 808 louder, new chords, a new melody, or a different key? Say \"check my mix\" and I'll listen to it. Cmd+Z undoes anything.";
+        if (teach) text << "\n\n" << lesson();
         mm.errors = 0;
         mm.built = true;
         say (text);

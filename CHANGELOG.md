@@ -3,6 +3,36 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [GitHub releases page](https://github.com/Ka1-S/LYNX-SHARE/releases).
 
+## Scattah Studio 0.6
+
+**Sk@H gets a brain, ears and a voice: a free AI producer that lives on your Mac.** No key, no account, no internet
+after the first downloads, and nothing you say or type leaves your computer.
+
+- **Sk@H's own AI brain, free.** An open AI model (Qwen3.5, Apache-2.0) runs inside Scattah Studio on your Mac through
+  llama.cpp. Sk@H understands plain talk, plans and builds whole songs, uses every one of its tools and explains what it
+  did. Standard (2.7 GB, any 8 GB Mac) or Smart (5.7 GB, 16 GB Macs), downloaded once from Settings. Sk@H is its own AI now: no outside AI service, no key, no account. Quick mode
+  (the built-in rules) is still there for instant simple requests and until the brain is downloaded.
+- **Sample to song, Suno-style.** "Make a full song out of this sample": the sample is looped to song length and
+  ACE-Step's song builder writes the whole track around it (drums, bass, keys, vocals and lyrics) in the sample's own
+  tempo and key, then splits it into stems on their own tracks, ready to mix. It uses the base music model (2.5 GB, once).
+- **Talk to Sk@H, and it talks back.** Press Talk (or click the disc) and just say it; Whisper (148 MB, once) hears you
+  on your Mac. Sk@H answers out loud with your Mac's voice. While it listens or speaks, the Sk@H disc spins and a glass
+  hologram glows out of its center, rippling with the voice.
+- **Sk@H listens to your mix.** "Check my mix": the song is rendered with a stem per channel and measured: loudness
+  (LUFS), true peak and clipping, the balance in five bands, stereo width and phase, what's too loud or buried, and the
+  kick and 808 fighting in the low end. You get the top findings with fixes; "fix the mix" applies the level fixes and
+  masters it, "check again" listens again.
+- **Knows 2026's music.** Sk@H's notes cover the genres producers are making now (Afro house, speed garage, sexy drill,
+  jerk, rage, pluggnb, botanica, corridos, amapiano and more) and the artists people name, with tempo, drums, bass,
+  harmony, sounds, vocals, mix and arrangement for each. "What's hot right now?", "what is sexy drill?", "beat like Cash
+  Cobain". Artists become a description of their sound for the music engine: it makes the style, never a copy.
+- **Plan whole songs.** "Plan a song", or give the structure ("intro 8, hook 16, verse 16, hook 16, bridge 8, hook 16,
+  outro 8"): Sk@H says the plan and builds it, with a bridge (drums out) and a breakdown when the plan has them. Say it
+  to a beat that's already built and it re-arranges it.
+- **Sk@H runs the app.** "Open the mixer", "turn on the metronome", "show the browser", "export stems": Sk@H finds the
+  command in the app's own menus and shortcuts and runs it (anything that could discard work, it leaves to you).
+- **Teach mode.** Sk@H explains each thing it builds: how to do it by hand (panels, keys, clicks) and why it sounds good.
+
 ## Scattah Studio 0.5
 
 **Sk@H becomes a songwriter and a sampler.** Everything runs on your own Mac, free, with no account.
@@ -12,6 +42,9 @@ The short version of each release. The full notes, with measurements, known issu
   MIT licensed, run by acestep.cpp inside the app) writes and sings it at your project's tempo and key, and drops it on
   the Playlist as an audio clip. Instrumental songs too. The model (3.3 GB) downloads once, after you agree; on an Intel
   Mac a one-minute song takes several minutes, and you can keep working while it cooks.
+- **Song quality: Fast, High or Best** (Sk@H's Settings, or say "best quality"). High, the new default on Macs with 8 GB
+  of memory, uses the engine's recommended models (the 4B songwriter and the full-detail music model) for much better
+  vocals, lyrics and song structure (~8 GB, downloaded once); Best adds the XL music model (~11 GB, 16 GB of memory).
 - **Send Sk@H a sample.** Drop an audio file on Sk@H's window: it lands on the Playlist with its tempo and key found, and
   Sk@H asks what to do with it.
   - "remix it as UK drill": an AI remix lined up under the original ("wilder" for a free take).

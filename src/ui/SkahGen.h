@@ -44,6 +44,11 @@ public:
     void remixClip (int clipIndex, acegen::RemixRequest);
     // A remix of a file: it goes on the Playlist first (the project follows its tempo when the Playlist is empty).
     void remixFile (const juce::File&, acegen::RemixRequest);
+    // Scattah Studio 0.6, sample to song: the clip's sample (-1: the last audio clip) is looped to the song's length and
+    // the engine writes a whole song around it (drums, bass, keys, vocals...: ACE-Step's "complete" on the base model),
+    // at the sample's tempo and key, on a new track from bar 1 (the sample's own clip is muted). With `stems` the song
+    // is then split into stems on their own tracks (vocals, drums, bass, other), ready to mix.
+    void sampleToSong (int clipIndex, acegen::SampleSongRequest, bool stems);
     // Stops the running job (the child process is ended at once).
     void cancel();
 
@@ -51,6 +56,10 @@ public:
     static juce::File programFolder();
     static bool programsPresent();
     static bool modelsInstalled();
+    // the quality level (saved beside the models; first time: by the computer's memory) and its one-line description
+    static acegen::Quality quality();
+    static void setQuality (acegen::Quality);
+    static juce::String qualityText (acegen::Quality);
     static juce::File modelFolder();
     // One line for the chat or Settings: "Ready", "Needs its 3.3 GB model (downloaded once)", "Not in this build"
     static juce::String about();
