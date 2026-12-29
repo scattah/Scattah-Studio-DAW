@@ -3,6 +3,31 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [GitHub releases page](https://github.com/Ka1-S/LYNX-SHARE/releases).
 
+## Scattah Studio 0.7.4
+
+**Sk@H's new home.** The Sk@H window is rebuilt as a futuristic AI console:
+- **The hologram.** Sk@H is now a huge glowing disc (the Scattah disc, full size and sharp) in the middle of its
+  window: tap it to talk. It spins (faster as it talks); its black centre glows in the disc's rainbow and holds a ring
+  of fine rainbow lines, a circular analyzer of Sk@H's real voice (measured from the speech as it plays, or from the
+  mic while it listens); its words show as a caption under it. "Show chat" brings the whole conversation back
+  ("Hologram" returns). (Fixed on the way: the disc was drawn faded, at the last glow colour's strength.)
+- Sk@H's name in neon with a live state chip: Online, Thinking, Listening, Speaking.
+- **"I SEE"**: a live bar of what Sk@H is watching in your session (tempo, channels, clips, the selected channel,
+  playing). Sk@H now gets that picture with every message you send, so it knows where you are without asking.
+- Answers on glass cards with a glowing neon edge; each step Sk@H takes is ticked off under its answer as it works,
+  the running one spinning. Your messages are glowing bubbles.
+- **Smart moves**: three buttons that change with your project (an empty project: make a beat, a song, flip a
+  sample; a beat with no drums: add drums; no 808: add an 808; a channel selected: make it darker; then check my
+  mix, a wavey vocal chain, arrange a full song, master it).
+- **Songs (like Suno's Create and Library).** "Songs" opens Sk@H's song studio: describe the song, tap styles from a
+  catalogue of 80+ tags (every genre Sk@H knows, plus moods, voices and sounds) or type your own, paste lyrics or let
+  Sk@H write them, pick instrumental and a length, press Create. Every song Sk@H has made is in your library, newest
+  first, each with its own disc cover, styles, length, tempo, key and vocals/instrumental: Play, Add to song, Remix
+  (into any new style), Song around it (a whole new song built around it), Show in Finder, Delete.
+- Idea Lab, Songs and Flip a sample get a row of their own.
+- Fixed: "make a song about NO LYRICS only instrumental" sent the music engine an empty, broken description; it now
+  makes a polished cinematic instrumental (and "no lyrics" counts as instrumental).
+
 ## Scattah Studio 0.7.3
 
 **Scattah's new look, the sarangi, and Sk@H gets its talent.**

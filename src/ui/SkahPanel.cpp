@@ -9,6 +9,9 @@
 #include "ui/SkahListen.h"
 #include "ui/SkahMind.h"
 #include "ui/SkahVoice.h"
+#include "ui/SkahChatView.h"
+#include "ui/SkahSongs.h"
+#include "engine/AudioEngine.h"
 #include "core/MusicKnowledge.h"
 #include "ui/SkahTools.h"
 #include "ui/Theme.h"
@@ -74,7 +77,20 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
     bool offeredBrain = false;
 
     juce::Label title, subtitle, status;
-    juce::TextEditor transcript, input;
+    skah::ChatView chat;   // 0.7.4: the conversation as glass cards (ui/SkahChatView.h)
+    juce::TextEditor input;
+    // 0.7.4: what Sk@H sees right now (tempo, channels, patterns, playing), and three moves it suggests from it
+    juce::String seeing, seeingForBrain;
+    juce::OwnedArray<Pill> smartChips;
+    int seeTick = 0;
+    juce::Rectangle<int> seeArea, titleArea, captionArea;
+    // 0.7.4: the hologram: Sk@H is a huge disc you tap to talk to, glowing as it speaks, its words as a caption under
+    // it; "Show chat" brings the whole conversation back
+    bool chatOpen = false;
+    // 0.7.4: Sk@H Songs (Suno's Create + Library), opened by "Songs"
+    std::unique_ptr<skah::SongsView> songs;
+    bool songsOpen = false;
+    juce::TextButton chatToggle { "Show chat" };
     juce::TextButton send { "Send" }, stopButton { "Stop" }, newChat { "New chat" }, gear { "Settings" }, flipButton { "Flip a sample" }, songButton { "Make a song" }, ideaButton { "Idea Lab" };
     juce::OwnedArray<Pill> starterButtons;
 
@@ -96,6 +112,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
     {
         voice = std::make_unique<skah::Voice> (e);
         orb.levelSource = [this] { return voice->level(); };
+        orb.spectrumSource = [this] () -> const std::array<float, 16>& { return voice->spectrum(); }; // (0.7.4: the real voice in the disc)
         orb.stateSource = [this] { return voice->speaking() ? 3 : (voice->listening() || voice->transcribing()) ? 2 : busy() ? 1 : 0; };
         orb.onClick = [this] { toggleTalk(); };
         orb.setTooltip ("Sk@H. Click to talk (or press Talk)");
@@ -274,45 +291,81 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
             });
         };
 
-        title.setText ("Sk@H", juce::dontSendNotification);
+        title.setText ({}, juce::dontSendNotification); // (0.7.4: drawn by the panel, in neon)
         title.setFont (theme::font (22.0f, true));
         title.setColour (juce::Label::textColourId, skahRed);
-        subtitle.setText ("Your producer: beats, whole songs, mix feedback, remixes, chops, lessons. Free, on your Mac.", juce::dontSendNotification);
+        subtitle.setText ("AI producer  \xc2\xb7  beats  \xc2\xb7  songs  \xc2\xb7  mixing  \xc2\xb7  vocals  \xc2\xb7  on your Mac", juce::dontSendNotification);
         subtitle.setFont (theme::font (13.0f));
         subtitle.setColour (juce::Label::textColourId, theme::colour::textSecondary);
         status.setFont (theme::font (12.5f));
         status.setColour (juce::Label::textColourId, theme::colour::textSecondary);
         for (auto* c : { &title, &subtitle, &status }) owner.addAndMakeVisible (c);
 
-        transcript.setMultiLine (true, true);
-        transcript.setReadOnly (true);
-        transcript.setScrollbarsShown (true);
-        transcript.setCaretVisible (false);
-        transcript.setFont (theme::font (15.0f));
-        transcript.setColour (juce::TextEditor::backgroundColourId, theme::colour::bg0);
-        transcript.setColour (juce::TextEditor::outlineColourId, theme::colour::border);
-        transcript.setTitle ("Sk@H conversation");
-        owner.addAndMakeVisible (transcript);
+        owner.addAndMakeVisible (chat);
+        chatToggle.setTooltip ("Show the whole conversation, or go back to the hologram");
+        chatToggle.onClick = [this] { chatOpen = ! chatOpen; chatToggle.setButtonText (chatOpen ? "Hologram" : "Show chat"); setBusy (busy()); };
+        owner.addAndMakeVisible (chatToggle);
+        for (int i = 0; i < 3; ++i)
+        {
+            auto* c = smartChips.add (new Pill ({}));
+            c->onClick = [this, c] { if (busy()) return; input.setText (c->getProperties()["say"].toString()); submit(); };
+            owner.addChildComponent (c);
+        }
 
         input.setMultiLine (true, true);
         input.setReturnKeyStartsNewLine (false); // (Return sends; Shift+Return makes a new line)
         input.setFont (theme::font (15.0f));
         input.setTextToShowWhenEmpty ("Describe it: style, artists, mood, tempo, sounds... (Return sends)", theme::colour::textDisabled);
         input.setTitle ("Message to Sk@H");
+        // 0.7.4: a dark glass field with a neon edge that lights up when you type
+        input.setColour (juce::TextEditor::backgroundColourId, theme::colour::bg0);
+        input.setColour (juce::TextEditor::outlineColourId, theme::colour::accent.withAlpha (0.45f));
+        input.setColour (juce::TextEditor::focusedOutlineColourId, theme::neonPartner());
+        input.setTextToShowWhenEmpty ("Talk to Sk@H: \"make it darker\", \"add an 808\", \"check my mix\"... (Return sends)", theme::colour::textDisabled);
         input.addListener (this);
         owner.addAndMakeVisible (input);
 
         send.setColour (juce::TextButton::buttonColourId, skahRed);
         send.onClick = [this] { submit(); };
         stopButton.onClick = [this] { brain->stop(); local->stop(); gen->cancel(); skah::LocalMind::get().cancel(); setStatus ("Stopping after this step..."); };
+        songButton.setButtonText ("Songs");
         songButton.onClick = [this] {
-            input.setText ("Make a song about ");
-            input.grabKeyboardFocus();
-            input.moveCaretToEnd();
-            append ("Sk@H", "Describe the song after \"about\": what it's about, the style, the voice (male / female, rap / sung) and a length if you like. "
-                            "Add \"instrumental\" for no vocals, or paste your own lyrics after \"lyrics:\". Then press Return.",
-                    theme::colour::textPrimary);
+            songsOpen = ! songsOpen;
+            songButton.setButtonText (songsOpen ? "Back to Sk@H" : "Songs");
+            if (songsOpen && songs != nullptr) songs->refresh();
+            setBusy (busy());
         };
+        songs = std::make_unique<skah::SongsView> (skah::SongsView::Hooks {
+            [this] { return gen->running(); },
+            [this] (acegen::SongRequest r) {
+                append ("You", "Create: " + juce::String (r.caption) + (r.instrumental ? " (instrumental)" : ""), theme::colour::textPrimary);
+                gen->song (r);
+            },
+            [this] (const juce::File& f, const juce::String& style) {
+                if (gen->running()) return;
+                acegen::RemixRequest r;
+                r.caption = knowledge::engineCaption (style.toStdString());
+                r.close = false;
+                r.strength = 0.45;
+                append ("You", "Remix \"" + f.getFileNameWithoutExtension() + "\" as " + style, theme::colour::textPrimary);
+                gen->remixFile (f, r);
+            },
+            [this] (const juce::File& f) {
+                if (gen->running()) return;
+                const auto clip = skah::placeSampleOnPlaylist (engine, f, true);
+                if (clip < 0) return;
+                acegen::SampleSongRequest r;
+                r.caption = "a full polished song built around this, drums, bass, keys, vocals";
+                r.seconds = 120.0;
+                append ("You", "Build a whole song around \"" + f.getFileNameWithoutExtension() + "\"", theme::colour::textPrimary);
+                gen->sampleToSong (clip, r, false);
+            },
+            [this] (const juce::File& f) {
+                if (skah::placeSampleOnPlaylist (engine, f, false) >= 0)
+                    append ("Sk@H", "It's on the Playlist, on its own track from bar 1.", theme::colour::textPrimary);
+            },
+            [this] (const juce::File& f) { engine.previewFile (f); } });
+        owner.addChildComponent (*songs);
         songButton.setColour (juce::TextButton::buttonColourId, theme::colour::bg4);
         songButton.setTooltip ("Sk@H Music Engine: a whole song with vocals (or instrumental) from a description, made on this computer");
         owner.addAndMakeVisible (songButton);
@@ -329,7 +382,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
         newChat.onClick = [this] {
             brain->newChat();
             local->newChat();
-            transcript.clear();
+            chat.clear();
             greet();
             setBusy (false);
         };
@@ -424,7 +477,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
         if (useMind()) skah::LocalMind::get().whenReady ([this, safe = juce::Component::SafePointer<SkahPanel> (&owner)] (bool ok, juce::String) {
             if (safe != nullptr && ok) warmUp();
         });
-        startTimer (500);
+        startTimer (100); // (0.7.4: 10 a second, for the live state chip and the eye; the slower work below counts ticks)
         juce::MessageManager::callAsync ([this, safe = juce::Component::SafePointer<SkahPanel> (&owner)] { if (safe != nullptr) updateHandsFree(); });
     }
 
@@ -496,7 +549,16 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
     void timerCallback() override
     {
         auto& mind = skah::LocalMind::get();
+        ++seeTick;
+        if (! showingSettings)
+        {
+            owner.repaint (titleArea.expanded (0, 6).withRight (titleArea.getX() + 190));
+            owner.repaint (seeArea);
+            if (busy()) owner.repaint (captionArea);
+        }
+        if (seeTick % 5 != 0) return; // (the rest: twice a second, as before)
         if (showingSettings) refreshBrainInfo();
+        if (seeTick % 15 == 0 && ! showingSettings) watchSession(); // (every 1.5 s)
         if (mind.state() == skah::LocalMind::State::downloading || mind.state() == skah::LocalMind::State::starting)
         {
             const auto st = mind.status();
@@ -551,48 +613,36 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
     void append (const juce::String& who, const juce::String& text, juce::Colour colour, bool speakIt = true)
     {
         if (speakIt && who == "Sk@H" && colour != theme::colour::textSecondary && (spokenTurn || settings.speakAll)) voice->speak (text);
-        transcript.moveCaretToEnd();
-        if (! transcript.isEmpty()) transcript.insertTextAtCaret ("\n\n");
-        transcript.setColour (juce::TextEditor::textColourId, who == "You" ? theme::colour::textSecondary : skahRed);
-        transcript.setFont (theme::font (14.0f, true));
-        transcript.insertTextAtCaret (who + "\n");
-        transcript.setColour (juce::TextEditor::textColourId, colour);
-        transcript.setFont (theme::font (15.0f));
-        transcript.insertTextAtCaret (text.trim());
-        transcript.moveCaretToEnd();
+        chat.endStreaming();
+        chat.add (who == "You" ? skah::ChatView::Kind::you
+                  : colour == theme::colour::warning ? skah::ChatView::Kind::warning
+                  : colour == theme::colour::textSecondary ? skah::ChatView::Kind::note : skah::ChatView::Kind::skah,
+                  text);
+        owner.repaint (captionArea);
     }
 
     // the brain's answer as it's written: one message that grows, then the final text in its place
     int streamStart = -1;
     void streamText (const juce::String& partial)
     {
-        if (streamStart < 0)
-        {
-            append ("Sk@H", {}, theme::colour::textPrimary, false);
-            streamStart = transcript.getTotalNumChars();
-        }
-        transcript.setHighlightedRegion ({ streamStart, transcript.getTotalNumChars() });
-        transcript.setColour (juce::TextEditor::textColourId, theme::colour::textPrimary);
-        transcript.setFont (theme::font (15.0f));
-        transcript.insertTextAtCaret (partial.trim());
-        transcript.moveCaretToEnd();
+        streamStart = 1;
+        chat.setStreaming (partial);
+        owner.repaint (captionArea);
     }
     void finishStream (const juce::String& text)
     {
         if (streamStart < 0) { append ("Sk@H", text, theme::colour::textPrimary); return; }
         streamText (text);
+        chat.endStreaming();
         streamStart = -1;
         if (spokenTurn || settings.speakAll) voice->speak (text);
     }
-    void endStream() { streamStart = -1; }
+    void endStream() { streamStart = -1; chat.endStreaming(); }
 
     void activity (const juce::String& what)
     {
-        transcript.moveCaretToEnd();
-        transcript.setColour (juce::TextEditor::textColourId, theme::colour::textDisabled);
-        transcript.setFont (theme::font (13.0f));
-        transcript.insertTextAtCaret ("\n  > " + what);
-        transcript.moveCaretToEnd();
+        chat.addStep (what);
+        owner.repaint (captionArea);
     }
 
     void setStatus (const juce::String& s) { status.setText (s, juce::dontSendNotification); }
@@ -605,6 +655,8 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
             workingPanels += busy ? 1 : -1;
             countedBusy = busy;
         }
+        chat.getProperties().set ("working", busy);
+        chat.repaint();
         send.setEnabled (! busy);
         stopButton.setEnabled (busy);
         input.setReadOnly (false);
@@ -620,7 +672,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
         owner.resized();
     }
 
-    bool transcriptIsJustTheGreeting() const { return transcript.getText().startsWith ("Sk@H") && ! transcript.getText().contains ("\nYou\n"); }
+    bool transcriptIsJustTheGreeting() const { return ! chat.hasYou(); }
 
     // the mic: listen, then send what was said
     void toggleTalk()
@@ -681,7 +733,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
         setBusy (true);
         if (useClaude())
         {
-            brain->send (text, {}, settings);
+            brain->send (text, seeingForBrain, settings);
             return;
         }
         if (useMind())
@@ -693,7 +745,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
                 waitingForMind = false;
                 if (ok)
                 {
-                    brain->send (text, {}, mindSettings());
+                    brain->send (text, seeingForBrain, mindSettings());
                     if (! brain->busy()) setBusy (false);
                     return;
                 }
@@ -741,7 +793,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
             juce::ignoreUnused (index);
         }
         settingsView.setVisible (show);
-        for (juce::Component* c : { (juce::Component*) &transcript, (juce::Component*) &input, (juce::Component*) &send,
+        for (juce::Component* c : { (juce::Component*) &chat, (juce::Component*) &input, (juce::Component*) &send,
                                     (juce::Component*) &stopButton, (juce::Component*) &newChat })
             c->setVisible (! show);
         setBusy (busy());
@@ -750,23 +802,33 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
     void layout (juce::Rectangle<int> r)
     {
         r = r.reduced (16);
-        orb.setBounds (r.getX() - 4, r.getY() - 6, 64, 64);
+        const auto holo = ! chatOpen && ! showingSettings;
+        if (! holo) orb.setBounds (r.getX() - 4, r.getY() - 6, 64, 64);
+        const auto indent = holo ? 0 : 62;
         auto header = r.removeFromTop (30);
-        header.removeFromLeft (62);
+        header.removeFromLeft (indent);
+        // 0.7.4: the name and its state on the left, Settings and New chat on the right; the big actions get a row of
+        // their own under what Sk@H sees
         gear.setBounds (header.removeFromRight (84).reduced (0, 2));
         header.removeFromRight (6);
         newChat.setBounds (header.removeFromRight (90).reduced (0, 2));
         header.removeFromRight (6);
-        flipButton.setBounds (header.removeFromRight (106).reduced (0, 2));
-        flipButton.setVisible (! showingSettings);
-        header.removeFromRight (6);
-        songButton.setBounds (header.removeFromRight (100).reduced (0, 2));
-        songButton.setVisible (! showingSettings);
-        header.removeFromRight (6);
-        ideaButton.setBounds (header.removeFromRight (82).reduced (0, 2));
-        ideaButton.setVisible (! showingSettings);
+        chatToggle.setBounds (header.removeFromRight (96).reduced (0, 2));
+        chatToggle.setVisible (! showingSettings);
         title.setBounds (header);
-        subtitle.setBounds (r.removeFromTop (22).withTrimmedLeft (62));
+        subtitle.setBounds (r.removeFromTop (22).withTrimmedLeft (indent));
+        seeArea = showingSettings ? juce::Rectangle<int>() : r.removeFromTop (26).withTrimmedLeft (indent).withTrimmedTop (4);
+        titleArea = title.getBounds();
+        if (! showingSettings)
+        {
+            r.removeFromTop (8);
+            auto actions = r.removeFromTop (32);
+            const auto w = actions.getWidth() / 3;
+            ideaButton.setBounds (actions.removeFromLeft (w).reduced (3, 1));
+            songButton.setBounds (actions.removeFromLeft (w).reduced (3, 1));
+            flipButton.setBounds (actions.reduced (3, 1));
+        }
+        for (auto* b : { &ideaButton, &songButton, &flipButton }) b->setVisible (! showingSettings);
         r.removeFromTop (8);
         if (showingSettings)
         {
@@ -806,6 +868,23 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
             cancelSettings.setBounds (buttons.removeFromLeft (110));
             return;
         }
+        if (songs != nullptr) songs->setVisible (songsOpen && ! showingSettings);
+        if (songsOpen && songs != nullptr)
+        {
+            // the Songs view takes the room; the chat's controls rest
+            for (juce::Component* c : { (juce::Component*) &chat, (juce::Component*) &input, (juce::Component*) &send, (juce::Component*) &stopButton,
+                                        (juce::Component*) &talk, (juce::Component*) &brainCta })
+                c->setVisible (false);
+            for (auto* p : starterButtons) p->setVisible (false);
+            for (auto* p : smartChips) p->setVisible (false);
+            if (holo) orb.setBounds ({});
+            captionArea = {};
+            status.setBounds (r.removeFromBottom (20));
+            songs->setBounds (r);
+            return;
+        }
+        for (juce::Component* c : { (juce::Component*) &input, (juce::Component*) &send, (juce::Component*) &stopButton })
+            c->setVisible (! showingSettings);
         auto bottom = r.removeFromBottom (78);
         status.setBounds (bottom.removeFromTop (20));
         auto row = bottom.reduced (0, 4);
@@ -818,6 +897,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
         row.removeFromRight (8);
         input.setBounds (row);
         r.removeFromBottom (8);
+        for (auto* p : starterButtons) p->setVisible (p->isVisible() && ! holo);
         if (starterButtons.getFirst() != nullptr && starterButtons.getFirst()->isVisible())
         {
             const int lines = (starterButtons.size() + 1) / 2;
@@ -835,7 +915,106 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
             brainCta.setBounds (r.removeFromBottom (40).reduced (40, 2));
             r.removeFromBottom (6);
         }
-        transcript.setBounds (r);
+        // the three smart moves, over the chat's foot
+        {
+            auto chips = r.removeFromBottom (34);
+            const auto visible = ! showingSettings && smartChips.getFirst() != nullptr && smartChips.getFirst()->getButtonText().isNotEmpty()
+                                 && ! (starterButtons.getFirst() != nullptr && starterButtons.getFirst()->isVisible());
+            for (int i = 0; i < smartChips.size(); ++i)
+            {
+                smartChips[i]->setVisible (visible && smartChips[i]->getButtonText().isNotEmpty());
+                smartChips[i]->setBounds (chips.removeFromLeft (chips.getWidth() / (smartChips.size() - i)).reduced (3, 3));
+            }
+            if (! visible) r.setHeight (r.getHeight() + 34);
+            else r.removeFromBottom (6);
+        }
+        chat.setVisible (! holo && ! showingSettings);
+        if (holo)
+        {
+            // the hologram fills the room: the disc as big as fits, its caption under it
+            captionArea = r.removeFromBottom (juce::jmin (110, r.getHeight() / 3));
+            const auto side = juce::jmax (120, juce::jmin (r.getWidth(), r.getHeight()));
+            orb.setBounds (juce::Rectangle<int> (side, side).withCentre (r.getCentre()));
+            chat.setBounds (r); // (kept laid out for when it opens)
+        }
+        else
+        {
+            captionArea = {};
+            chat.setBounds (r);
+        }
+    }
+
+    // --- 0.7.4: Sk@H watches the session: what it sees, and the moves that fit it --------------------------------------
+    void watchSession()
+    {
+        juce::var s;
+        try { s = tools.run ("get_session", juce::var (new juce::DynamicObject())); }
+        catch (...) { return; }
+        const auto bpm = (double) s["bpm"];
+        const auto playing = (bool) s["playing"];
+        const auto* channels = s["channels"].getArray();
+        const auto* patterns = s["patterns"].getArray();
+        const auto* clips = s["playlist_pattern_clips"].getArray();
+        const auto nChannels = channels != nullptr ? channels->size() : 0;
+        auto notes = 0;
+        if (patterns != nullptr)
+            for (const auto& p : *patterns) notes += (int) p["notes"];
+        const auto nClips = clips != nullptr ? clips->size() : 0;
+        auto hasVocal = false, hasDrums = false, has808 = false;
+        juce::StringArray names;
+        if (channels != nullptr)
+            for (const auto& c : *channels)
+            {
+                const auto n = c["name"].toString();
+                names.add (n);
+                const auto l = n.toLowerCase();
+                hasVocal |= l.contains ("vocal") || l.contains ("vox") || l.contains ("voice");
+                hasDrums |= l.contains ("kick") || l.contains ("snare") || l.contains ("hat") || l.contains ("drum") || l.contains ("clap");
+                has808 |= l.contains ("808") || l.contains ("bass");
+            }
+        const auto sel = engine.getSelectedChannel();
+        const auto selName = juce::isPositiveAndBelow (sel, names.size()) ? names[sel] : juce::String();
+        const auto dot = juce::String::fromUTF8 ("  \xc2\xb7  ");
+        seeing = juce::String (juce::roundToInt (bpm)) + " BPM" + dot + juce::String (nChannels) + " channels" + dot + juce::String (nClips) + " clips"
+                 + (selName.isNotEmpty() ? dot + "on " + selName : juce::String()) + (playing ? dot + "playing" : juce::String());
+        seeingForBrain = "studio right now: " + juce::String (bpm, 1) + " BPM, " + (playing ? "playing" : "stopped") + ", channels: "
+                         + (names.isEmpty() ? juce::String ("none") : names.joinIntoString (", ")) + "; " + juce::String (notes) + " notes in patterns, "
+                         + juce::String (nClips) + " clips on the Playlist" + (selName.isNotEmpty() ? "; selected channel: " + selName : juce::String());
+
+        // the moves: what a producer would do next with this session
+        struct Move { juce::String label, say; };
+        std::vector<Move> moves;
+        if (nChannels == 0 || notes == 0)
+        {
+            moves.push_back ({ "Make me a beat", "make a dark melodic trap beat at 140 bpm" });
+            moves.push_back ({ "Make a full song", "make a song about late nights in Toronto, dark R&B" });
+            moves.push_back ({ "Flip a sample", "flip a sample" });
+        }
+        else
+        {
+            if (! hasDrums) moves.push_back ({ "Add drums", "add hard trap drums that fit this" });
+            if (! has808) moves.push_back ({ "Add an 808", "add a sliding 808 that follows the chords" });
+            if (selName.isNotEmpty()) moves.push_back ({ "Make it darker", "make the " + selName + " darker and more spacey" });
+            moves.push_back ({ "Check my mix", "check my mix and tell me what to fix" });
+            if (hasVocal) moves.push_back ({ "Wavey vocal chain", "make my vocal wavey like nav" });
+            if (nClips < 3) moves.push_back ({ "Arrange a full song", "plan a full song from this with intro, hook, verse and outro" });
+            moves.push_back ({ "Master it", "master it loud and clean" });
+        }
+        auto changed = false;
+        for (int i = 0; i < smartChips.size(); ++i)
+        {
+            auto* c = smartChips[i];
+            const auto label = i < (int) moves.size() ? juce::String (moves[(std::size_t) i].label) : juce::String();
+            if (c->getButtonText() != label)
+            {
+                c->setButtonText (label);
+                c->getProperties().set ("say", i < (int) moves.size() ? moves[(std::size_t) i].say : juce::String());
+                c->setTooltip (i < (int) moves.size() ? "Ask Sk@H: \"" + moves[(std::size_t) i].say + "\"" : juce::String());
+                changed = true;
+            }
+        }
+        if (changed) owner.resized();
+        owner.repaint (seeArea);
     }
 };
 
@@ -916,9 +1095,106 @@ void SkahLogoButton::timerCallback()
 
 void SkahPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (theme::colour::bg2);
-    g.setColour (skahRed);
-    g.fillRect (getLocalBounds().removeFromTop (3));
+    // 0.7.4: Sk@H's room: a deep gradient, a halo of light behind the disc, a neon line on top
+    const auto r = getLocalBounds().toFloat();
+    const auto accent = theme::colour::accent, partner = theme::neonPartner();
+    g.setGradientFill (juce::ColourGradient (theme::colour::bg2.brighter (0.04f), r.getCentreX(), r.getY(), theme::colour::bg0, r.getCentreX(), r.getBottom(), false));
+    g.fillAll();
+    if (impl == nullptr) return;
+    // (no coloured blur behind the disc: the logo carries the light itself)
+    g.setGradientFill (juce::ColourGradient (accent, r.getX(), 0.0f, partner, r.getRight(), 0.0f, false));
+    g.fillRect (r.withHeight (2.0f));
+
+    // the name, in neon
+    if (! impl->titleArea.isEmpty())
+    {
+        auto t = impl->titleArea.toFloat();
+        juce::GlyphArrangement ga;
+        ga.addLineOfText (theme::font (24.0f, true), "Sk@H", t.getX(), t.getCentreY() + 8.0f);
+        juce::Path p;
+        ga.createPath (p);
+        g.setColour (accent.withAlpha (0.25f));
+        g.strokePath (p, juce::PathStrokeType (3.0f));
+        g.setGradientFill (juce::ColourGradient (accent.brighter (0.3f), t.getX(), t.getY(), partner, t.getX() + 70.0f, t.getBottom(), false));
+        g.fillPath (p);
+        // the state chip after it
+        const auto busy = impl->busy();
+        const auto listening = impl->voice != nullptr && (impl->voice->listening() || impl->voice->transcribing());
+        const auto speaking = impl->voice != nullptr && impl->voice->speaking();
+        const auto mindOn = skah::LocalMind::installed();
+        const auto label = speaking ? "SPEAKING" : listening ? "LISTENING" : busy ? "THINKING" : mindOn ? "ONLINE" : "QUICK MODE";
+        const auto chip = juce::Rectangle<float> (t.getX() + 74.0f, t.getCentreY() - 9.0f, 96.0f, 18.0f);
+        const auto live = busy || listening || speaking;
+        g.setColour ((live ? partner : accent).withAlpha (0.16f));
+        g.fillRoundedRectangle (chip, 9.0f);
+        g.setColour ((live ? partner : accent).withAlpha (0.6f));
+        g.drawRoundedRectangle (chip.reduced (0.5f), 9.0f, 1.0f);
+        const auto pulse = 0.55f + 0.45f * std::sin ((float) juce::Time::getMillisecondCounter() / 180.0f);
+        g.setColour ((live ? partner : juce::Colour (0xff36e39a)).withAlpha (live ? pulse : 1.0f));
+        g.fillEllipse (chip.getX() + 7.0f, chip.getCentreY() - 3.0f, 6.0f, 6.0f);
+        g.setFont (theme::font (10.5f, true));
+        g.setColour (theme::colour::textPrimary);
+        g.drawText (label, chip.withTrimmedLeft (17.0f), juce::Justification::centredLeft);
+    }
+
+    // the hologram's caption: Sk@H's newest words, and the step it's on
+    if (! impl->captionArea.isEmpty())
+    {
+        auto a = impl->captionArea.toFloat().reduced (10.0f, 4.0f);
+        const auto step = impl->busy() ? impl->chat.lastStep() : juce::String();
+        if (step.isNotEmpty())
+        {
+            auto row = a.removeFromBottom (22.0f);
+            g.setFont (theme::font (13.0f));
+            const auto tw = g.getCurrentFont().getStringWidthFloat (step) + 22.0f;
+            auto line = row.withSizeKeepingCentre (juce::jmin (row.getWidth(), tw), row.getHeight());
+            const auto icon = line.removeFromLeft (16.0f).withSizeKeepingCentre (11.0f, 11.0f);
+            juce::Path arc;
+            arc.addCentredArc (icon.getCentreX(), icon.getCentreY(), 5.0f, 5.0f, (float) juce::Time::getMillisecondCounter() / 120.0f, 0.0f, 4.2f, true);
+            g.setColour (partner);
+            g.strokePath (arc, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            line.removeFromLeft (6.0f);
+            g.setColour (theme::colour::textSecondary);
+            g.drawText (step, line, juce::Justification::centredLeft, true);
+            a.removeFromBottom (4.0f);
+        }
+        auto words = impl->chat.lastSkah();
+        if (words.length() > 260) words = words.substring (0, 257).trimEnd() + "...";
+        if (words.isNotEmpty())
+        {
+            juce::AttributedString text;
+            text.setJustification (juce::Justification::centredTop);
+            text.setWordWrap (juce::AttributedString::byWord);
+            text.append (words, theme::font (16.0f), theme::colour::textPrimary);
+            juce::TextLayout layout;
+            layout.createLayout (text, a.getWidth());
+            layout.draw (g, a.withHeight (juce::jmin (a.getHeight(), layout.getHeight())));
+        }
+    }
+
+    // what Sk@H sees in the session right now
+    if (! impl->seeArea.isEmpty() && impl->seeing.isNotEmpty())
+    {
+        auto a = impl->seeArea.toFloat();
+        g.setColour (theme::colour::bg0.withAlpha (0.7f));
+        g.fillRoundedRectangle (a, 8.0f);
+        g.setGradientFill (juce::ColourGradient (accent.withAlpha (0.45f), a.getX(), 0.0f, partner.withAlpha (0.2f), a.getRight(), 0.0f, false));
+        g.drawRoundedRectangle (a.reduced (0.5f), 8.0f, 1.0f);
+        auto inner = a.reduced (10.0f, 0.0f);
+        // an eye: a lens with a pupil that tracks across while it plays
+        const auto eye = inner.removeFromLeft (18.0f).withSizeKeepingCentre (16.0f, 9.0f);
+        g.setColour (partner.withAlpha (0.85f));
+        g.drawEllipse (eye, 1.2f);
+        const auto look = std::sin ((float) juce::Time::getMillisecondCounter() / 700.0f) * 3.0f;
+        g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre ({ eye.getCentreX() + look, eye.getCentreY() }));
+        inner.removeFromLeft (8.0f);
+        g.setFont (theme::font (12.0f, true));
+        g.setColour (partner.brighter (0.2f));
+        g.drawText ("I SEE", inner.removeFromLeft (44.0f), juce::Justification::centredLeft);
+        g.setFont (theme::font (12.5f));
+        g.setColour (theme::colour::textSecondary);
+        g.drawText (impl->seeing, inner, juce::Justification::centredLeft, true);
+    }
 }
 
 void SkahPanel::resized()

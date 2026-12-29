@@ -1480,9 +1480,9 @@ void LocalBrain::handle (const juce::String& message)
             readSounds (n, probe);
             if (! probe.moods.isEmpty()) caption << (caption.isEmpty() ? "" : ", ") << probe.moods.joinIntoString (", ");
             for (const auto& snd : { probe.chordSound, probe.melodySound })
-                if (snd.isNotEmpty()) caption << ", " << snd;
+                if (snd.isNotEmpty()) caption << (caption.isEmpty() ? "" : ", ") << snd;
             // the voice
-            const bool instrumental = hasAny (n, { "instrumental", "no vocals", "without vocals", "no singing", "beat only", "no voice" });
+            const bool instrumental = hasAny (n, { "instrumental", "no vocals", "without vocals", "no singing", "beat only", "no voice", "no lyrics", "without lyrics" });
             juce::String voice;
             if (! instrumental)
             {
@@ -1499,10 +1499,16 @@ void LocalBrain::handle (const juce::String& message)
                 auto topic = message.substring (aboutAt + 7);
                 for (auto stop : { ",", ".", ";", " with ", " like ", "\n" })
                     if (auto at = topic.toLowerCase().indexOf (stop); at > 0) topic = topic.substring (0, at);
-                topic = topic.trim();
-                if (topic.isNotEmpty()) caption << ", a song about " << topic;
+                // (0.7.4: "no lyrics, only instrumental" says how, not what it's about)
+                for (auto how : { "no lyrics", "without lyrics", "only instrumental", "instrumental only", "instrumental", "no vocals", "without vocals",
+                                  "no singing", "beat only", "no voice" })
+                    topic = topic.replace (how, "", true);
+                topic = topic.trim().trimCharactersAtStart (",.;- ").trimCharactersAtEnd (",.;- ").trim();
+                if (topic.length() > 1) caption << (caption.isEmpty() ? "" : ", ") << "a song about " << topic;
             }
             instrumentalOut = instrumental;
+            if (caption.trim().isEmpty()) // (0.7.4: nothing said about the style: a polished modern default, not an empty prompt)
+                caption = instrumental ? "modern cinematic melodic instrumental, dark and wavey, hard drums, polished mix" : "modern melodic hip hop song, catchy hook, polished mix";
             return caption;
         };
 
