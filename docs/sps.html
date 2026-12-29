@@ -47,10 +47,8 @@ section{padding:100px max(5vw,16px);max-width:1400px;margin:0 auto}
 .sh p{margin:0;max-width:30em;color:var(--dim);font-size:17px}
 
 .screen{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:40px;align-items:center}
-.handheld{position:relative;border-radius:40px;padding:26px 74px;background:linear-gradient(160deg,#2a2630,#0f0d12 55%,#1d1a21);border:1px solid #000;box-shadow:inset 0 1px 0 #6a6570,0 40px 90px -30px #000,0 0 60px -20px #e8203f66}
-.handheld::before,.handheld::after{content:"";position:absolute;top:50%;width:38px;height:38px;border-radius:50%;transform:translateY(-50%);background:radial-gradient(circle at 35% 35%,#5a5662,#1a171d);box-shadow:inset 0 1px 0 #8a8590}
-.handheld::before{left:20px}.handheld::after{right:20px;background:radial-gradient(circle at 35% 35%,#ff8fa4,#b8102c)}
-.handheld video,.handheld img{display:block;width:100%;aspect-ratio:480/272;border-radius:6px;border:2px solid #000;background:#000;image-rendering:pixelated}
+.handheld{position:relative;width:100%;aspect-ratio:1303/595;background:url(sps/sps-device.png) center/100% 100% no-repeat;filter:drop-shadow(0 40px 60px #000) drop-shadow(0 0 50px #e8203f40)}
+.handheld video{position:absolute;left:23.4%;top:12.8%;width:54.1%;height:66.9%;object-fit:cover;border-radius:3px;background:#000}
 .screen ul{list-style:none;padding:0;margin:0;display:grid;gap:14px}
 .screen li{padding:16px 18px;border-radius:14px;background:#140a10;border:1px solid var(--line)}
 .screen li b{display:block;font-size:17px;margin-bottom:2px}.screen li span{color:var(--dim);font-size:15px}
@@ -62,6 +60,9 @@ section{padding:100px max(5vw,16px);max-width:1400px;margin:0 auto}
 
 .feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
 .feats div{border-radius:16px;padding:22px;background:linear-gradient(180deg,#1e1318,#0f090c);border:1px solid var(--line);box-shadow:inset 0 1px 0 #ffffff12}
+.feats img{display:block;width:calc(100% + 44px);margin:-22px -22px 18px;aspect-ratio:480/272;image-rendering:auto;border-bottom:1px solid var(--line);transition:transform .25s}
+.feats a:hover img{transform:scale(1.03)}
+.feats div{overflow:hidden}
 .feats b{display:block;font-size:19px;margin-bottom:6px}.feats p{margin:0;color:var(--dim);font-size:15px}
 .feats i{display:block;font:800 italic 30px Saira,sans-serif;font-stretch:125%;color:var(--hot);margin-bottom:6px;text-shadow:0 0 14px #e8203f88}
 
@@ -74,7 +75,7 @@ code{font:500 14px 'JetBrains Mono',monospace;background:#000;border:1px solid #
 .note{margin-top:30px;padding:18px 20px;border-radius:14px;border:1px dashed #6a3341;color:var(--dim)}
 footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:28px max(5vw,16px);border-top:1px solid #2a1218;font-size:14px;color:#c9aeb3}
 footer .n{font:400 20px Anton,Impact,sans-serif;color:var(--ink)}
-@media(max-width:900px){.screen{grid-template-columns:minmax(0,1fr)}.handheld{padding:16px 46px;border-radius:26px}.handheld::before,.handheld::after{width:24px;height:24px}.handheld::before{left:12px}.handheld::after{right:12px}}
+@media(max-width:900px){.screen{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -95,9 +96,9 @@ footer .n{font:400 20px Anton,Impact,sans-serif;color:var(--ink)}
 </header>
 
 <section id="inside">
-  <div class="sh"><h2 class="y2k">The studio in your hands</h2><p>Every screen below is the real app, captured at the PSP's native 480 × 272.</p></div>
+  <div class="sh"><h2 class="y2k">The studio in your hands</h2><p>SPS-PSP</p></div>
   <div class="screen">
-    <div class="handheld"><video src="sps/sps-title.mp4" autoplay muted loop playsinline poster="sps/shot-rack.png" aria-label="The SPS title screen"></video></div>
+    <div class="handheld" role="img" aria-label="SPS on a handheld"><video src="sps/sps-title.mp4" autoplay muted loop playsinline poster="sps/shot-rack.png" aria-label="The SPS title screen"></video></div>
     <ul>
       <li><b>Neon step pads</b><span>Program drums on glossy pads that glow brighter the harder the hit.</span></li>
       <li><b>Chords + melody</b><span>Pick a key and scale, then write melodies, chord progressions, basslines and arps in one press.</span></li>
@@ -120,17 +121,17 @@ footer .n{font:400 20px Anton,Impact,sans-serif;color:var(--ink)}
 <section>
   <div class="sh"><h2 class="y2k">What's inside</h2><p>Made from scratch for SPS, and all yours to use in your beats.</p></div>
   <div class="feats">
-    <div><i>9</i><b>Drum kits</b><p>Trap, Drill, Boom Bap, World Percussion, Jersey Club, Afrobeats, R&amp;B, House and Lo-Fi. 16 sounds each.</p></div>
-    <div><i>4</i><b>Sound banks</b><p>Scattah Synths 1 and 2, Scattah Acoustic and the 128 General MIDI sounds, across the whole keyboard.</p></div>
-    <div><i>13</i><b>Effect plug-ins</b><p>Filter, Drive, Lo-Fi, Chorus, Phaser, Compressor, Widener, Tremolo, Delay, Flanger, Limiter, Exciter, Tone EQ.</p></div>
-    <div><i>5</i><b>Instruments</b><p>Sampler with Slicer, Synth with super saw, Wave Draw, Prism wavetable synth and Quadrosphere.</p></div>
-    <div><i>Y2K</i><b>Chrome and crimson</b><p>Chrome bars, neon pads, glossy notes and clips, chrome knobs. Built for the PSP's screen.</p></div>
-    <div><i>USB</i><b>Your own sounds</b><p>SELECT › USB, then drop WAVs in <code>samples</code> and kit folders in <code>kits</code>. They show up at the top of the browser.</p></div>
+    <div><a href="sps/inside-kits.png" target="_blank" rel="noopener" aria-label="See the full screen"><img src="sps/inside-kits.png" alt="The SPS browser listing its 9 drum kits" loading="lazy"></a><i>9</i><b>Drum kits</b><p>Trap, Drill, Boom Bap, World Percussion, Jersey Club, Afrobeats, R&amp;B, House and Lo-Fi. 16 sounds each.</p></div>
+    <div><a href="sps/inside-banks.png" target="_blank" rel="noopener" aria-label="See the full screen"><img src="sps/inside-banks.png" alt="The General MIDI sound bank in the SPS browser" loading="lazy"></a><i>4</i><b>Sound banks</b><p>Scattah Synths 1 and 2, Scattah Acoustic and the 128 General MIDI sounds, across the whole keyboard.</p></div>
+    <div><a href="sps/inside-fx.png" target="_blank" rel="noopener" aria-label="See the full screen"><img src="sps/inside-fx.png" alt="The Filter plug-in open on a mixer insert" loading="lazy"></a><i>13</i><b>Effect plug-ins</b><p>Filter, Drive, Lo-Fi, Chorus, Phaser, Compressor, Widener, Tremolo, Delay, Flanger, Limiter, Exciter, Tone EQ.</p></div>
+    <div><a href="sps/inside-instruments.png" target="_blank" rel="noopener" aria-label="See the full screen"><img src="sps/inside-instruments.png" alt="The Prism wavetable synth editor" loading="lazy"></a><i>5</i><b>Instruments</b><p>Sampler with Slicer, Synth with super saw, Wave Draw, Prism wavetable synth and Quadrosphere.</p></div>
+    <div><a href="sps/inside-y2k.png" target="_blank" rel="noopener" aria-label="See the full screen"><img src="sps/inside-y2k.png" alt="The channel rack playing, with glowing step pads" loading="lazy"></a><i>Y2K</i><b>Chrome and crimson</b><p>Chrome bars, neon pads, glossy notes and clips, chrome knobs. Built for the PSP's screen.</p></div>
+    <div><a href="sps/inside-usb.png" target="_blank" rel="noopener" aria-label="See the full screen"><img src="sps/inside-usb.png" alt="Imported samples in the SPS browser" loading="lazy"></a><i>USB</i><b>Your own sounds</b><p>SELECT › USB, then drop WAVs in <code>samples</code> and kit folders in <code>kits</code>. They show up at the top of the browser.</p></div>
   </div>
 </section>
 
 <section id="install">
-  <div class="sh"><h2 class="y2k">Install in a minute</h2><p>You need a PSP that runs homebrew (custom firmware) or a PS Vita with VitaShell. PPSSPP works too.</p></div>
+  <div class="sh"><h2 class="y2k">Install instructions</h2><p>You need a PSP that runs homebrew (custom firmware) or a PS Vita with VitaShell. PPSSPP works too.</p></div>
   <div class="steps">
     <div><b>Download</b><p>Get <code>SPS-&lt;version&gt;.zip</code> for PSP, or <code>SPS.vpk</code> for Vita, from the releases page.</p></div>
     <div><b>Copy it over</b><p>PSP: copy the <code>PSP</code> folder to the top of the Memory Stick. Vita: copy the .vpk to <code>ux0:</code> and install it in VitaShell.</p></div>
