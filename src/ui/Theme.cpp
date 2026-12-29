@@ -248,6 +248,15 @@ void fillRounded (juce::Graphics& g, juce::Rectangle<float> r, float corner, juc
     fillRoundRect (g, r, corner, c);
 }
 
+// --- 0.7: the glass look's pieces ------------------------------------------------------------------------------------
+// (gradients between the accent and its neon partner, light from above, glows)
+juce::ColourGradient neonGradient (juce::Rectangle<float> r, float alpha = 1.0f, bool vertical = false)
+{
+    const auto a = colour::accent.withMultipliedAlpha (alpha), b = neonPartner().withMultipliedAlpha (alpha);
+    return vertical ? juce::ColourGradient (b, r.getCentreX(), r.getY(), a, r.getCentreX(), r.getBottom(), false)
+                    : juce::ColourGradient (a, r.getX(), r.getCentreY(), b, r.getRight(), r.getCentreY(), false);
+}
+
 void outlineRounded (juce::Graphics& g, juce::Rectangle<float> r, float corner, juce::Colour c, float thickness = 1.0f)
 {
     g.setColour (c);
@@ -584,6 +593,60 @@ void fillLaunchTriangle (juce::Graphics& g, juce::Rectangle<float> a, juce::Colo
 // rounded rectangle as one GPU primitive), so these drew five fills per keycap and a new path geometry per plate there
 // — the rack's whole frame on Thief 10 → 22 ms (--paintbench, Windows); as the knobs and triangles, they are Direct2D
 // bitmaps there now (Linux unchanged: both switches are the same there).
+juce::Colour neonPartner()
+{
+    const auto a = colour::accent;
+    // the accent's hue moved a step towards violet, the Y2K glow (Scattah red -> hot pink-magenta, cyan -> blue-violet,
+    // violet itself -> pink), bright and saturated
+    const auto h = a.getHue();
+    constexpr auto violet = 0.78f;
+    auto d = violet - h;
+    if (d > 0.5f) d -= 1.0f;
+    if (d < -0.5f) d += 1.0f;
+    const auto step = std::abs (d) < 0.06f ? 0.1f : juce::jlimit (-0.14f, 0.14f, d);
+    return a.withRotatedHue (step).withSaturation (juce::jmax (0.7f, a.getSaturation())).withBrightness (juce::jmax (0.95f, a.getBrightness()));
+}
+
+void drawGlow (juce::Graphics& g, juce::Rectangle<float> r, float radiusPx, juce::Colour colour, float strength)
+{
+    for (int i = 4; i >= 1; --i)
+    {
+        const auto grow = (float) i * 1.6f;
+        g.setColour (colour.withMultipliedAlpha (0.07f * strength * (float) (5 - i)));
+        g.fillRoundedRectangle (r.expanded (grow), radiusPx + grow);
+    }
+}
+
+void drawGlassPlate (juce::Graphics& g, juce::Rectangle<float> r, float radiusPx, juce::Colour base, bool lit, bool hover)
+{
+    if (r.isEmpty()) return;
+    if (lit) drawGlow (g, r, radiusPx, colour::accent, hover ? 1.2f : 0.9f);
+    // the body: lit glass is the neon gradient, resting glass a smoky gradient of the plate's colour
+    if (lit)
+    {
+        auto grad = neonGradient (r, 1.0f, false);
+        grad.addColour (0.5, colour::accent.interpolatedWith (neonPartner(), 0.35f));
+        g.setGradientFill (grad);
+    }
+    else
+        g.setGradientFill (juce::ColourGradient (base.brighter (hover ? 0.32f : 0.2f), r.getCentreX(), r.getY(), base.darker (0.35f), r.getCentreX(), r.getBottom(), false));
+    g.fillRoundedRectangle (r, radiusPx);
+    // the highlight: a band of light across the top half
+    const auto top = r.withHeight (r.getHeight() * 0.48f).reduced (1.0f, 1.0f);
+    if (! top.isEmpty())
+    {
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (lit ? 0.34f : 0.12f), top.getCentreX(), top.getY(),
+                                                 juce::Colours::white.withAlpha (0.0f), top.getCentreX(), top.getBottom(), false));
+        g.fillRoundedRectangle (top, juce::jmax (0.0f, radiusPx - 1.0f));
+    }
+    // the rim of light: neon when lit or hovered, a faint glass edge at rest
+    if (lit || hover)
+        g.setGradientFill (neonGradient (r, lit ? 0.95f : 0.7f));
+    else
+        g.setColour (juce::Colours::white.withAlpha (0.09f));
+    g.drawRoundedRectangle (r.reduced (0.5f), radiusPx, 1.0f);
+}
+
 void drawKeycap (juce::Graphics& g, juce::Rectangle<int> r, juce::Colour fill, bool lit)
 {
     if (r.isEmpty() || ! g.clipRegionIntersects (r))
@@ -599,6 +662,30 @@ void drawKeycap (juce::Graphics& g, juce::Rectangle<int> r, juce::Colour fill, b
                 k.setColour (fill.brighter (0.3f));
                 k.fillRect (juce::Rectangle<float> (b.getX() + 2.0f, b.getY(), b.getWidth() - 4.0f, 1.0f));
             }
+            return;
+        }
+        if (glassLook) // (0.7: a glass key; lit, it glows in its own colour)
+        {
+            const auto rr = juce::jmin (4.0f, b.getHeight() * 0.22f);
+            if (lit)
+            {
+                for (int i = 2; i >= 1; --i)
+                {
+                    k.setColour (fill.withAlpha (0.24f / (float) i));
+                    k.fillRoundedRectangle (b.reduced (1.0f).expanded ((float) i), rr + (float) i);
+                }
+                k.setGradientFill (juce::ColourGradient (fill.brighter (0.22f), b.getCentreX(), b.getY(), fill.darker (0.08f), b.getCentreX(), b.getBottom(), false));
+            }
+            else
+                k.setGradientFill (juce::ColourGradient (fill.brighter (0.22f), b.getCentreX(), b.getY(), fill.darker (0.3f), b.getCentreX(), b.getBottom(), false));
+            const auto body = b.reduced (1.0f, 1.0f);
+            k.fillRoundedRectangle (body, rr);
+            const auto shine = body.withHeight (body.getHeight() * 0.45f).reduced (1.5f, 1.0f);
+            k.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (lit ? 0.3f : 0.14f), shine.getCentreX(), shine.getY(),
+                                                     juce::Colours::white.withAlpha (0.0f), shine.getCentreX(), shine.getBottom(), false));
+            k.fillRoundedRectangle (shine, juce::jmax (0.0f, rr - 1.0f));
+            k.setColour (lit ? fill.brighter (0.7f).withAlpha (0.9f) : juce::Colours::white.withAlpha (0.08f));
+            k.drawRoundedRectangle (body, rr, 1.0f);
             return;
         }
         const auto x = b.getX(), y = b.getY(), w = b.getWidth(), h = b.getHeight();
@@ -633,6 +720,20 @@ void drawStepStrip (juce::Graphics& g, juce::Rectangle<int> firstCell, int pitch
         {
             k.setColour (fill);
             k.fillRoundedRectangle (c, 2.0f);
+            return;
+        }
+        if (! ghost && glassLook) // (0.7: drawKeycap's glass key, unlit)
+        {
+            const auto rr = juce::jmin (4.0f, c.getHeight() * 0.22f);
+            const auto body = c.reduced (1.0f, 1.0f);
+            k.setGradientFill (juce::ColourGradient (fill.brighter (0.22f), body.getCentreX(), body.getY(), fill.darker (0.3f), body.getCentreX(), body.getBottom(), false));
+            k.fillRoundedRectangle (body, rr);
+            const auto shine = body.withHeight (body.getHeight() * 0.45f).reduced (1.5f, 1.0f);
+            k.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.14f), shine.getCentreX(), shine.getY(),
+                                                     juce::Colours::white.withAlpha (0.0f), shine.getCentreX(), shine.getBottom(), false));
+            k.fillRoundedRectangle (shine, juce::jmax (0.0f, rr - 1.0f));
+            k.setColour (juce::Colours::white.withAlpha (0.08f));
+            k.drawRoundedRectangle (body, rr, 1.0f);
             return;
         }
         if (! ghost)
@@ -727,11 +828,17 @@ void fillPlate (juce::Graphics& g, juce::Rectangle<float> r, float corner, juce:
         juce::Path p;
         p.addRoundedRectangle (b.getX(), b.getY(), b.getWidth(), b.getHeight(), corner, corner, true, true, ! squareBottom, ! squareBottom);
         k.fillPath (p);
+        if (glassLook && ! softLook && b.getHeight() >= 6.0f) // (0.7: a glass plate catches the light along its top)
+        {
+            k.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.10f), b.getCentreX(), b.getY(),
+                                                     juce::Colours::white.withAlpha (0.0f), b.getCentreX(), b.getY() + juce::jmin (14.0f, b.getHeight() * 0.5f), false));
+            k.fillPath (p);
+        }
     };
     static SpriteCache cache;
     static const bool registered = lynx::ui::registerImageCache ([] { cache.images.clear(); }); (void) registered;
     const auto key = mix (mix (mix (mix (0xbb67ae8584caa73bull, (std::uint64_t) top.getARGB()), (std::uint64_t) bottom.getARGB()),
-                               (std::uint64_t) eighth (corner)), squareBottom ? 1u : 0u);
+                               (std::uint64_t) eighth (corner)), (squareBottom ? 1u : 0u) | (glassLook ? 2u : 0u));
     if (! tilesForPaths() || ! drawTile (g, cache, r, 0.0f, key, nativeTiles, bottom, direct))
         direct (g, r);
 }
@@ -986,8 +1093,20 @@ void drawKnobDirect (juce::Graphics& g, juce::Rectangle<float> bounds, float val
     {
         juce::Path arc;
         arc.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f, juce::jmin (from, to), juce::jmax (from, to), true);
-        g.setColour (hover && arcColour == knobArc ? accent : arcColour);
-        g.strokePath (arc, juce::PathStrokeType (thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        if (glass() && arcColour == knobArc)
+        {
+            // 0.7: a neon arc, the accent into its partner, with a glow under it
+            const auto box = area;
+            g.setGradientFill (neonGradient (box, 0.28f));
+            g.strokePath (arc, juce::PathStrokeType (thickness * 2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            g.setGradientFill (neonGradient (box, 1.0f));
+            g.strokePath (arc, juce::PathStrokeType (thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+        else
+        {
+            g.setColour (hover && arcColour == knobArc ? accent : arcColour);
+            g.strokePath (arc, juce::PathStrokeType (thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
     }
 
     // body: a flat cap with a hairline rim, and a short pointer near the edge
@@ -995,10 +1114,25 @@ void drawKnobDirect (juce::Graphics& g, juce::Rectangle<float> bounds, float val
     if (bodyRadius > 2.0f)
     {
         const auto body = juce::Rectangle<float> (bodyRadius * 2.0f, bodyRadius * 2.0f).withCentre (centre);
-        g.setColour (hover ? bg5 : bg4);
-        g.fillEllipse (body);
-        g.setColour (bg6.withAlpha (0.7f));
-        g.drawEllipse (body.reduced (0.5f), 1.0f);
+        if (glass())
+        {
+            // 0.7: a glass dome, lit from the top left
+            g.setGradientFill (juce::ColourGradient ((hover ? bg6 : bg5).brighter (0.25f), body.getX() + body.getWidth() * 0.3f, body.getY() + body.getHeight() * 0.25f,
+                                                     bg1, body.getRight(), body.getBottom(), true));
+            g.fillEllipse (body);
+            g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.22f), body.getCentreX(), body.getY(),
+                                                     juce::Colours::white.withAlpha (0.0f), body.getCentreX(), body.getCentreY(), false));
+            g.fillEllipse (body.reduced (body.getWidth() * 0.12f, 0.0f).withHeight (body.getHeight() * 0.55f));
+            g.setColour ((hover ? neonPartner() : juce::Colours::white).withAlpha (hover ? 0.55f : 0.12f));
+            g.drawEllipse (body.reduced (0.5f), 1.0f);
+        }
+        else
+        {
+            g.setColour (hover ? bg5 : bg4);
+            g.fillEllipse (body);
+            g.setColour (bg6.withAlpha (0.7f));
+            g.drawEllipse (body.reduced (0.5f), 1.0f);
+        }
 
         const auto inner = bodyRadius * (bodyRadius > 8.0f ? 0.42f : 0.15f);
         const auto outer = bodyRadius * 0.86f;
@@ -1946,6 +2080,20 @@ void LookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& button,
     }
 
     const auto flatLeft = button.isConnectedOnLeft(), flatRight = button.isConnectedOnRight();
+    if (glass() && standard && ! flatLeft && ! flatRight)
+    {
+        // 0.7: a glass button; on (or primary) it glows in the neon gradient
+        const auto lit = on || (backgroundColour == accent && button.isEnabled());
+        juce::Graphics::ScopedSaveState state (g);
+        if (! button.isEnabled()) g.setOpacity (0.5f);
+        drawGlassPlate (g, bounds, juce::jmax (radius::md, 5.0f), down ? bg1 : bg4, lit, highlighted && button.isEnabled());
+        if (button.hasKeyboardFocus (false) && button.getWantsKeyboardFocus())
+        {
+            g.setColour (neonPartner().withAlpha (0.7f));
+            g.drawRoundedRectangle (bounds.expanded (1.0f), juce::jmax (radius::md, 5.0f) + 1.0f, 1.0f);
+        }
+        return;
+    }
     juce::Path p;
     p.addRoundedRectangle (bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(), radius::md, radius::md, ! flatLeft,
                            ! flatRight, ! flatLeft, ! flatRight);
@@ -2329,6 +2477,11 @@ void LookAndFeel::drawPopupMenuBackground (juce::Graphics& g, int width, int hei
     g.fillAll (look.background);
     g.setColour (look.border);
     g.drawRect (bounds, 1.0f);
+    if (glass())
+    {
+        g.setGradientFill (neonGradient (bounds.withHeight (1.0f), 0.85f));
+        g.fillRect (bounds.withHeight (1.0f));
+    }
 }
 
 // FL's 1 px line between the columns of a long menu (round 190je, FW-13)
@@ -2726,6 +2879,14 @@ void LookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int width, 
             const auto zero = (float) slider.getPositionOfValue (0.0);
             fillRounded (g, track.withTop (juce::jmin (zero, sliderPos)).withBottom (juce::jmax (zero, sliderPos)), trackWidth / 2, trackColour.withAlpha (0.85f));
         }
+        else if (glass())
+        {
+            const auto fill = track.withTop (sliderPos);
+            g.setGradientFill (neonGradient (fill, 0.3f, true));
+            g.fillRoundedRectangle (fill.expanded (2.0f, 0.0f), trackWidth);
+            g.setGradientFill (neonGradient (fill, 1.0f, true));
+            g.fillRoundedRectangle (fill, trackWidth / 2);
+        }
         else
             fillRounded (g, track.withTop (sliderPos), trackWidth / 2, trackColour.withAlpha (0.85f));
 
@@ -2746,12 +2907,30 @@ void LookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int width, 
             const auto zero = (float) slider.getPositionOfValue (0.0);
             fillRounded (g, track.withLeft (juce::jmin (zero, sliderPos)).withRight (juce::jmax (zero, sliderPos)), trackWidth / 2, trackColour.withAlpha (0.85f));
         }
+        else if (glass())
+        {
+            const auto fill = track.withRight (sliderPos);
+            g.setGradientFill (neonGradient (fill, 0.3f));
+            g.fillRoundedRectangle (fill.expanded (0.0f, 2.0f), trackWidth);
+            g.setGradientFill (neonGradient (fill, 1.0f));
+            g.fillRoundedRectangle (fill, trackWidth / 2);
+        }
         else
             fillRounded (g, track.withRight (sliderPos), trackWidth / 2, trackColour.withAlpha (0.85f));
 
         const auto thumb = juce::Rectangle<float> (12.0f, 12.0f).withCentre ({ sliderPos, bounds.getCentreY() });
-        g.setColour (active ? juce::Colour (0xfff4f5f7) : juce::Colour (0xffd4d7dd));
-        g.fillEllipse (thumb);
+        if (glass())
+        {
+            g.setColour (neonPartner().withAlpha (active ? 0.35f : 0.18f));
+            g.fillEllipse (thumb.expanded (3.0f));
+            g.setGradientFill (juce::ColourGradient (juce::Colours::white, thumb.getCentreX(), thumb.getY(), juce::Colour (0xffb9bfd0), thumb.getCentreX(), thumb.getBottom(), false));
+            g.fillEllipse (thumb);
+        }
+        else
+        {
+            g.setColour (active ? juce::Colour (0xfff4f5f7) : juce::Colour (0xffd4d7dd));
+            g.fillEllipse (thumb);
+        }
     }
 }
 
@@ -2796,6 +2975,12 @@ void LookAndFeel::drawScrollbar (juce::Graphics& g, juce::ScrollBar&, int x, int
     const auto thickness = isMouseOver || isMouseDown ? 6.0f : 4.0f;
     auto r = thumb.toFloat().reduced (vertical ? 0.0f : 2.0f, vertical ? 2.0f : 0.0f);
     r = vertical ? r.withSizeKeepingCentre (thickness, r.getHeight()) : r.withSizeKeepingCentre (r.getWidth(), thickness);
+    if (glass() && (isMouseOver || isMouseDown))
+    {
+        g.setGradientFill (neonGradient (r, isMouseDown ? 1.0f : 0.75f, vertical));
+        g.fillRoundedRectangle (r, thickness / 2);
+        return;
+    }
     fillRounded (g, r, thickness / 2, isMouseDown ? textSecondary : isMouseOver ? bg6.brighter (0.25f) : bg6);
 }
 
@@ -2830,8 +3015,16 @@ void LookAndFeel::drawTabButton (juce::TabBarButton& button, juce::Graphics& g, 
 
     if (front)
     {
-        g.setColour (accent);
-        g.fillRoundedRectangle (area.removeFromBottom (2.0f).reduced (10.0f, 0.0f), 1.0f);
+        const auto line = area.removeFromBottom (2.0f).reduced (10.0f, 0.0f);
+        if (glass())
+        {
+            g.setGradientFill (neonGradient (line, 0.3f));
+            g.fillRoundedRectangle (line.expanded (2.0f, 2.5f), 3.0f);
+            g.setGradientFill (neonGradient (line));
+        }
+        else
+            g.setColour (accent);
+        g.fillRoundedRectangle (line, 1.0f);
     }
 
     const auto fg = front ? textPrimary : isMouseOver ? textPrimary.withAlpha (0.85f) : textSecondary;
@@ -3008,8 +3201,19 @@ void LookAndFeel::drawDocumentWindowTitleBar (juce::DocumentWindow& window, juce
         return;
 
     g.fillAll (bg1);
-    g.setColour (border);
-    g.fillRect (0, h - 1, w, 1);
+    if (glass())
+    {
+        // 0.7: a dark glass bar with a neon line under it
+        g.setGradientFill (juce::ColourGradient (bg3, 0.0f, 0.0f, bg1, 0.0f, (float) h, false));
+        g.fillAll();
+        g.setGradientFill (neonGradient ({ 0.0f, (float) h - 1.0f, (float) w, 1.0f }, 0.8f));
+        g.fillRect (0, h - 1, w, 1);
+    }
+    else
+    {
+        g.setColour (border);
+        g.fillRect (0, h - 1, w, 1);
+    }
 
     const auto font = uiFont (type::body);
     g.setFont (font);
@@ -3079,7 +3283,17 @@ void LookAndFeel::drawProgressBar (juce::Graphics& g, juce::ProgressBar& bar, in
     fillRounded (g, r, r.getHeight() / 2, bg0);
 
     if (progress >= 0.0 && progress <= 1.0)
-        fillRounded (g, r.withWidth (juce::jmax (r.getHeight(), (float) (r.getWidth() * progress))), r.getHeight() / 2, accent);
+    {
+        const auto done = r.withWidth (juce::jmax (r.getHeight(), (float) (r.getWidth() * progress)));
+        if (glass())
+        {
+            drawGlow (g, done, r.getHeight() / 2, accent, 0.8f);
+            g.setGradientFill (neonGradient (done));
+            g.fillRoundedRectangle (done, r.getHeight() / 2);
+        }
+        else
+            fillRounded (g, done, r.getHeight() / 2, accent);
+    }
     else // indeterminate: a sliding segment
     {
         const auto t = (float) std::fmod (juce::Time::getMillisecondCounterHiRes() / 1200.0, 1.0);

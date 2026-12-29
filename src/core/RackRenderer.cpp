@@ -1,4 +1,5 @@
 #include "core/Crossfader.h"
+#include "core/NoteHits.h" // (0.7.3: the fire playhead)
 #include "core/RackRenderer.h"
 #include "core/FlCurve.h" // (round 190tk: flat automation segments)
 #include "core/SongWrap.h" // (round 190us: the plugins' transport in an empty song)
@@ -4796,6 +4797,7 @@ void RackRenderer::renderChannel (const RackState& state, int i, int n) noexcept
                             instrument.setNextNoteColour (e.colour);
                         }
                         instrument.noteOnPort (route.port, e.key, e.velocity, midiChannel);
+                        notehits::hit (e.velocity);
                     }
                 }
                 else
@@ -4905,6 +4907,7 @@ void RackRenderer::renderChannel (const RackState& state, int i, int n) noexcept
                     noteBlock->notes[(std::size_t) e.key] = { velocity, pan, modX, modY, noteCents, e.colour };
                 }
                 instrument.noteOnAt (e.key, velocity, e.startSeconds);
+                notehits::hit (velocity);
                 instrument.setNextNoteId (0);
                 HostSlide::pendingGlide() = {};
             }
@@ -5972,6 +5975,7 @@ void RackRenderer::process (const RackState* state,
                 if (e.gain != 1.0f && ! instrument.setNextNoteGain (e.gain))
                     velocity *= e.gain;
                 instrument.noteOnAt (e.key, velocity, e.startSeconds);
+                notehits::hit (velocity);
                 continue;
             }
 

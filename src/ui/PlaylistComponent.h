@@ -2,6 +2,7 @@
 
 #include "ui/DragSongWatch.h"
 #include "ui/WheelScrollBar.h" // (issue #336)
+#include "ui/FirePlayhead.h"
 #include <array>
 #include <functional>
 #include <map>
@@ -518,6 +519,12 @@ public:
     friend class PatternPicker;
     // round 190im (R5, DC-5): the playhead's glow trail (Animations on, while playing) as last painted
     bool trailShown = false;
+    // 0.7.3: the fire playhead (ui/FirePlayhead.h): burning while it plays, as last painted, and its level
+    bool fireShown = false;
+    float fireLevel = 0.0f;
+    double fireSeconds = 0.0;
+    ui::fire::Level fireFlame;
+    void paintPlayheadLine (juce::Graphics& g, float x, juce::Rectangle<int> grid) const; // the trail and the line, or the fire
     // round 190im (R15): what the frame step saw of the view (a change it did not make = a scroll by hand), and the
     // song's publish count at the last mouse press (a gesture that changed it = an edit)
     double followSeenScroll = 0.0, followSeenZoom = 0.0;

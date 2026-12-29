@@ -3,7 +3,32 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [GitHub releases page](https://github.com/Ka1-S/LYNX-SHARE/releases).
 
-## Scattah Studio 0.7 (in progress)
+## Scattah Studio 0.7.3
+
+**Scattah's new look, the sarangi, and Sk@H gets its talent.**
+
+**Looks and life**
+- **The glass look (the new default).** Glossy glass buttons lit from above that glow in a red-to-magenta neon when
+  on; glass knob domes with glowing neon value arcs; glass step keys that light up in their channel's colour; neon
+  fader and slider fills with glowing thumbs; glowing tab underlines; dark glass title bars and menus with a neon line;
+  neon progress bars and scrollbars. Same Scattah red and the same wallpaper. Prefer the old flat look? Options ›
+  Theme › Appearance › Classic (or Soft).
+- **The fire DNA playhead.** While the song plays, the Playlist's playhead burns: two strands of flame twist round
+  it like a double helix, with glowing rungs and sparks, and every note the song plays makes it flare (loud notes and
+  chords hardest, hi-hats a flicker). Stop and it's a plain line again. (Glass look with Animations on.)
+- **Heat-map spectrograms.** The audio editor's Spectrum and Dual views draw in heat colours: black, deep purple,
+  magenta, orange, yellow, white-hot.
+- **A colourful Parametric EQ.** Each band's shape is filled in its own colour, the live spectrum glows violet to
+  magenta, the graph sits on a deep violet glow.
+- **Scattah Tune's orb.** The pitch corrector shows a glowing particle sphere behind its pitch lines that breathes
+  with your voice and spins harder the more it corrects; the notes it snaps to are glowing lanes and the corrected
+  pitch is a neon line.
+
+**New instrument: Scattah Sarangi.** A proper bowed sarangi, modelled, not sampled: a bowed string (play harder, the
+bow digs in), a warm skin-covered body voiced from a recording of a real sarangi (its tone matched band by band), and 13
+sympathetic strings tuned to C# that ring on after your notes. It plays legato like
+the real thing: a note played over a held one slides to it (meend), long notes grow a gamak vibrato, the mod wheel
+deepens it. Channel Rack › add › Scattah Sarangi (or ask Sk@H for a sarangi).
 
 **Part 1: Sk@H gets its talent.**
 - **Beats are real AI audio now, like Suno.** "Make me a dark trapwave beat like Nav at 145" cooks a fully produced

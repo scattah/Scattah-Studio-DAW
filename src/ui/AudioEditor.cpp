@@ -136,14 +136,16 @@ juce::String formatSeconds (double s)
 // Spectrogram colours (LYNX's own map): the canvas, a deep red, the accent, amber, then white for the loudest.
 juce::Colour spectrumColour (float db)
 {
-    const auto t = juce::jlimit (0.0f, 1.0f, (db + 96.0f) / 96.0f);
-    static const juce::Colour stops[] = { theme::colour::bg0, juce::Colour (0xff3a1016), theme::colour::accent, theme::colour::warning,
-                                          juce::Colour (0xfffff4dc) };
-    static const float at[] = { 0.0f, 0.35f, 0.62f, 0.85f, 1.0f };
-    for (int i = 1; i < 5; ++i)
+    // 0.7.3: a heat map (black -> deep purple -> magenta red -> orange -> yellow -> white-hot), the spectrogram look of
+    // the classic audio editors: quiet bins stay near black, the loud ones burn
+    const auto t = std::pow (juce::jlimit (0.0f, 1.0f, (db + 90.0f) / 90.0f), 1.25f);
+    static const juce::Colour stops[] = { juce::Colour (0xff050208), juce::Colour (0xff1d0b3d), juce::Colour (0xff57106e), juce::Colour (0xffa8235e),
+                                          juce::Colour (0xffe3463a), juce::Colour (0xfff98d1d), juce::Colour (0xfffcd23c), juce::Colour (0xfffffbe0) };
+    static const float at[] = { 0.0f, 0.22f, 0.38f, 0.52f, 0.64f, 0.76f, 0.88f, 1.0f };
+    for (int i = 1; i < 8; ++i)
         if (t <= at[i])
             return stops[i - 1].interpolatedWith (stops[i], (t - at[i - 1]) / (at[i] - at[i - 1]));
-    return stops[4];
+    return stops[7];
 }
 
 // --- a small parameter window for the tools (sliders + an optional choice; Preview / Accept / Cancel) ------------

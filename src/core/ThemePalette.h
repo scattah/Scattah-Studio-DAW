@@ -12,8 +12,11 @@
 // text stays readable. With LYNX's default accent and background it gives exactly the built-in palette.
 namespace lynx::themes
 {
+// Scattah red on a maroon black (the Scattah wallpaper's colours); 0.7 draws them in the glass look
 constexpr std::uint32_t defaultAccent = 0xffe0203f;     // Scattah red
 constexpr std::uint32_t defaultBackground = 0xff170f12; // the app background (token bg1): a maroon black
+constexpr std::uint32_t classicAccent = 0xffe0203f;     // the 0.6 Scattah red (the "Scattah Classic" theme)
+constexpr std::uint32_t classicBackground = 0xff170f12;
 
 // Every themeable token of ui/Theme.h (ARGB).
 struct Palette
@@ -198,13 +201,16 @@ struct Spec
     // Round 190qw (queue item 67): the Soft look (ui/Theme.h theme::softLook): flat steps and plates, muted user colours,
     // slimmer Channel rack rows and plugin header. A LYNX option, off by default
     bool soft = false;
+    // Scattah Studio 0.7: the glass look (ui/Theme.h theme::glassLook): glossy glass controls, neon gradient arcs and
+    // edges with a soft glow, the accent's neon partner colour beside it. On by default; Classic draws the flat 0.6 look.
+    bool glass = true;
 
     bool hasAdjustments() const noexcept { return hue != 0.0f || saturation != 0.0f || brightness != 0.0f || contrast != 0.0f || text != 0.0f; }
     bool hasDots() const noexcept { return std::any_of (dots.begin(), dots.end(), [] (std::uint32_t c) { return c != 0; }); }
     bool isDefaultLook() const noexcept
     {
         return accent == defaultAccent && background == defaultBackground && workspace == 0 && image.empty() && ! hasAdjustments() && ! hasDots()
-               && ! clipsUseNoteColours && ! meterZones && ! soft;
+               && ! clipsUseNoteColours && ! meterZones && ! soft && glass;
     }
     bool operator== (const Spec&) const = default;
 };

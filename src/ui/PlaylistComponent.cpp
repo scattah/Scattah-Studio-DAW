@@ -24,6 +24,8 @@
 #include "ui/CleanVoiceMenu.h"
 #include "ui/FlMods.h"
 #include "ui/Motion.h"
+#include "ui/FirePlayhead.h"
+#include "core/NoteHits.h"
 #include "platform/OsClipboardFiles.h" // (issue #366, round 190tp)
 #include "core/OsPaste.h"
 #include "core/TrackMoveDrag.h" // (issue #365, round 190tp)
@@ -2974,9 +2976,7 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
         {
             const juce::Graphics::ScopedSaveState trailClip (g);
             if (g.reduceClipRegion (grid))
-                paintPlayheadTrail (g, (float) tickToX (playheadTick), grid); // (round 190im: as over the cached picture)
-            g.setColour (colour::playhead);
-            g.fillRect (juce::Rectangle<float> ((float) tickToX (playheadTick) - 0.5f, (float) grid.getY(), 1.5f, (float) grid.getHeight()));
+                paintPlayheadLine (g, (float) tickToX (playheadTick), grid); // (round 190im: as over the cached picture; 0.7.3: or burning)
         }
     }
 
@@ -4074,6 +4074,18 @@ void PlaylistComponent::paintPlayheadTrail (juce::Graphics& g, float x, juce::Re
     g.fillRect (juce::Rectangle<float> (from, (float) grid.getY(), (float) playheadTrail, (float) grid.getHeight()));
 }
 
+void PlaylistComponent::paintPlayheadLine (juce::Graphics& g, float x, juce::Rectangle<int> grid) const
+{
+    if (fireShown) // 0.7.3: the fire playhead
+    {
+        ui::fire::paint (g, x, grid.toFloat(), fireLevel, fireSeconds);
+        return;
+    }
+    paintPlayheadTrail (g, x, grid);
+    g.setColour (theme::colour::playhead);
+    g.fillRect (juce::Rectangle<float> (x - 0.5f, (float) grid.getY(), 1.5f, (float) grid.getHeight()));
+}
+
 void PlaylistComponent::paintPlayhead (juce::Graphics& g)
 {
     if (playheadTick >= 0.0)
@@ -4090,9 +4102,7 @@ void PlaylistComponent::paintPlayheadAt (juce::Graphics& g, float x)
         {
             // round 190im (R5, DC-5): FL's soft glow trail behind the line while playing (shots/fl-playhead-glow-zoom.png:
             // ≈14 px fading in towards the line), in LYNX's playhead colour (decision PL1); Animations off: no trail
-            paintPlayheadTrail (g, x, grid);
-            g.setColour (colour::playhead);
-            g.fillRect (juce::Rectangle<float> (x - 0.5f, (float) grid.getY(), 1.5f, (float) grid.getHeight()));
+            paintPlayheadLine (g, x, grid);
         }
     }
     juce::Graphics::ScopedSaveState state (g);
@@ -4123,7 +4133,10 @@ ui::MotionOverlay::Mark PlaylistComponent::playheadMark() const
 
 juce::Rectangle<int> PlaylistComponent::playheadColumn (double tick, int left) const
 {
-    return tick >= 0.0 ? juce::Rectangle<int> ((int) tickToX (tick) - left, 0, left + 8, getHeight()) : juce::Rectangle<int>();
+    // (0.7.3: the fire reaches either side of the line)
+    const auto right = fireShown ? ui::fire::reach + 2 : 8;
+    left = fireShown ? juce::jmax (left, ui::fire::reach + 2) : left;
+    return tick >= 0.0 ? juce::Rectangle<int> ((int) tickToX (tick) - left, 0, left + right, getHeight()) : juce::Rectangle<int>();
 }
 
 void PlaylistComponent::repaintPlayheadColumn (double tick)
@@ -18288,7 +18301,21 @@ bool PlaylistComponent::liveFrame (double nowMs)
     // round 190im (R5, DC-5): the glow trail behind the line while playing (Animations on); its own repaint when it
     // comes or goes without the line moving (Stop: the line stays, the trail goes)
     const auto trail = playheadTrailOn();
-    const auto trailFlip = trail != trailShown;
+    // 0.7.3: the fire playhead burns while it plays (glass look, Animations on): it changes every frame, so the
+    // column is painted each frame and the GPU overlay (a still picture moved along) stays off
+    const auto fire = trail && ui::fire::enabled() && tick >= 0.0;
+    if (fire != fireShown)
+        repaintPlayheadColumn (playheadTick); // (the wide column, before it narrows)
+    const auto fireFlip = fire != fireShown;
+    fireShown = fire;
+    if (fire)
+    {
+        const auto hits = notehits::take();
+        fireFlame.advance (hits.velocity, hits.notes, nowMs);
+        fireLevel = fireFlame.value;
+        fireSeconds = nowMs / 1000.0;
+    }
+    const auto trailFlip = trail != trailShown || fireFlip || fire; // (burning: a new picture every frame)
     trailShown = trail;
     // round 190ip: stopped, the playhead is painted again (pixel-identical when nothing moves); the overlay goes a few
     // frames later, once that paint is on screen
@@ -18316,7 +18343,7 @@ bool PlaylistComponent::liveFrame (double nowMs)
         playheadTick = tick;
         // while playing the GPU moves it (nothing under it is painted); the frame it starts or stops doing so, the
         // columns are painted once (the painted line goes, or comes back)
-        const auto gpu = ui::stepMark (gpuPlayhead, playing && tick >= 0.0, playheadMark(), tick >= 0.0);
+        const auto gpu = ui::stepMark (gpuPlayhead, playing && tick >= 0.0 && ! fire, playheadMark(), tick >= 0.0);
 
         // Follow: if the cursor leaves the screen while playing, scrolls one page (off: the view stays put)
         const auto grid = gridArea();

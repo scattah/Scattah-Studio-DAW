@@ -98,6 +98,19 @@ inline juce::Colour defaultTrack { 0xff485156 };
 // (whose stamp keys the cached tiles), so every tile drawn in the other look is redrawn.
 inline bool softLook = false;
 inline bool soft() noexcept { return softLook; }
+
+// --- Scattah Studio 0.7: the glass look (the default; Options › Theme › Appearance) ----------------------------------------
+// Futuristic Y2K: glossy glass controls lit from above, neon gradient arcs and edges from the accent to its partner
+// colour with a soft glow, glowing step keys and tabs. Set by ThemeSettings before the palette (the tiles' stamp).
+inline bool glassLook = true;
+inline bool glass() noexcept { return glassLook && ! softLook; }
+// the accent's neon partner: its hue turned towards the opposite side (magenta's is cyan), bright
+juce::Colour neonPartner();
+// glass: a rounded plate with a gradient body, a highlight across its top and a rim of light; `lit` makes it glow in
+// the accent (on states)
+void drawGlassPlate (juce::Graphics& g, juce::Rectangle<float> r, float radius, juce::Colour base, bool lit, bool hover);
+// a soft neon glow around a rounded shape
+void drawGlow (juce::Graphics& g, juce::Rectangle<float> r, float radius, juce::Colour colour, float strength = 1.0f);
 // A user colour (a track's, a channel's, a pattern's) as the Soft look fills with it: its saturation down to 62 % and its
 // brightness held at or under 0.5, so the colour still tells the rows apart without shouting. Unchanged when Soft is off.
 inline juce::Colour softened (juce::Colour c)

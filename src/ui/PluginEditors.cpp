@@ -1892,12 +1892,74 @@ public: // (the class stays public from here, as before)
             const auto inScale = ((mask >> (((n % 12) + 12) % 12)) & 1) != 0;
             const auto on = fx.params[(std::size_t) (lynxtune::noteC + ((n % 12) + 12) % 12)] >= 0.5f;
             const auto y = yFor ((float) n);
+            if (theme::glass() && inScale && on) // 0.7.3: the notes it snaps to as glowing lanes
+            {
+                const auto half = graph.getHeight() / span * 0.25f;
+                g.setGradientFill (juce::ColourGradient (accent.withAlpha (0.0f), graph.getX(), 0.0f, accent.withAlpha (0.12f), graph.getRight(), 0.0f, false));
+                g.fillRect (juce::Rectangle<float> (graph.getX(), y - half, graph.getWidth(), half * 2.0f));
+            }
             g.setColour (inScale && on ? colour::gridBar : colour::gridStep);
             g.drawHorizontalLine ((int) y, graph.getX(), graph.getRight());
             if (inScale && on)
             {
                 g.setColour (colour::textDisabled);
                 g.drawText (noteText (n), juce::Rectangle<float> (graph.getX() + 3.0f, y - 7.0f, 30.0f * s, 12.0f), juce::Justification::centredLeft);
+            }
+        }
+        // 0.7.3: the tune orb behind the curves: a glowing sphere of light that breathes with the voice and swirls
+        // harder the more it corrects (its rings in the accent and its partner, a ring of drifting particles)
+        if (theme::glass())
+        {
+            const auto t = (float) (juce::Time::getMillisecondCounterHiRes() / 1000.0);
+            const auto energy = voiced ? juce::jlimit (0.2f, 1.0f, 0.35f + std::abs (last.shift) * 1.3f) : 0.12f;
+            const auto c = graph.getCentre();
+            const auto rad = juce::jmin (graph.getWidth(), graph.getHeight()) * 0.42f;
+            const auto a = fx.enabled ? 1.0f : 0.35f;
+            const auto partner = theme::neonPartner();
+            // the halo
+            g.setGradientFill (juce::ColourGradient (accent.withAlpha (0.16f * a * (0.5f + energy)), c.x, c.y, accent.withAlpha (0.0f), c.x + rad * 1.25f, c.y, true));
+            g.fillEllipse (juce::Rectangle<float> (rad * 2.5f, rad * 2.5f).withCentre (c));
+            // the outer ring of mist: dots scattered round a wobbling circle
+            auto hashf = [] (int i, int salt) {
+                auto n = (std::uint32_t) (i * 374761393 + salt * 668265263);
+                n = (n ^ (n >> 13)) * 1274126177u;
+                return (float) ((n ^ (n >> 16)) & 0xffffff) / (float) 0xffffff;
+            };
+            for (int i = 0; i < 420; ++i)
+            {
+                const auto u = hashf (i, 1);
+                const auto ang = u * juce::MathConstants<float>::twoPi + t * 0.12f;
+                const auto wob = std::sin (u * 37.0f + t * 1.7f) * 0.025f + (hashf (i, 2) - 0.5f) * 0.09f;
+                const auto rr = rad * (0.97f + wob);
+                g.setColour (juce::Colours::white.withAlpha ((0.05f + 0.12f * hashf (i, 3)) * a));
+                const auto d = 1.2f + 1.6f * hashf (i, 4);
+                g.fillEllipse (juce::Rectangle<float> (d, d).withCentre ({ c.x + std::cos (ang) * rr, c.y + std::sin (ang) * rr }));
+            }
+            // the middle ring, in the accent's partner
+            g.setColour (partner.withAlpha (0.45f * a));
+            g.drawEllipse (juce::Rectangle<float> (rad * 1.3f, rad * 1.3f).withCentre (c), 2.0f);
+            g.setColour (partner.withAlpha (0.12f * a));
+            g.drawEllipse (juce::Rectangle<float> (rad * 1.3f, rad * 1.3f).withCentre (c), 7.0f);
+            // the core: a sphere of particles that swirls with the correction
+            const auto core = rad * (0.36f + 0.06f * energy + 0.02f * std::sin (t * 3.0f));
+            g.setGradientFill (juce::ColourGradient (accent.withAlpha (0.35f * a * energy), c.x - core * 0.3f, c.y - core * 0.3f,
+                                                     partner.withAlpha (0.08f * a), c.x + core, c.y + core, true));
+            g.fillEllipse (juce::Rectangle<float> (core * 2.0f, core * 2.0f).withCentre (c));
+            // particles on the sphere, turning (faster as it corrects harder), nearer ones brighter and bigger
+            const auto spin = t * (0.5f + 2.0f * energy);
+            for (int i = 0; i < 360; ++i)
+            {
+                const auto z0 = hashf (i, 5) * 2.0f - 1.0f, th = hashf (i, 6) * juce::MathConstants<float>::twoPi;
+                const auto rxy = std::sqrt (juce::jmax (0.0f, 1.0f - z0 * z0));
+                auto px = rxy * std::cos (th + spin), py = rxy * std::sin (th + spin) * 0.35f + z0 * 0.94f, pz = rxy * std::sin (th + spin);
+                const auto tiltA = 0.5f + 0.3f * std::sin (t * 0.4f); // (a slow wobble of the axis)
+                const auto ny = py * std::cos (tiltA) - pz * std::sin (tiltA), nz = py * std::sin (tiltA) + pz * std::cos (tiltA);
+                py = ny; pz = nz;
+                const auto rr = core * (1.0f + 0.05f * std::sin (hashf (i, 7) * 40.0f + t * 2.0f));
+                const auto near = 0.5f + 0.5f * pz;
+                g.setColour ((hashf (i, 8) < 0.5f ? accent : partner).brighter (0.5f).withAlpha ((0.12f + 0.55f * near) * (0.5f + 0.5f * energy) * a));
+                const auto d = 1.0f + 1.8f * near;
+                g.fillEllipse (juce::Rectangle<float> (d, d).withCentre ({ c.x + px * rr, c.y + py * rr }));
             }
         }
         // the curves, newest on the right
@@ -1924,7 +1986,15 @@ public: // (the class stays public from here, as before)
             }
             else
             {
-                skin::glowStroke (g, p, fx.enabled ? accent : colour::textDisabled, 2.0f * s, fx.enabled ? 1.0f : 0.0f);
+                if (theme::glass() && fx.enabled) // 0.7.3: the corrected pitch as a neon line, the accent into its partner
+                {
+                    g.setGradientFill (juce::ColourGradient (accent.withAlpha (0.3f), graph.getX(), 0.0f, theme::neonPartner().withAlpha (0.3f), graph.getRight(), 0.0f, false));
+                    g.strokePath (p, juce::PathStrokeType (6.0f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                    g.setGradientFill (juce::ColourGradient (accent, graph.getX(), 0.0f, theme::neonPartner(), graph.getRight(), 0.0f, false));
+                    g.strokePath (p, juce::PathStrokeType (2.2f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                }
+                else
+                    skin::glowStroke (g, p, fx.enabled ? accent : colour::textDisabled, 2.0f * s, fx.enabled ? 1.0f : 0.0f);
                 // round 126: the newest corrected pitch as a lit bead
                 if (fx.enabled && ! history.empty() && history.back().sung > 0.5f)
                 {

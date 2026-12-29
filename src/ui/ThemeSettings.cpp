@@ -140,6 +140,7 @@ void apply (const themes::Spec& spec, bool save)
     state() = spec;
     const auto after = themes::adjustedPalette (spec); // (round 190jp: with the Adjustments and the colour dots)
     theme::softLook = spec.soft; // (round 190qw: before the palette, whose new stamp redraws the cached tiles)
+    theme::glassLook = spec.glass; // (0.7)
     theme::setPalette (after);
     applyDrawingDots (spec);
     theme::menus::setStyle (spec.menuStyle);
@@ -160,6 +161,7 @@ void loadSaved()
     {
         state() = *spec;
         theme::softLook = spec->soft; // (round 190qw)
+        theme::glassLook = spec->glass; // (0.7)
         theme::setPalette (themes::adjustedPalette (*spec));
         applyDrawingDots (*spec);
         theme::menus::setStyle (spec->menuStyle);
@@ -204,6 +206,8 @@ juce::String toJson (const themes::Spec& spec)
         o->setProperty ("clipsUseNoteColors", true);
     if (spec.soft) // (round 190qw: the Soft look; files without it keep the default look)
         o->setProperty ("look", "soft");
+    else if (! spec.glass) // (0.7: the flat look of 0.6; files without "look" get the glass)
+        o->setProperty ("look", "classic");
     if (spec.meterZones) // (round 190qh: the meters' own thresholds; files without them keep each meter's own)
     {
         o->setProperty ("meterYellowDb", spec.meterYellowDb);
@@ -251,6 +255,7 @@ std::optional<themes::Spec> fromJson (const juce::String& json)
     spec.menuStyle = themes::menuStyleFromId (v["menuStyle"].toString().toStdString());
     spec.clipsUseNoteColours = (bool) v.getProperty ("clipsUseNoteColors", false);
     spec.soft = v["look"].toString() == "soft"; // (round 190qw)
+    spec.glass = ! spec.soft && v["look"].toString() != "classic"; // (0.7)
     if (! v["meterYellowDb"].isVoid() && ! v["meterRedDb"].isVoid())
     {
         spec.meterZones = true;
@@ -704,11 +709,12 @@ public:
         // editors' grid lines show (Live's "Grid Line Intensity", FM-18); presets leave both alone
         // round 190qw (queue item 67, a LYNX option): the Soft look, flatter and quieter than the FL-like default
         styleLabel (lookLabel, tr ("Appearance"));
-        lookBox.addItem (tr ("LYNX (default)"), 1);
+        lookBox.addItem (tr ("Scattah Y2K glass (default)"), 1);
         lookBox.addItem (tr ("Soft (flat, muted colors, slimmer rows)"), 2);
+        lookBox.addItem (tr ("Classic (the flat 0.6 look)"), 3);
         lookBox.setTooltip (tr ("Soft: flat steps and buttons, muted track, pattern and channel colors, slimmer Channel rack rows and plugin header"));
         lookBox.setComponentID ("theme.look");
-        lookBox.onChange = [this] { edit ([soft = lookBox.getSelectedId() == 2] (themes::Spec& s) { s.soft = soft; }); };
+        lookBox.onChange = [this] { edit ([id = lookBox.getSelectedId()] (themes::Spec& s) { s.soft = id == 2; s.glass = id == 1; }); };
         styleLabel (menuStyleLabel, tr ("Menu style"));
         menuStyleBox.addItem (tr ("LYNX dark (default)"), 1);
         menuStyleBox.addItem (tr ("FL classic (light)"), 2);
@@ -1240,7 +1246,7 @@ private:
         for (auto* c : std::initializer_list<juce::Component*> { &fitBox, &opacitySlider, &dimSlider })
             c->setEnabled (! spec.image.empty());
         menuStyleBox.setSelectedId (spec.menuStyle == themes::MenuStyle::flClassic ? 2 : 1, juce::dontSendNotification);
-        lookBox.setSelectedId (spec.soft ? 2 : 1, juce::dontSendNotification);
+        lookBox.setSelectedId (spec.soft ? 2 : spec.glass ? 1 : 3, juce::dontSendNotification);
         gridSlider.setValue (std::round (spec.gridIntensity * 100.0f), juce::dontSendNotification);
     }
 

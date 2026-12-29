@@ -157,6 +157,7 @@ const std::vector<InstrumentEngine>& instrumentEngines()
         { InstrumentKind::tetra, "Tetra", "", own, false }, // (round 190hs: LYNX's own FM synth, plays from its defaults: one sine)
         { InstrumentKind::helix, "Helix", "", own, false }, // (round 190ja: LYNX's own wavetable synth, plays from its defaults)
         { InstrumentKind::braid, "Braid", "", own, false }, // (round 190ko: LYNX's own two-engine macro synth, plays from its defaults)
+        { InstrumentKind::sarangi, "Scattah Sarangi", "", own, false }, // (0.7.3: Scattah's own bowed sarangi)
         { InstrumentKind::lynxModel, "Scattah Model", "", own, false }, // (round 190ni: LYNX's own physical models, from its bank's Marimba)
         { InstrumentKind::dx10, "Fruity DX10", "Fruity DX10", own, false },
         { InstrumentKind::plucked, "Plucked!", "Plucked!", own, false },

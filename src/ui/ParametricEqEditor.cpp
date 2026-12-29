@@ -8,6 +8,7 @@
 #include "core/NoteNames.h"
 #include "core/RackRenderer.h"
 #include "core/SpectrumHeat.h"
+#include "ui/Theme.h"
 #include "engine/Text.h"
 #include "platform/Paths.h"
 #include "ui/I18n.h"
@@ -73,6 +74,12 @@ void drawParametricEqCurve (juce::Graphics& g, juce::Rectangle<float> area, cons
 {
     using namespace theme;
     skin::well (g, area, radius::md);
+    if (theme::glass()) // 0.7.3: a deep violet glow in the well, darker at the floor
+    {
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff2a1046).withAlpha (0.55f), area.getCentreX(), area.getY(),
+                                                 juce::Colour (0xff0b0614).withAlpha (0.3f), area.getCentreX(), area.getBottom(), false));
+        g.fillRoundedRectangle (area, radius::md);
+    }
     if (analyser != nullptr) // round 166f: the heatmap behind the grid
         analyser->paintHeat (g, area);
 
@@ -110,6 +117,41 @@ void drawParametricEqCurve (juce::Graphics& g, juce::Rectangle<float> area, cons
             curve.startNewSubPath (x, y);
         else
             curve.lineTo (x, y);
+    }
+
+    // 0.7.3: each band's own shape filled in its colour from the 0 dB line, as the colourful EQs draw it
+    if (theme::glass() && enabled)
+    {
+        auto alone = params;
+        for (int b = 0; b < peq::bands; ++b)
+            alone[(std::size_t) peq::param (b, 0)] = peq::typeValue (peq::BandType::off);
+        const auto zeroAt = [&] (double hz) { return peq::responseDb (alone, sampleRate, hz); };
+        for (int b = 0; b < peq::bands; ++b)
+        {
+            if (peq::type (params[(std::size_t) peq::param (b, 0)]) == peq::BandType::off)
+                continue;
+            auto one = alone;
+            one[(std::size_t) peq::param (b, 0)] = params[(std::size_t) peq::param (b, 0)];
+            juce::Path shape;
+            const auto zeroY = yForDb (area, 0.0, rangeDb);
+            shape.startNewSubPath (area.getX(), zeroY);
+            for (int i = 0; i <= steps; ++i)
+            {
+                const auto x = area.getX() + area.getWidth() * (float) i / (float) steps;
+                const auto hz = hzForX (area, x);
+                const auto db = juce::jlimit (-rangeDb * 1.2, rangeDb * 1.2, peq::responseDb (one, sampleRate, hz) - zeroAt (hz));
+                shape.lineTo (x, yForDb (area, db, rangeDb));
+            }
+            shape.lineTo (area.getRight(), zeroY);
+            shape.closeSubPath();
+            const auto c = bandColour (b);
+            const auto lit = highlightBand == b;
+            g.setGradientFill (juce::ColourGradient (c.withAlpha (lit ? 0.42f : 0.26f), area.getCentreX(), area.getY(), c.withAlpha (lit ? 0.16f : 0.08f),
+                                                     area.getCentreX(), area.getBottom(), false));
+            g.fillPath (shape);
+            g.setColour (c.withAlpha (lit ? 0.9f : 0.5f));
+            g.strokePath (shape, juce::PathStrokeType (1.0f));
+        }
     }
 
     auto fill = curve;
@@ -443,11 +485,26 @@ void Analyser::paintSpectrum (juce::Graphics& g, juce::Rectangle<float> graph) c
     p.closeSubPath();
     g.saveState();
     g.reduceClipRegion (graph.toNearestInt());
-    g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.16f), 0.0f, graph.getY(), juce::Colours::white.withAlpha (0.05f), 0.0f,
-                                             graph.getBottom(), false));
-    g.fillPath (p);
-    g.setColour (juce::Colours::white.withAlpha (0.45f));
-    g.strokePath (edge, juce::PathStrokeType (1.0f));
+    if (theme::glass()) // 0.7.3: a violet-to-magenta glowing spectrum
+    {
+        auto grad = juce::ColourGradient (juce::Colour (0xff7a4dff).withAlpha (0.42f), graph.getX(), 0.0f, juce::Colour (0xffff3fa4).withAlpha (0.42f),
+                                          graph.getRight(), 0.0f, false);
+        grad.addColour (0.5, juce::Colour (0xffb54dff).withAlpha (0.42f));
+        g.setGradientFill (grad);
+        g.fillPath (p);
+        g.setColour (juce::Colour (0xffe2c8ff).withAlpha (0.25f));
+        g.strokePath (edge, juce::PathStrokeType (3.0f));
+        g.setColour (juce::Colour (0xfff3e6ff).withAlpha (0.75f));
+        g.strokePath (edge, juce::PathStrokeType (1.0f));
+    }
+    else
+    {
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.16f), 0.0f, graph.getY(), juce::Colours::white.withAlpha (0.05f), 0.0f,
+                                                 graph.getBottom(), false));
+        g.fillPath (p);
+        g.setColour (juce::Colours::white.withAlpha (0.45f));
+        g.strokePath (edge, juce::PathStrokeType (1.0f));
+    }
     g.restoreState();
 }
 } // namespace peqview

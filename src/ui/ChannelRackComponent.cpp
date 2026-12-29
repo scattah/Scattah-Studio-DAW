@@ -149,6 +149,7 @@ juce::String instrumentName (InstrumentKind k)
         case InstrumentKind::helix: return "Helix";
         case InstrumentKind::braid: return "Braid";
         case InstrumentKind::lynxModel: return "Scattah Model";
+        case InstrumentKind::sarangi: return "Scattah Sarangi";
     }
     return "?";
 }

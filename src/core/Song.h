@@ -194,6 +194,8 @@ enum class InstrumentKind : std::uint8_t
     lynxModel       // LYNX Model (round 190ni, core/physmod/LynxModel.h): LYNX's own physical-modelling instrument (mallets on
                     // a modal core: marimba, vibraphone, xylophone, glockenspiel, tubular bells, kalimba); its knobs in
                     // modelParams (lm::stateSize, the units of lm::p), the instrument's fitted tables compiled in
+    , sarangi       // Scattah Sarangi (0.7.3, core/Sarangi.h): Scattah's own bowed sarangi (bowed waveguide, skin body,
+                    // sympathetic strings, meend glides and gamak vibrato); plays from its defaults
 };
 
 // External plugin: format identifier (the app knows how to find the file) + saved state.

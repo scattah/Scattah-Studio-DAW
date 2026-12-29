@@ -34,6 +34,7 @@
 #include "core/physmod/LynxModel.h"
 #include "core/WavetableSynth.h"
 #include "core/Braid.h"
+#include "core/Sarangi.h"
 #include "core/SimSynth.h"
 #include "core/Wasp.h"
 #include "core/Plucked.h"
@@ -371,6 +372,7 @@ private:
             case InstrumentKind::helix:
             case InstrumentKind::braid:
             case InstrumentKind::lynxModel:
+            case InstrumentKind::sarangi:
             case InstrumentKind::drumaxx:
             case InstrumentKind::slayer:
             case InstrumentKind::fruitydance:
@@ -4757,6 +4759,8 @@ std::unique_ptr<Instrument> makeInstrument (InstrumentKind kind, std::shared_ptr
         return makeBraidInstrument();
     if (kind == InstrumentKind::lynxModel) // round 190ni
         return makeLynxModelInstrument();
+    if (kind == InstrumentKind::sarangi) // 0.7.3
+        return makeSarangiInstrument();
     if (kind == InstrumentKind::drumaxx)
         return makeDrumaxxInstrument();
     if (kind == InstrumentKind::slayer)
