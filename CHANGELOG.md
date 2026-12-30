@@ -3,6 +3,12 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [Releases page](https://github.com/scattah/Scattah-Studio-DAW/releases).
 
+## Scattah Studio 1.0 (2027)
+
+**Version 1.** Everything from 0.9 to 0.11 in one release: the liquid glass look with the rug and live visuals, the Nova
+synth, Sk@H's glass bar, the Touch Bar, Sk@H as a mix engineer that turns every plugin's knobs ("mix it like UK drill"),
+Sk@H acting at once instead of thinking, and the music model's download that picks up where it stopped.
+
 ## Scattah Studio 0.11.0
 
 **Sk@H is a bar of liquid glass now.** Click the disc: it comes up over whatever you are working in, and goes away again the
