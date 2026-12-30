@@ -1936,7 +1936,9 @@ public: // (the class stays public from here, as before)
                 const auto rr = rad * (0.97f + wob);
                 g.setColour (juce::Colours::white.withAlpha ((0.05f + 0.12f * hashf (i, 3)) * a));
                 const auto d = 1.2f + 1.6f * hashf (i, 4);
-                g.fillEllipse (juce::Rectangle<float> (d, d).withCentre ({ c.x + std::cos (ang) * rr, c.y + std::sin (ang) * rr }));
+                // 1.1.1: dots this small look the same as squares, and a square needs no path: with 780 of them a
+                // frame, ellipses kept the message thread painting the orb and nothing else on a slower machine
+                g.fillRect (juce::Rectangle<float> (d, d).withCentre ({ c.x + std::cos (ang) * rr, c.y + std::sin (ang) * rr }));
             }
             // the middle ring, in the accent's partner
             g.setColour (partner.withAlpha (0.45f * a));
@@ -1962,7 +1964,7 @@ public: // (the class stays public from here, as before)
                 const auto near = 0.5f + 0.5f * pz;
                 g.setColour ((hashf (i, 8) < 0.5f ? accent : partner).brighter (0.5f).withAlpha ((0.12f + 0.55f * near) * (0.5f + 0.5f * energy) * a));
                 const auto d = 1.0f + 1.8f * near;
-                g.fillEllipse (juce::Rectangle<float> (d, d).withCentre ({ c.x + px * rr, c.y + py * rr }));
+                g.fillRect (juce::Rectangle<float> (d, d).withCentre ({ c.x + px * rr, c.y + py * rr }));
             }
         }
         // the curves, newest on the right

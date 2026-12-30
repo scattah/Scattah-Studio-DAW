@@ -3,6 +3,12 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [Releases page](https://github.com/scattah/Scattah-Studio-DAW/releases).
 
+## Scattah Studio 1.1.1
+
+**Fixed.** "mix it like UK drill" (or West Coast, or any style whose name starts with a capital) no longer makes Sk@H
+say the style "isn't in my notes yet" before mixing. Scattah Tune's glowing orb is much lighter to draw, so its window
+can't hold up the rest of the app on a slower Mac.
+
 ## Scattah Studio 1.1
 
 **Two new plugins.**

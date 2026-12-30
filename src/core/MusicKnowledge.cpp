@@ -505,6 +505,17 @@ Mentions mentions (const std::string& text)
             else if ((is (i, "like") || is (i, "by")) && i + 1 < words.size() && std::isupper ((unsigned char) words[i + 1][0]))
                 for (auto k = i + 1; k < words.size() && k < i + 4 && std::isalnum ((unsigned char) words[k][0]) && (std::isupper ((unsigned char) words[k][0]) || std::isdigit ((unsigned char) words[k][0])); ++k)
                     name += (name.empty() ? "" : " ") + words[k];
+            // 1.1.1: "mix it like UK drill", "like West Coast": a genre's first word is capitalised, so the words after
+            // the capitals belong to it. A style is not a stranger to ask about.
+            if (! name.empty() && (is (i, "like") || is (i, "by")))
+            {
+                std::string phrase;
+                for (auto k = i + 1; k < words.size() && k < i + 5 && words[k] != ","; ++k)
+                {
+                    phrase += (phrase.empty() ? "" : " ") + words[k];
+                    if (known (phrase)) { name.clear(); break; }
+                }
+            }
         }
         if (! name.empty() && ! known (name) && ! ordinary (name)) out.strangers.push_back (name);
     }
