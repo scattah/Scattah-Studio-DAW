@@ -424,23 +424,89 @@ nav .links a.btn{min-height:44px;padding:0 20px;border-radius:999px;color:#fffff
 </section>
 
 <style>
-.spst{position:relative;overflow:hidden;padding:90px max(5vw,16px);background:radial-gradient(ellipse at 70% 120%,#68041a,#1a0a11 60%);border-top:1px solid #3b141e}
-.spst .in{max-width:1300px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:40px;align-items:center}
+.spst{position:relative;overflow:hidden;padding:120px max(5vw,16px);background:#7a1410;border-top:1px solid #3b141e;isolation:isolate}
+.spst canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-2}
+.spst::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(26,10,17,.92),transparent 16%,transparent 84%,rgba(26,10,17,.92)),radial-gradient(ellipse 34% 44% at 28% 50%,rgba(24,4,8,.86),rgba(24,4,8,.5) 60%,transparent),radial-gradient(ellipse 42% 62% at 71% 50%,rgba(24,4,8,.9),rgba(24,4,8,.7) 60%,transparent)}
+.spst .in{max-width:1300px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:40px;align-items:center}
 .spst img{width:100%;max-width:620px}
-.spst .k{display:inline-block;padding:6px 12px;border-radius:999px;border:1px solid #712c3e;color:#ffc2ca;font-size:13px;margin-bottom:18px}
-.spst h2{font-size:clamp(40px,5vw,64px);line-height:1;margin-bottom:16px}
-.spst p{color:#f3d4d9;font-size:18px;max-width:30em}
+.spst .k{display:inline-block;padding:6px 12px;border-radius:999px;border:1px solid #ffffff55;color:#fff;font-size:13px;margin-bottom:18px}
+.spst h2{font-size:clamp(20px,4.1vw,58px);line-height:1;margin-bottom:16px;white-space:nowrap}
+.spst p{color:#fff;font-size:18px;max-width:30em}
 .spst .btn{margin-top:22px}
-@media(max-width:860px){.spst .in{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:860px){.spst .in{grid-template-columns:minmax(0,1fr)}.spst h2{font-size:clamp(20px,7.6vw,58px)}.spst::before{background:linear-gradient(180deg,rgba(26,10,17,.92),rgba(24,4,8,.45) 16%,rgba(24,4,8,.72) 45%,rgba(24,4,8,.72) 84%,rgba(26,10,17,.92))}}
 </style>
 <section class="spst" id="sps">
+  <canvas id="spsheat" aria-hidden="true"></canvas>
   <div class="in">
     <img src="sps/sps-logo.png" alt="SPS, Scattah Portable Studio">
     <div><span class="k">New · PSP and PS Vita · free</span><h2 class="anton">Cook up on the go</h2>
-      <p>SPS, Scattah Portable Studio, puts a full beat maker on the PSP and PS Vita: 9 drum kits, 4 sound banks, 13 effect plug-ins, Master it, and melody tools that write chords and melodies in key.</p>
+      <p>SPS, Scattah Portable Studio, puts a full beat maker on the PSP and PS Vita: 21 drum kits, 6 sound banks, 28 plug-ins, Master it, and melody tools that write chords and melodies in key.</p>
       <a class="btn dl2" href="sps.html">Meet SPS</a></div>
   </div>
 </section>
+
+<script>
+// The thermal heat wave behind SPS: a spectrogram of a beat (kick, clap, hats, 808, a melody and its harmonics),
+// worked out here at low resolution, scrolling and shimmering like hot air.
+(() => {
+  const cv = document.getElementById("spsheat"), g = cv.getContext("2d"); if (!g) return;
+  const W = 300, H = 110, still = matchMedia("(prefers-reduced-motion: reduce)");
+  const heat = document.createElement("canvas"); heat.width = W; heat.height = H;
+  const hg = heat.getContext("2d"), col = hg.createImageData(1, H);
+  cv.width = W; cv.height = H; g.imageSmoothingEnabled = true;
+  // cold to hot: navy, blue, (a breath of teal), yellow, orange, red
+  const stops = [[0,8,14,70],[.13,20,70,200],[.23,40,150,220],[.31,255,220,70],[.42,255,156,30],[.56,250,92,22],[.74,226,34,24],[1,150,6,26]];
+  const pal = new Uint8Array(256 * 3);
+  for (let i = 0; i < 256; i++) {
+    const v = i / 255; let k = 1; while (v > stops[k][0]) k++;
+    const a = stops[k - 1], b = stops[k], t = (v - a[0]) / (b[0] - a[0]);
+    for (let c = 0; c < 3; c++) pal[i * 3 + c] = a[c + 1] + (b[c + 1] - a[c + 1]) * t;
+  }
+  const rnd = n => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
+  const notes = [30, 37, 42, 40, 33, 42, 45, 37];
+  let x = 0;
+  const kick = [0, 6, 10], beat = 52; // columns per bar / 2
+  function column(n) {
+    const step = n / beat * 8, s16 = Math.floor(step), f = step - s16, bar = ((s16 % 16) + 16) % 16;
+    let k = 9; for (const h of kick) k = Math.min(k, (step - h + 1600) % 16);
+    const c = (step - 4 + 1600) % 8, note = notes[Math.floor(s16 / 2) % notes.length], ne = Math.exp(-((step % 2) * .75));
+    const swell = .5 + .5 * Math.sin(n * .021);
+    for (let y = 0; y < H; y++) {
+      const p = 1 - y / H, q = p * 100;                                        // p: 0 the bass … 1 the air
+      let v = .235 + .15 * (1 - p) + .16 * Math.sin(n * .035 + q * .06) + .13 * Math.sin(n * .013 - q * .09);
+      v += .95 * Math.exp(-q * .085) * (.45 + .55 * Math.exp(-k * .6));         // 808
+      v += .85 * Math.exp(-k * 1.7) * Math.exp(-q * .035);                      // kick
+      v += .62 * Math.exp(-c * 1.15) * Math.exp(-Math.pow((q - 50) / 30, 2));   // clap
+      v += (bar % 2 ? .22 : .42) * Math.exp(-f * 3) * Math.exp(-Math.pow((q - 88) / 13, 2)); // hats
+      for (let h = 1; h < 5; h++) v += .62 / h * ne * Math.exp(-Math.pow((q - note * (.55 + .45 * h) - 1.6 * Math.sin(n * .3)) / 2.6, 2)) * (.6 + .4 * swell);
+      v += (rnd(n * 13.7 + y * 3.1) - .5) * .05;
+      const i = Math.max(0, Math.min(255, v * 235)) | 0, o = y * 4;
+      col.data[o] = pal[i * 3]; col.data[o + 1] = pal[i * 3 + 1]; col.data[o + 2] = pal[i * 3 + 2]; col.data[o + 3] = 255;
+    }
+    hg.putImageData(col, ((n % W) + W) % W, 0);
+  }
+  function show(t) {
+    const cut = x % W;
+    for (let y = 0; y < H; y++) { // hot air: each line sways a little, more towards the top
+      const sway = 3 + Math.sin(y * .16 - t * 2.1) * 1.6 + Math.sin(y * .43 - t * 3.7) * .8;
+      g.drawImage(heat, cut, y, W - cut, 1, -sway, y, W - cut, 1);
+      if (cut) g.drawImage(heat, 0, y, cut, 1, W - cut - sway, y, cut, 1);
+      g.drawImage(heat, (cut + W - 1) % W, y, 1, 1, W - sway - .5, y, sway + 1, 1);
+    }
+  }
+  for (; x < W; x++) column(x);
+  show(0);
+  let on = false, id = 0, last = 0;
+  const tick = t => {
+    id = 0; if (!on || still.matches) return;
+    if (t - last > 32) { last = t; column(x++); show(t / 1000); } // (30 a second)
+    id = requestAnimationFrame(tick);
+  };
+  const go = () => { if (on && !still.matches && !id) id = requestAnimationFrame(tick); };
+  new IntersectionObserver(e => { on = e[0].isIntersecting; go(); }).observe(cv); // (rests while out of sight)
+  still.addEventListener("change", go);
+})();
+</script>
 
 <style>
 footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:28px max(5vw,16px);border-top:1px solid #3b141e;font-size:14px;color:#cdaab1}
