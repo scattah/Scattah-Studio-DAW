@@ -3,7 +3,9 @@
 #include "core/Loudness.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <complex>
 #include <memory>
 #include <sstream>
 
@@ -94,7 +96,124 @@ std::vector<double> lowEnvelope (const Signal& s, double sr)
     if (n > 0) out.push_back (acc / (double) n);
     return out;
 }
+// --- 0.7.5: the spectrum, frame by frame (4096-point Hann windows, hop 4096), on the mid signal
+constexpr double pi = 3.14159265358979323846;
+constexpr int fftOrder = 12, fftSize = 1 << fftOrder;
+const double regionEdges[regions + 1] = { 40.0, 150.0, 500.0, 2000.0, 5000.0, 14000.0 };
+
+void fft (std::vector<std::complex<double>>& a)
+{
+    const int n = (int) a.size();
+    for (int i = 1, j = 0; i < n; ++i)
+    {
+        int bit = n >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) std::swap (a[(std::size_t) i], a[(std::size_t) j]);
+    }
+    for (int len = 2; len <= n; len <<= 1)
+    {
+        const double ang = -2.0 * pi / len;
+        const std::complex<double> wl (std::cos (ang), std::sin (ang));
+        for (int i = 0; i < n; i += len)
+        {
+            std::complex<double> w (1.0, 0.0);
+            for (int k = 0; k < len / 2; ++k)
+            {
+                const auto u = a[(std::size_t) (i + k)], v = a[(std::size_t) (i + k + len / 2)] * w;
+                a[(std::size_t) (i + k)] = u + v;
+                a[(std::size_t) (i + k + len / 2)] = u - v;
+                w *= wl;
+            }
+        }
+    }
+}
+
+struct Spectral
+{
+    std::array<double, spectrumBands> band {};                 // summed power per band over the frames
+    std::vector<std::array<double, spectrumBands>> frames;     // per frame, per band (for the clashes)
+    long count = 0;
+};
+
+// at most 4 minutes are read (every frame of a longer song would only repeat what they say)
+Spectral spectral (const Signal& s, double sr)
+{
+    Spectral out;
+    if (s.frames < fftSize / 2 || s.left == nullptr) return out;
+    const float* right = s.right != nullptr ? s.right : s.left;
+    static const auto window = [] { std::vector<double> w ((std::size_t) fftSize); for (int i = 0; i < fftSize; ++i) w[(std::size_t) i] = 0.5 - 0.5 * std::cos (2.0 * pi * i / (fftSize - 1)); return w; }();
+    double wsum = 0.0;
+    for (auto v : window) wsum += v;
+    const double norm = 2.0 / (wsum * wsum); // a full-scale sine: 1 (its RMS squared × 2)
+    // the bins of each band
+    std::array<int, spectrumBands + 1> edge {};
+    for (int b = 0; b <= spectrumBands; ++b) edge[(std::size_t) b] = std::clamp ((int) std::lround (spectrumEdgeHz (b) * fftSize / sr), 1, fftSize / 2);
+    std::vector<std::complex<double>> buf ((std::size_t) fftSize);
+    const long last = std::min (s.frames, (long) (sr * 240.0));
+    for (long at = 0; at + fftSize / 2 <= last; at += fftSize)
+    {
+        for (int i = 0; i < fftSize; ++i)
+        {
+            const long k = at + i;
+            const double x = k < s.frames ? 0.5 * ((double) s.left[k] + (double) right[k]) : 0.0;
+            buf[(std::size_t) i] = { x * window[(std::size_t) i], 0.0 };
+        }
+        fft (buf);
+        std::array<double, spectrumBands> f {};
+        for (int b = 0; b < spectrumBands; ++b)
+        {
+            double p = 0.0;
+            for (int k = edge[(std::size_t) b]; k < std::max (edge[(std::size_t) b] + 1, edge[(std::size_t) b + 1]); ++k) p += std::norm (buf[(std::size_t) k]);
+            f[(std::size_t) b] = p * norm;
+            out.band[(std::size_t) b] += f[(std::size_t) b];
+        }
+        out.frames.push_back (f);
+        ++out.count;
+    }
+    return out;
+}
+
+void fillSpectrum (Measures& m, const Spectral& sp)
+{
+    if (sp.count == 0) return;
+    double total = 0.0, region[regions] {};
+    for (int b = 0; b < spectrumBands; ++b)
+    {
+        const double p = sp.band[(std::size_t) b] / (double) sp.count;
+        m.spectrumDb[b] = db (p);
+        total += p;
+        const double hz = spectrumHz (b);
+        for (int r = 0; r < regions; ++r)
+            if (hz >= regionEdges[r] && hz < regionEdges[r + 1]) region[r] += p;
+    }
+    for (int r = 0; r < regions; ++r) m.regionShare[r] = total > 1e-15 ? region[r] / total : 0.0;
+}
+
+bool isDrum (const std::string& role) { return role == "kick" || role == "snare" || role == "hats" || role == "perc"; }
 } // namespace
+
+double spectrumEdgeHz (int edge) { return 25.0 * std::pow (16000.0 / 25.0, (double) std::clamp (edge, 0, spectrumBands) / spectrumBands); }
+double spectrumHz (int band) { return std::sqrt (spectrumEdgeHz (band) * spectrumEdgeHz (band + 1)); }
+const char* regionName (int region)
+{
+    static const char* n[] = { "low end", "low mids", "mids", "presence", "air" };
+    return n[std::clamp (region, 0, regions - 1)];
+}
+double regionLoHz (int region) { return regionEdges[std::clamp (region, 0, regions - 1)]; }
+double regionHiHz (int region) { return regionEdges[std::clamp (region, 0, regions - 1) + 1]; }
+
+int leadRank (const std::string& role, int region)
+{
+    // who leads where: the kick and the 808 own the low end, the vocal the mids and the presence, the hats the air
+    static const std::array<std::pair<const char*, std::array<int, regions>>, 10> ranks { {
+        { "kick",  { 9, 6, 3, 5, 2 } }, { "bass",  { 8, 5, 2, 2, 1 } }, { "vocal", { 3, 8, 9, 9, 8 } },
+        { "snare", { 4, 7, 6, 8, 6 } }, { "lead",  { 2, 4, 7, 7, 6 } }, { "keys",  { 2, 3, 5, 5, 4 } },
+        { "hats",  { 1, 1, 2, 6, 9 } }, { "pad",   { 1, 2, 3, 3, 3 } }, { "perc",  { 2, 3, 4, 5, 5 } }, { "other", { 2, 3, 4, 4, 4 } } } };
+    for (const auto& [name, r] : ranks)
+        if (role == name) return r[(std::size_t) std::clamp (region, 0, regions - 1)];
+    return 3;
+}
 
 std::string roleOf (const std::string& channelName)
 {
@@ -156,6 +275,7 @@ Measures measure (const Signal& s, double sr)
     m.sideDb = side > 1e-12 && mid > 1e-12 ? 10.0 * std::log10 (side / mid) : -120.0;
     m.silent = m.samplePeakDb < -70.0;
     (void) sum;
+    if (! m.silent) fillSpectrum (m, spectral (s, sr));
     return m;
 }
 
@@ -289,6 +409,72 @@ Report analyze (const Signal& mixSignal, const std::vector<Signal>& stemSignals,
                          "Sidechain the 808 / bass to the kick (it ducks on each hit), shorten one of them, or let the 808 play between the kicks; a kick with less sub (high pass ~40 Hz) also helps.");
                 }
             }
+    }
+
+    // --- 0.7.5: clashes in every region (who masks whom, where): the stems loud in the same band at the same moments
+    {
+        struct Live { const Signal* sig; const Measures* m; std::string role; Spectral sp; };
+        std::vector<Live> live;
+        for (const auto& sig : stemSignals)
+        {
+            const auto m = std::find_if (r.stems.begin(), r.stems.end(), [&] (const Measures& x) { return x.name == sig.name; });
+            if (m == r.stems.end() || m->lufs < mix.lufs - 20.0) continue;
+            live.push_back ({ &sig, &*m, roleOf (sig.name), spectral (sig, sr) });
+        }
+        for (std::size_t i = 0; i < live.size(); ++i)
+            for (std::size_t j = i + 1; j < live.size(); ++j)
+            {
+                auto& A = live[i]; auto& B = live[j];
+                if (isDrum (A.role) && isDrum (B.role)) continue; // a kit's parts are written to sit together
+                const auto n = std::min (A.sp.frames.size(), B.sp.frames.size());
+                if (n < 4) continue;
+                ClashSpot best;
+                for (int reg = 0; reg < regions; ++reg)
+                {
+                    if (A.m->regionShare[reg] < (reg == 0 ? 0.2 : 0.1) || B.m->regionShare[reg] < (reg == 0 ? 0.2 : 0.1)) continue;
+                    // the region's level per frame, and each one's loud moments (within 12 dB of its own 95th percentile)
+                    auto level = [&] (const Live& L, std::size_t f) { double p = 0.0; for (int b = 0; b < spectrumBands; ++b) { const auto hz = spectrumHz (b); if (hz >= regionEdges[reg] && hz < regionEdges[reg + 1]) p += L.sp.frames[f][(std::size_t) b]; } return p; };
+                    std::vector<double> la (n), lb (n);
+                    for (std::size_t f = 0; f < n; ++f) { la[f] = level (A, f); lb[f] = level (B, f); }
+                    auto loud = [] (std::vector<double> v) { std::sort (v.begin(), v.end()); return v[(std::size_t) ((double) (v.size() - 1) * 0.95)] * 0.063; };
+                    const double ta = loud (la), tb = loud (lb);
+                    if (ta <= 1e-12 || tb <= 1e-12) continue;
+                    long na = 0, nb = 0, both = 0;
+                    for (std::size_t f = 0; f < n; ++f)
+                    {
+                        const bool x = la[f] > ta, y = lb[f] > tb;
+                        na += x; nb += y;
+                        // both loud, and within 12 dB of each other: one can hide the other
+                        both += x && y && std::abs (db (la[f]) - db (lb[f])) < 12.0;
+                    }
+                    const long least = std::min (na, nb);
+                    if (least < 3) continue;
+                    const double overlap = (double) both / (double) least;
+                    if (overlap < 0.4 || overlap <= best.overlap) continue;
+                    // where in the region: the band both are loudest in
+                    int at = -1; double top = -1e9;
+                    for (int b = 0; b < spectrumBands; ++b)
+                    {
+                        const auto hz = spectrumHz (b);
+                        if (hz < regionEdges[reg] || hz >= regionEdges[reg + 1]) continue;
+                        const double both2 = std::min (A.m->spectrumDb[b], B.m->spectrumDb[b]);
+                        if (both2 > top) { top = both2; at = b; }
+                    }
+                    if (at < 0) continue;
+                    const bool aLeads = leadRank (A.role, reg) >= leadRank (B.role, reg);
+                    const auto& lead = aLeads ? A : B; const auto& room = aLeads ? B : A;
+                    best = { lead.sig->name, room.sig->name, reg, spectrumHz (at), overlap, lead.m->spectrumDb[at], room.m->spectrumDb[at] };
+                }
+                if (best.overlap > 0.0) r.spots.push_back (best);
+            }
+        std::sort (r.spots.begin(), r.spots.end(), [] (const ClashSpot& a, const ClashSpot& b) { return a.overlap > b.overlap; });
+        for (const auto& s : r.spots)
+        {
+            if (s.region == 0) continue; // the low end's are said above
+            add (2, "\"" + s.b + "\" masks \"" + s.a + "\" in the " + regionName (s.region) + " around " + (s.centreHz >= 1000.0 ? fmt (s.centreHz / 1000.0, 1) + " kHz" : fmt (s.centreHz, 0) + " Hz")
+                        + " (" + fmt (s.overlap * 100.0, 0) + "% of the time they're both loud there).",
+                 "Cut 2-4 dB around there on \"" + s.b + "\" (a bell, or a dynamic band that only dips while \"" + s.a + "\" plays); \"mix it\" does it.", s.b);
+        }
     }
 
     std::stable_sort (r.findings.begin(), r.findings.end(), [] (const Finding& a, const Finding& b) { return a.priority < b.priority; });

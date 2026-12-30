@@ -40,7 +40,9 @@
 #include "ui/SupportLynx.h"
 #include "ui/LiveSessionUi.h"
 #include "ui/HintBar.h"
+#include "ui/LiveVisuals.h"
 #include "ui/SkahPanel.h"
+#include "ui/TouchStrip.h"
 #include "ui/Splash.h"
 #include "ui/FrameTicker.h"
 #include "ui/Motion.h"
@@ -319,6 +321,10 @@ public:
     void showWindowMenuForSnapshot (bool on) { windowMenuShown = on; menuItemsChanged(); resized(); }
     windowaudio::Link* windowAudioForSnapshot() { return windowAudio.get(); }
     juce::Component& windowAudioBarForSnapshot() { return windowAudioBar; }
+    TouchStrip& touchStripForCheck() { if (touchStrip == nullptr) makeTouchStrip(); return *touchStrip; }
+    LiveVisuals& liveVisualsForSnapshot() { return liveVisuals; }
+    void showSkah (bool show);
+    SkahPanel* skahForSnapshot() { return skahBar.get(); }
     // a message from another LYNX SHARE window (ui/LynxWindows.h): activate, the audio device's hand-over, hello / bye
     void windowMessage (const juce::String& verb, int from);
     juce::PopupMenu getPanelMenuForSnapshot (workspace::Panel panel)
@@ -1314,6 +1320,13 @@ private:
     // hint bar: what the control under the mouse does, its live value, and markers for
     // "can be automated" and "has a right-click menu"
     ui::HintBar hintBar;
+    std::unique_ptr<SkahPanel> skahBar; // 0.11: Sk@H's glass bar, made on the first click of the disc
+    int skahFoot() const;
+    std::unique_ptr<TouchStrip> touchStrip; // 0.11: the MacBook's Touch Bar (ui/TouchStrip.h)
+    std::vector<std::pair<int, int>> touchNotes; // the notes its keys hold: key, channel
+    void makeTouchStrip();
+    bool touchBarOn = false;
+    void placeSkah();
     SkahLogoButton skahLogo { engine }; // Scattah Studio: the disc at the top-left corner opens Sk@H (ui/SkahPanel.h)
     ui::TweakReadout tweakReadout; // FL's Tools › Last tweaked, at the hint bar's right end (round 162d)
     void refreshTweakReadout();
@@ -1416,6 +1429,7 @@ private:
     // issue #232 stage 2 (round 190nz): "<device> plays in another LYNX SHARE window" under the toolbar, with "Make this
     // window the one that plays" (ui/WindowAudio.h); the Window menu while other LYNX SHARE windows are open
     windowaudio::Bar windowAudioBar;
+    LiveVisuals liveVisuals { engine, false }; // Scattah 0.10: the strip under the windows
     std::unique_ptr<windowaudio::Link> windowAudio;
     bool windowMenuShown = false;
     juce::PopupMenu windowMenu();

@@ -200,6 +200,8 @@ enum class InstrumentKind : std::uint8_t
                     // player that writes its parts; its values in modelParams (drummer::paramCount)
     , world         // Scattah World (0.8, core/WorldInstrument.h): plucked, struck, bowed and blown instruments of the world,
                     // modelled; its values in modelParams (world::paramCount)
+    , nova          // Scattah Nova (0.10, core/NovaSynth.h): Scattah's flagship wavetable synth with its own effects; its
+                    // values in modelParams (nova::paramCount)
 };
 
 // External plugin: format identifier (the app knows how to find the file) + saved state.

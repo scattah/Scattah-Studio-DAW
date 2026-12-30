@@ -137,6 +137,7 @@ const std::vector<InstrumentEngine>& instrumentEngines()
     // Round 190rh: an engine with a LYNX bank (core/LynxBankList.inc) and, where it reads FL data, a set of LYNX's own
     // (core/NativeData.h) needs nothing; with FL installed it still starts from FL's preset.
     static const std::vector<InstrumentEngine> list = {
+        { InstrumentKind::nova, "Scattah Nova", "", own, false }, // (0.10: Scattah's flagship synth)
         { InstrumentKind::threeosc, "3x Osc", "3x Osc", own, false },
         { InstrumentKind::sytrus, "Sytrus", "Sytrus", own, false },
         { InstrumentKind::harmor, "Harmor", "Harmor", own, true },

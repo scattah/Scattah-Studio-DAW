@@ -247,6 +247,9 @@ namespace juce { extern bool lynxXdndRelayOn; unsigned long lynxXdndRelayTargetF
 #include "ui/SkahListen.h"
 #include "ui/SkahSongs.h"
 #include "ui/SkahTools.h" // (--skahtest: Sk@H's tools)
+#include "ui/SkahKnobs.h"
+#include "ui/SkahMixEngineer.h"
+#include "core/Effects.h"
 #include "ui/HowTo.h"
 #include "ui/ExtendedHintPanel.h"
 #include "core/FlSettings.h"
@@ -453,6 +456,9 @@ namespace juce::detail { bool dispatchNextMessageOnSystemQueue (bool returnIfNoP
 #include "ui/ToolWindow.h"
 #include "ui/ToolsGuide.h" // round 190vg: --round190vgtest
 #include "core/SessionDrummer.h" // Scattah 0.8: --scattah080test
+#include "core/NovaSynth.h" // Scattah 0.10: --scattah100test
+#include "ui/ScattahEditors.h"
+#include "ui/FirePlayhead.h"
 #include "core/WorldInstrument.h"
 #include "core/Diptych.h" // round 190vk: --round190vktest
 #include "core/ClipLauncher.h" // round 190vo: src/Round190voCheck.inc
@@ -1683,6 +1689,61 @@ public:
             const auto i = args.indexOf ("--picturetest");
             juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
             runPictureTest (juce::File (args[i + 1].unquoted()), i + 2 < args.size() ? juce::File (args[i + 2].unquoted()) : juce::File());
+            return;
+        }
+
+        if (args.contains ("--mixtest"))
+        {
+            // Scattah Studio --mixtest report.txt (0.7.5): Sk@H's tools build a beat on an engine with no window, its
+            // hands set knobs on real effects in real units, then the mix engineer mixes it like UK drill; the report
+            // says what it heard, did and measured. First line OK or FAIL
+            const auto report = juce::File::getCurrentWorkingDirectory().getChildFile (args[args.indexOf ("--mixtest") + 1].unquoted());
+            static std::unique_ptr<lynx::AudioEngine> mixEngine;
+            static std::unique_ptr<lynx::skah::Tools> mixTools;
+            mixEngine = std::make_unique<lynx::AudioEngine> (false);
+            auto out = std::make_shared<juce::String>();
+            const auto beat = lynx::skah::Tools::selfTest (*mixEngine);
+            *out << "BEAT " << beat.upToFirstOccurrenceOf ("\n", false, false) << "\n";
+            mixTools = std::make_unique<lynx::skah::Tools> (*mixEngine);
+            bool knobsOk = true;
+            {
+                auto eq = lynx::makeEffectSlot (lynx::EffectKind::facetEq);
+                auto comp = lynx::makeEffectSlot (lynx::EffectKind::crestCompressor);
+                juce::String err;
+                auto try1 = [&] (lynx::EffectSlot& e, const char* knob, const char* value) {
+                    const int p = lynx::skah::knobs::findParam (e.kind, knob);
+                    const auto got = p < 0 ? juce::String ("(no knob)") : lynx::skah::knobs::set (e, p, value, 140.0, err);
+                    *out << "KNOB " << lynx::skah::knobs::effectName (e) << " " << knob << " <- " << value << " = " << got << (got.isEmpty() ? " ERROR " + err : juce::String()) << "\n";
+                    knobsOk = knobsOk && got.isNotEmpty() && p >= 0;
+                };
+                try1 (eq, "1 Shape", "Bell"); try1 (eq, "1 Freq", "320 Hz"); try1 (eq, "1 Gain", "-4.5 dB"); try1 (eq, "1 Q", "1.40");
+                try1 (eq, "2 Shape", "Low Cut"); try1 (eq, "2 Freq", "2.4 kHz"); try1 (eq, "2 Range", "-3.5 dB"); try1 (eq, "2 Threshold", "-30 dB");
+                try1 (comp, "Threshold", "-18 dB"); try1 (comp, "Ratio", "4:1"); try1 (comp, "Attack", "4 ms"); try1 (comp, "Release", "60 ms"); try1 (comp, "External SC", "On");
+            }
+            *out << "KNOBS " << (knobsOk ? "OK" : "FAIL") << "\n";
+            lynx::skah::mixLike (
+                *mixEngine, [] (const juce::String& n, const juce::var& in) { return mixTools->run (n, in); }, "mix it like central cee", false,
+                [out] (const juce::String& step) { *out << "STEP " << step << "\n"; },
+                [this, out, report, knobsOk] (juce::var result, juce::String text, std::shared_ptr<lynx::skah::MixCard> card) {
+                    *out << "RESULT " << juce::JSON::toString (result, true) << "\n\nCHAT\n" << text << "\n";
+                    const auto& song = mixEngine->getSong();
+                    for (int t = 0; t < (int) song.mixer.size(); ++t)
+                        if (! song.mixer[(std::size_t) t].effects.empty())
+                            *out << "\nTRACK " << t << " " << juce::String (song.mixer[(std::size_t) t].name) << ": " << juce::JSON::toString (mixTools->run ("get_effects", juce::JSON::parse ("{\"mixer_track\": " + juce::String (t) + "}")), true);
+                    const bool ok = knobsOk && card != nullptr && ! result.hasProperty ("error");
+                    if (card != nullptr)
+                    {
+                        *out << "\nCARD before";
+                        for (auto v : card->before) *out << " " << juce::String (v, 0);
+                        *out << "\nCARD after ";
+                        for (auto v : card->after) *out << " " << juce::String (v, 0);
+                    }
+                    report.replaceWithText ((ok ? "OK\n" : "FAIL\n") + *out);
+                    mixTools.reset();
+                    mixEngine.reset();
+                    setApplicationReturnValue (ok ? 0 : 1);
+                    quit();
+                });
             return;
         }
 
@@ -2943,6 +3004,77 @@ public:
             const auto engineToo = juce::SystemStats::getEnvironmentVariable ("SCATTAH_ACE_DIR", {}).isNotEmpty() && juce::SystemStats::getEnvironmentVariable ("LYNX_PROFILE_DIR", {}).isNotEmpty();
             const auto result = scattah090Check (log, shots, engineToo);
             juce::File (args[i + 1].unquoted()).replaceWithText (log + "scattah090=" + result + "\n");
+            setApplicationReturnValue (result == "OK" ? 0 : 1);
+            quit();
+            return;
+        }
+        if (args.contains ("--scattahshot"))
+        {
+            // --scattahshot out.png project.lynx [width height] (Scattah 0.10): the whole main window as it looks playing, off screen
+            juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
+            lynx::themeui::loadSaved();
+            const auto i = args.indexOf ("--scattahshot");
+            {
+                lynx::AudioEngine offline (false);
+                juce::String error;
+                if (auto song = lynx::ProjectFile::load (juce::File (args[i + 2].unquoted()), error))
+                    offline.setSong (std::move (*song));
+                offline.dispatchPendingMessages();
+                lynx::MainComponent ui (offline, false);
+                const auto w = args[i + 3].getIntValue(), h = args[i + 4].getIntValue();
+                ui.setSize (w > 400 ? w : 1680, h > 300 ? h : 1050);
+                offline.dispatchPendingMessages();
+                if (args.contains ("tall")) { lynx::LiveVisuals::options().height = args[args.indexOf ("tall") + 1].getIntValue(); ui.liveVisualsForSnapshot().onChange(); }
+                if (args.contains ("norack")) ui.getWorkspaceForSnapshot().hide (lynx::workspace::Panel::channelRack);
+                if (args.contains ("mixer")) ui.getWorkspaceForSnapshot().show (lynx::workspace::Panel::mixer);
+                if (args.contains ("roll")) ui.getWorkspaceForSnapshot().show (lynx::workspace::Panel::pianoRoll);
+                for (const auto* what : { "skah", "skahchat", "skahsongs", "skahsettings", "skahfull" }) // (0.11: the bar, and its pages)
+                    if (args.contains (what))
+                    {
+                        ui.showSkah (true);
+                        const juce::String w1 (what);
+                        ui.skahForSnapshot()->showPageForSnapshot (w1 == "skah" ? 0 : w1 == "skahsongs" ? 2 : w1 == "skahsettings" ? 3 : 1, w1 == "skahfull");
+                        if (args.contains ("say")) ui.skahForSnapshot()->sendForTest (args[args.indexOf ("say") + 1].unquoted());
+                    }
+                offline.dispatchPendingMessages();
+                auto& v = ui.liveVisualsForSnapshot();
+                std::array<float, lynx::LiveVisuals::size> m {}, d {};
+                juce::Random dice (7);
+                for (int f = 0; f < 60; ++f)
+                {
+                    for (int n = 0; n < lynx::LiveVisuals::size; ++n)
+                    {
+                        const auto t = f / 30.0 + n / 48000.0;
+                        auto mid = 0.62 * std::sin (6.28318 * 55.0 * t) * (0.6 + 0.4 * std::sin (t * 3.0)) + 0.05 * (dice.nextFloat() - 0.5), wide = 0.04 * (dice.nextFloat() - 0.5);
+                        for (int k = 0; k < 9; ++k)
+                        {
+                            const auto hz = 220.0 * std::pow (1.4983, k);
+                            mid += 0.09 / (1 + k * 0.4) * std::sin (6.28318 * hz * t);
+                            wide += 0.07 / (1 + k * 0.3) * std::sin (6.28318 * hz * 1.003 * t + k);
+                        }
+                        m[(std::size_t) n] = (float) mid;
+                        d[(std::size_t) n] = (float) wide;
+                    }
+                    v.step (m.data(), d.data(), 48000.0, 1.0 / 30.0);
+                }
+                if (args.contains ("fire")) // (the playhead as it burns while the song plays, at a beat of the song)
+                    ui.getPlaylistForSnapshot().burnForSnapshot (args[args.indexOf ("fire") + 1].getDoubleValue() * lynx::ppq, 7.3 + args[args.indexOf ("fire") + 1].getDoubleValue());
+                const auto zoom = args.contains ("2x") ? 2.0f : 1.0f;
+                auto image = ui.createComponentSnapshot (ui.getLocalBounds(), true, zoom);
+                savePng (image, args[i + 1].unquoted());
+            }
+            quit();
+            return;
+        }
+        if (args.contains ("--scattah100test"))
+        {
+            // --scattah100test report.txt [<shot prefix>] (Scattah 0.10; also in --selftest): src/Scattah100Check.inc
+            juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
+            juce::String log;
+            const auto i = args.indexOf ("--scattah100test");
+            const auto shots = i + 2 < args.size() && ! args[i + 2].startsWith ("--") ? args[i + 2].unquoted() : juce::String();
+            const auto result = scattah100Check (log, shots);
+            juce::File (args[i + 1].unquoted()).replaceWithText (log + "scattah100=" + result + "\n");
             setApplicationReturnValue (result == "OK" ? 0 : 1);
             quit();
             return;
@@ -12321,6 +12453,8 @@ private:
         const auto scattah090Result = scattah090Check (scattah090Log);
         juce::String scattah080Log; // Scattah 0.8 (src/Scattah080Check.inc)
         const auto scattah080Result = scattah080Check (scattah080Log);
+        juce::String scattah100Log;
+        const auto scattah100Result = scattah100Check (scattah100Log);
         // round 190vo (rollup 0.1.34): Save a copy for LYNX SHARE 0.1.33 (src/Round190voCheck.inc)
         juce::String round190voLog;
         const auto round190voResult = copyFor0133Check ({}, round190voLog);
@@ -13781,7 +13915,7 @@ private:
                         && sidechainResult == "OK" && lanesResult == "OK" && arrange190cgResult == "OK" && livescr190drResult == "OK" && livewf190efResult == "OK" && livewf190emResult == "OK" && trackclips190neResult == "OK" && tracker190nwResult == "OK" && tracker190obResult == "OK" && rackauto190ooResult == "OK" && tracker190omResult == "OK" && rackauto190owResult == "OK" && versionsResult == "OK" && pluginsOffResult == "OK" && missingFilesResult == "OK"
                         && midigen190fmResult == "OK" && clipenv190giResult == "OK" && beatslaw190gxResult == "OK" && warplaw190ikResult == "OK" && editorScale190heResult == "OK" && sfModBase190heResult == "OK" && trackauto190gzResult == "OK" && community190hqResult == "OK" && rollup030Result == "OK" && rollup031Result == "OK" && rollup031s2Result == "OK"
                         && keys190nuResult == "OK" && rollup031s3Result == "OK"
-                        && helix4khs190ocResult == "OK" && rollup031s4Result == "OK" && sections190olResult == "OK" && rollup031s5Result == "OK" && simpleDuck190otResult == "OK" && tracks190peResult == "OK" && issue258Result == "OK" && issues190qrResult == "OK" && backlog190rcResult == "OK" && community190riResult == "OK" && flParity190tcResult == "OK" && q1a190rwResult == "OK" && iox190rmResult == "OK" && issues190rtResult == "OK" && perf190rnResult == "OK" && perf190sbResult == "OK" && cachecheck190tgResult == "OK" && undo190spResult == "OK" && menuwindows190skResult == "OK" && issues330skResult == "OK" && audioedit190stResult == "OK" && drumsynth190syResult == "OK" && smallbugs190srResult == "OK" && quickwins190srResult == "OK" && batch292_190swResult == "OK" && round190teResult == "OK" && round190tsResult == "OK" && round190tyResult == "OK" && round190ucResult == "OK" && round190ufResult == "OK" && round190ulResult == "OK" && round190uoResult == "OK" && round190uyResult == "OK" && round190vzResult == "OK" && round190uzResult == "OK" && round190upResult == "OK" && round190uqResult == "OK" && round190usResult == "OK" && round190veResult == "OK" && round190utResult == "OK" && round190uvResult == "OK" && round190urResult == "OK" && yannik190sqResult == "OK" && rea190taResult == "OK" && round190tiResult == "OK" && round190tnResult == "OK" && round190trResult == "OK" && round190tpResult == "OK" && round190tkResult == "OK" && round190tmResult == "OK" && round190toResult == "OK" && round190ubResult == "OK" && round190uaResult == "OK" && round190ukResult == "OK" && round190udResult == "OK" && round190unResult == "OK" && round190ueResult == "OK" && round190tvResult == "OK" && round190txResult == "OK" && batch334svResult == "OK" && details190tdResult == "OK" && qa190rbResult == "OK" && bugs190rvResult == "OK" && q6190saResult == "OK" && issue325Result == "OK" && keysheet190sjResult == "OK" && details190tbResult == "OK" && notes190tjResult == "OK" && children190thResult == "OK" && stab190rpResult == "OK" && repeats190pmResult == "OK" && mixerqol190qhResult == "OK" && autolive190qpResult == "OK" && issue282Result == "OK" && feel190qeResult == "OK" && toolbar190qgResult == "OK" && extras190qkResult == "OK" && extras190roResult == "OK" && playlistview190soResult == "OK" && custom190ssResult == "OK" && discord190quResult == "OK" && trialmark190qtResult == "OK" && optionsux190qxResult == "OK" && chordlane190pfResult == "OK" && nofl190rhResult == "OK" && downgrade0132Result == "OK" && autolinks190ovResult == "OK" && round190ugResult == "OK" && round190vdResult == "OK" && round190vgResult == "OK" && round190vhResult == "OK" && round190viResult == "OK" && round190vjResult == "OK" && round190vkResult == "OK" && scattah080Result == "OK" && scattah090Result == "OK" && round190voResult == "OK" && round190vlResult == "OK" && round190vqResult == "OK" && round190vtResult == "OK" && round190vmResult == "OK" && round190vuResult == "OK" && round190vyResult == "OK"
+                        && helix4khs190ocResult == "OK" && rollup031s4Result == "OK" && sections190olResult == "OK" && rollup031s5Result == "OK" && simpleDuck190otResult == "OK" && tracks190peResult == "OK" && issue258Result == "OK" && issues190qrResult == "OK" && backlog190rcResult == "OK" && community190riResult == "OK" && flParity190tcResult == "OK" && q1a190rwResult == "OK" && iox190rmResult == "OK" && issues190rtResult == "OK" && perf190rnResult == "OK" && perf190sbResult == "OK" && cachecheck190tgResult == "OK" && undo190spResult == "OK" && menuwindows190skResult == "OK" && issues330skResult == "OK" && audioedit190stResult == "OK" && drumsynth190syResult == "OK" && smallbugs190srResult == "OK" && quickwins190srResult == "OK" && batch292_190swResult == "OK" && round190teResult == "OK" && round190tsResult == "OK" && round190tyResult == "OK" && round190ucResult == "OK" && round190ufResult == "OK" && round190ulResult == "OK" && round190uoResult == "OK" && round190uyResult == "OK" && round190vzResult == "OK" && round190uzResult == "OK" && round190upResult == "OK" && round190uqResult == "OK" && round190usResult == "OK" && round190veResult == "OK" && round190utResult == "OK" && round190uvResult == "OK" && round190urResult == "OK" && yannik190sqResult == "OK" && rea190taResult == "OK" && round190tiResult == "OK" && round190tnResult == "OK" && round190trResult == "OK" && round190tpResult == "OK" && round190tkResult == "OK" && round190tmResult == "OK" && round190toResult == "OK" && round190ubResult == "OK" && round190uaResult == "OK" && round190ukResult == "OK" && round190udResult == "OK" && round190unResult == "OK" && round190ueResult == "OK" && round190tvResult == "OK" && round190txResult == "OK" && batch334svResult == "OK" && details190tdResult == "OK" && qa190rbResult == "OK" && bugs190rvResult == "OK" && q6190saResult == "OK" && issue325Result == "OK" && keysheet190sjResult == "OK" && details190tbResult == "OK" && notes190tjResult == "OK" && children190thResult == "OK" && stab190rpResult == "OK" && repeats190pmResult == "OK" && mixerqol190qhResult == "OK" && autolive190qpResult == "OK" && issue282Result == "OK" && feel190qeResult == "OK" && toolbar190qgResult == "OK" && extras190qkResult == "OK" && extras190roResult == "OK" && playlistview190soResult == "OK" && custom190ssResult == "OK" && discord190quResult == "OK" && trialmark190qtResult == "OK" && optionsux190qxResult == "OK" && chordlane190pfResult == "OK" && nofl190rhResult == "OK" && downgrade0132Result == "OK" && autolinks190ovResult == "OK" && round190ugResult == "OK" && round190vdResult == "OK" && round190vgResult == "OK" && round190vhResult == "OK" && round190viResult == "OK" && round190vjResult == "OK" && round190vkResult == "OK" && scattah080Result == "OK" && scattah100Result == "OK" && scattah090Result == "OK" && round190voResult == "OK" && round190vlResult == "OK" && round190vqResult == "OK" && round190vtResult == "OK" && round190vmResult == "OK" && round190vuResult == "OK" && round190vyResult == "OK"
                         && trackstates190opResult == "OK" && rollup031s6Result == "OK" // (round 190op's item, reported but not counted in its branch: rollup 0.1.31 step 6)
                         && rollup031s7Result == "OK" && rollup031s8Result == "OK" && rollup032Result == "OK" && headerGearResult == "OK" && perTab259Result == "OK" && slots260Result == "OK" && hotfixPlacesResult == "OK" && startPageScrollResult.startsWith ("OK") // (round 190qf: slots260) (rollup 0.1.31 step 7, round 190pw; and the three rounds' items its branches reported but did not count:)
                         && slides190piResult == "OK" && automodes190paResult == "OK" && heldSteps190ozResult == "OK"
@@ -13971,6 +14105,7 @@ private:
                << "round190vj=" << round190vjResult << (round190vjResult == "OK" ? juce::String() : " | " + round190vjLog.replace ("\n", "; ")) << "\n"
                << "round190vo=" << round190voResult << (round190voResult == "OK" ? juce::String() : " | " + round190voLog.replace ("\n", "; ")) << "\n"
                << "scattah090=" << scattah090Result << (scattah090Result == "OK" ? juce::String() : " | " + scattah090Log.replace ("\n", "; ")) << "\n"
+               << "scattah100=" << scattah100Result << (scattah100Result == "OK" ? juce::String() : " | " + scattah100Log.replace ("\n", "; ")) << "\n"
                << "scattah080=" << scattah080Result << (scattah080Result == "OK" ? juce::String() : " | " + scattah080Log.replace ("\n", "; ")) << "\n"
                << "round190vk=" << round190vkResult << (round190vkResult == "OK" ? juce::String() : " | " + round190vkLog.replace ("\n", "; ")) << "\n"
                << "round190ut=" << round190utResult << (round190utResult == "OK" ? juce::String() : " | " + round190utLog.replace ("\n", "; ")) << "\n"
@@ -24479,6 +24614,7 @@ private:
 #include "Round190voCheck.inc" // round 190vo (rollup 0.1.34): Save a copy for LYNX SHARE 0.1.33
 #include "Round190vkCheck.inc" // round 190vk (issue #398): Diptych, the dimension chorus
 #include "Scattah090Check.inc" // Scattah 0.9: Sk@H Studio
+#include "Scattah100Check.inc" // Scattah 0.10: --scattah100test
 #include "Scattah080Check.inc" // Scattah 0.8: the Session Drummer, Scattah World, Beat Repeat, Rotary Speaker, Sk@H's tools for them
 #include "Round190uvCheck.inc" // round 190uv: #393 every text naming a key shows the platform's key
 #include "Round190teCheck.inc" // round 190te: #356 latency-compensated transport (LYNX extra), item 58 XDND finished accepted, item 82 Time markers Delete

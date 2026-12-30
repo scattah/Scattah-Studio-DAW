@@ -60,6 +60,9 @@ public:
     // Scattah Studio 0.6: listen to the mix (ui/SkahListen: the tool result and a report for the chat, later), and teach
     // mode (after each build, how to do it by hand and why it works; `teachChanged` saves the switch)
     std::function<void (std::function<void (juce::var result, juce::String text)>)> listenMix;
+    // 0.7.5: the mix engineer (ui/SkahMixEngineer): a style in words, the result and the chat text when it's done
+    std::function<void (const juce::String& style, std::function<void (juce::var result, juce::String text)>)> mixLike;
+    std::function<juce::var (const juce::String& which)> compareMix;
     // 0.9: the same, of the beat's first bars only: how Sk@H balances what it just made
     std::function<void (std::function<void (juce::var result, juce::String text)>)> hearBeat;
     bool teach = false;
@@ -71,6 +74,8 @@ public:
     // old instant MIDI builder.
     std::function<bool()> aiBeats;
     std::function<void (const juce::var& request)> makeAiBeat;
+    // 0.10: the last AI beat on the Playlist into stems and notes on Scattah's instruments, the audio staying (asked for only)
+    std::function<void()> midiCopy;
 
     LocalBrain (ToolRunner, Callbacks);
     ~LocalBrain() override;
@@ -117,6 +122,8 @@ private:
     bool trying = false, notSure = false; // (sendIfSure)
     bool handling = false; // inside send(): send() starts the queued steps itself
     bool planThisTurn = false;
+    bool aiAudioThisTurn = false;  // 0.10: "AI version", "real audio": the music engine; everything else is built at once
+    juce::String aiOffer() const;  // the line that offers it under a beat
     bool midiOnlyThisTurn = false; // "midi beat", "quick beat": the instant builder, not the music engine
     bool aiBeatFromSpec();         // true: the music engine took the new beat
     bool aiBeatFromSample (int clip, const juce::String& styleText); // this message planned the song's sections (a beat, not a sung song)

@@ -15,6 +15,8 @@ namespace lynx::themes
 // Scattah red on a maroon black (the Scattah wallpaper's colours); 0.7 draws them in the glass look
 constexpr std::uint32_t defaultAccent = 0xffe0203f;     // Scattah red
 constexpr std::uint32_t defaultBackground = 0xff170f12; // the app background (token bg1): a maroon black
+constexpr std::uint32_t liquidAccent = 0xffff2d55;
+constexpr std::uint32_t liquidBackground = 0xff120b1c;
 constexpr std::uint32_t classicAccent = 0xffe0203f;     // the 0.6 Scattah red (the "Scattah Classic" theme)
 constexpr std::uint32_t classicBackground = 0xff170f12;
 
@@ -175,8 +177,8 @@ struct Spec
     // whole palette's surfaces and text, 0 = none. hue in degrees (-180..180), the others -1..1.
     float hue = 0.0f, saturation = 0.0f, brightness = 0.0f, contrast = 0.0f, text = 0.0f;
     std::array<std::uint32_t, dotCount> dots {}; // FL's colour dots (Dot order); 0 = the theme's own colour
-    std::uint32_t accent = defaultAccent;
-    std::uint32_t background = defaultBackground;
+    std::uint32_t accent = liquidAccent;         // 0.10: Scattah's neon red on a violet black
+    std::uint32_t background = liquidBackground;
     std::uint32_t workspace = 0;     // the workspace backdrop's colour; 0 = automatic (the theme's deepest surface)
     std::string image = "Scattah wallpaper.jpg"; // workspace image file (empty = none); a relative path is inside the Backgrounds
                                      // folder next to LYNX.exe (themeui::backgroundsFolder, issue #12)

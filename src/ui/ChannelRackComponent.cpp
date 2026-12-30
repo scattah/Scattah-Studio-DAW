@@ -152,6 +152,7 @@ juce::String instrumentName (InstrumentKind k)
         case InstrumentKind::sarangi: return "Scattah Sarangi";
         case InstrumentKind::drummer: return "Session Drummer";
         case InstrumentKind::world: return "Scattah World";
+        case InstrumentKind::nova: return "Scattah Nova";
     }
     return "?";
 }
@@ -1140,7 +1141,7 @@ void ChannelRackComponent::paint (juce::Graphics& g)
         const auto selected = ! autoOnly && std::binary_search (selection.begin(), selection.end(), row); // (190ow: autoOnly)
         const auto litOn = stepsChannelColour.load (std::memory_order_relaxed) && channel.colour != 0
                                ? juce::Colour (themes::litStepColour (channel.colour, palette))
-                               : theme::colour::stepOn;
+                               : theme::glass() ? theme::vivid (row) : theme::colour::stepOn; // (0.10: each channel lights in its own neon)
 
         if (selected) // selected rows are subtly lifted
         {
@@ -1162,7 +1163,7 @@ void ChannelRackComponent::paint (juce::Graphics& g)
 
         if (showsNotePreview (pattern, row, pianoRollView)) // piano-roll notes: a miniature instead of the step buttons
         {
-            paintNotePreview (g, row, pattern, channel.colour);
+            paintNotePreview (g, row, pattern, theme::glass() ? (std::uint32_t) theme::ownColour (channel.colour, row).getARGB() : channel.colour); // (0.10)
             const auto span = previewSpan();
             const auto stepX = [&] (int step) { return gridLeft() + span.x + (int) ((std::int64_t) span.width * step / realSteps); };
             if (loopSteps > 0)
@@ -1235,7 +1236,7 @@ void ChannelRackComponent::paint (juce::Graphics& g)
                 continue;
             }
             const auto ghost = step >= realSteps && ! any; // after the pattern's end: faint until clicked
-            auto fill = any ? (onGrid ? stepOn : stepNote) : stepOffAt (step);
+            auto fill = any ? (onGrid ? stepOn : theme::glass() ? stepOn.interpolatedWith (juce::Colours::white, 0.45f) : stepNote) : stepOffAt (step);
             if (ghost) // a faint outlined cell, filled while hovered
             {
                 theme::fillRoundRect (g, r.toFloat(), keycapRadius, fill.withMultipliedAlpha (hoverStepHere ? 0.9f : 0.35f));
@@ -1375,12 +1376,20 @@ void ChannelRackComponent::paint (juce::Graphics& g)
                 }
                 else
                 {
+                    if (theme::glass()) // 0.10: a plate of the channel's own neon glass
+                    {
+                        auto own = theme::ownColour (channel.colour, row);
+                        if (channel.muted)
+                            own = own.withMultipliedSaturation (0.35f).withMultipliedBrightness (0.55f);
+                        theme::drawLiquidPlate (g, nameArea, 6.0f, own, hovered (Area::name) || row == primary);
+                    }
                     auto fill = theme::colourFill (channel.colour != 0 ? juce::Colour (channel.colour) : theme::colour::defaultTrack, 0.42f, 0.58f);
                     if (channel.muted)
                         fill = fill.withMultipliedSaturation (0.45f).withMultipliedBrightness (0.7f);
                     if (hovered (Area::name))
                         fill = fill.brighter (0.12f);
-                    theme::fillPlate (g, nameArea, theme::radius::sm, fill.withMultipliedBrightness (1.06f), fill.withMultipliedBrightness (0.94f));
+                    if (! theme::glass())
+                        theme::fillPlate (g, nameArea, theme::radius::sm, fill.withMultipliedBrightness (1.06f), fill.withMultipliedBrightness (0.94f));
                 }
 
                 if (row == primary) // the focused channel: a light outline (the selector beside it shows the selection)

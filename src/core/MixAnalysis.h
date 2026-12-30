@@ -10,6 +10,17 @@
 
 namespace lynx::mixanalysis
 {
+// Scattah Studio 0.7.5 (the Sk@H mix engineer): a 24-band spectrum per stem (log spaced, 25 Hz to 16 kHz) and the
+// clashes between stems anywhere in the range, region by region (the parts loud in the same band at the same moments)
+constexpr int spectrumBands = 24;
+double spectrumHz (int band);       // the band's centre
+double spectrumEdgeHz (int edge);   // its lower edge (edge = band) or upper (edge = band + 1)
+// the five regions clashes are looked for in
+constexpr int regions = 5;
+const char* regionName (int region); // "low end", "low mids", "mids", "presence", "air"
+double regionLoHz (int region);
+double regionHiHz (int region);
+
 struct Signal
 {
     std::string name;            // the channel's name ("Kick", "808", "Keys"); the mix: "Mix"
@@ -32,6 +43,20 @@ struct Measures
     double sideDb = -120.0;     // side energy relative to mid, dB (−120: mono)
     double lowShare150 = 0.0;   // the share of the energy below 150 Hz
     bool silent = true;
+    double spectrumDb[spectrumBands]; // mean power per band of the mid signal, dB re a full-scale sine (−120 = nothing)
+    double regionShare[regions] {};   // the share of the stem's energy in each clash region
+    Measures() { for (auto& v : spectrumDb) v = -120.0; }
+};
+
+// two stems loud in the same region at the same moments: `a` is the one that should lead there (by role), `b` the one
+// to make room (an EQ cut at `centreHz`, a high pass in the low end, or a sidechain duck for kick and 808)
+struct ClashSpot
+{
+    std::string a, b;
+    int region = 0;
+    double centreHz = 0.0;   // the band in the region where both are loudest
+    double overlap = 0.0;    // the share of the loud moments they share (0..1)
+    double aDb = -120.0, bDb = -120.0; // each one's level in that band
 };
 
 struct Finding
@@ -49,6 +74,7 @@ struct Report
     std::vector<Measures> stems;
     std::vector<Finding> findings; // the most important first
     std::vector<std::pair<std::string, std::string>> clashes; // stems fighting in the low end
+    std::vector<ClashSpot> spots;  // every clash, all regions (0.7.5), the worst first
     std::string summary;           // one or two sentences
 };
 
@@ -59,4 +85,6 @@ Report analyze (const Signal& mix, const std::vector<Signal>& stems, double samp
 // the role a channel's name suggests: "kick", "bass" (808 / sub / bass), "snare", "hats", "perc", "vocal", "keys",
 // "lead", "pad", or "other"
 std::string roleOf (const std::string& channelName);
+// how much a role should lead in a region (higher leads; the lower one makes room)
+int leadRank (const std::string& role, int region);
 } // namespace lynx::mixanalysis

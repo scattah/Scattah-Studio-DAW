@@ -462,6 +462,17 @@ ClipLook clipBody (juce::Colour clipColour, juce::Colour trackColour, ClipKind k
             look.contentFill = kind == ClipKind::automation ? look.content.withAlpha (0.13f) : juce::Colours::transparentBlack;
             look.compactContent = clipColour.withAlpha (1.0f);
             look.ink = add (clipColour, 124);
+            if (glassLook && ! softLook) // 0.10: the clip's own neon, dark glass in its body, its notes bright
+            {
+                look.headerTop = clipColour.withMultipliedBrightness (0.98f).withAlpha (1.0f);
+                look.headerBottom = clipColour.withMultipliedBrightness (0.62f).withAlpha (1.0f);
+                look.edge = clipColour.interpolatedWith (juce::Colours::white, 0.25f).withAlpha (1.0f);
+                look.body = clipColour.withMultipliedBrightness (0.40f).withAlpha (1.0f);
+                look.bodyAlpha = 0.86f;
+                look.content = clipColour.interpolatedWith (juce::Colours::white, 0.62f).withAlpha (1.0f);
+                look.contentFill = kind == ClipKind::automation ? look.content.withAlpha (0.16f) : juce::Colours::transparentBlack;
+                look.ink = contrast (juce::Colours::white, clipColour) >= 2.6f ? juce::Colours::white : juce::Colour (0xff0c0710);
+            }
             // a light theme (issue #95: the lanes near white): the body then is pale, so the content takes a dark shade
             if (colour::bg2.getPerceivedBrightness() > 0.6f)
             {
@@ -605,6 +616,41 @@ juce::Colour neonPartner()
     if (d < -0.5f) d += 1.0f;
     const auto step = std::abs (d) < 0.06f ? 0.1f : juce::jlimit (-0.14f, 0.14f, d);
     return a.withRotatedHue (step).withSaturation (juce::jmax (0.7f, a.getSaturation())).withBrightness (juce::jmax (0.95f, a.getBrightness()));
+}
+
+juce::Colour vivid (int index)
+{
+    // neighbours are far apart, so a list reads as a list
+    static constexpr juce::uint32 neon[] { 0xffff2d55, 0xff19c8ff, 0xffffb01e, 0xffa04bff, 0xff27e07a, 0xffff5a1f, 0xff3d7bff, 0xffff3cc0, 0xff14dcc4, 0xffffdf2b, 0xff7a5cff, 0xff9be82f };
+    const auto n = (int) std::size (neon);
+    return juce::Colour (neon[(std::size_t) (((index % n) + n) % n)]);
+}
+
+void drawRainbowRim (juce::Graphics& g, juce::Rectangle<float> r, float radiusPx, float alpha, float thickness)
+{
+    juce::ColourGradient rim (juce::Colour (0xff19d8ff).withAlpha (alpha), r.getX(), r.getY(), juce::Colour (0xffffc93c).withAlpha (alpha), r.getRight(), r.getBottom(), false);
+    rim.addColour (0.3, juce::Colour (0xff7a5cff).withAlpha (alpha));
+    rim.addColour (0.55, juce::Colour (0xffff3cc0).withAlpha (alpha));
+    rim.addColour (0.8, juce::Colour (0xffff4a3d).withAlpha (alpha));
+    g.setGradientFill (rim);
+    g.drawRoundedRectangle (r.reduced (thickness * 0.5f), radiusPx, thickness);
+}
+
+void drawLiquidPlate (juce::Graphics& g, juce::Rectangle<float> r, float radiusPx, juce::Colour c, bool bright, bool square)
+{
+    if (r.isEmpty()) return;
+    const auto fill = [&] (juce::Rectangle<float> a, float corner) { square ? g.fillRect (a) : g.fillRoundedRectangle (a, corner); };
+    const auto deep = c.withMultipliedBrightness (bright ? 0.62f : 0.40f), pool = c.withMultipliedBrightness (bright ? 1.0f : 0.80f);
+    juce::ColourGradient body (c.withMultipliedBrightness (bright ? 0.86f : 0.60f), r.getCentreX(), r.getY(), pool, r.getCentreX(), r.getBottom(), false);
+    body.addColour (0.42, deep);
+    g.setGradientFill (body);
+    fill (r, radiusPx);
+    // the light across the top, with a hard lower edge as on a bubble
+    const auto shine = r.withHeight (r.getHeight() * 0.44f).reduced (square ? 0.0f : 1.5f, 1.0f);
+    g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (bright ? 0.50f : 0.34f), r.getCentreX(), shine.getY(), juce::Colours::white.withAlpha (0.05f), r.getCentreX(), shine.getBottom(), false));
+    fill (shine, juce::jmax (0.0f, radiusPx - 1.0f));
+    g.setColour (c.interpolatedWith (juce::Colours::white, 0.35f).withAlpha (bright ? 1.0f : 0.75f));
+    square ? g.drawRect (r, 1.0f) : g.drawRoundedRectangle (r.reduced (0.5f), radiusPx, 1.0f);
 }
 
 void drawGlow (juce::Graphics& g, juce::Rectangle<float> r, float radiusPx, juce::Colour colour, float strength)

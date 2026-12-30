@@ -283,16 +283,19 @@
                         log << "        \"" << t << "\" -> " << heard.trim().substring (0, 190).replace ("\n", " / ") << "\n";
                         return heard;
                     };
-                    const auto at = [&e] (const char* name) { for (const auto& c : e.getSong().channels) if (juce::String (c.name) == name) return c; return ChannelDef(); };
+                    const auto at = [&e] (const juce::String& name) { for (const auto& c : e.getSong().channels) if (juce::String (c.name) == name) return c; return ChannelDef(); };
                     const auto kindBefore = at ("Piano").instrument;
                     ask ("change the piano to a santoor");
                     check ("another sound by name", e.getSong().channels.size() > 0 && at ("Santoor").instrument != kindBefore && heard.containsIgnoreCase ("santoor"), heard);
                     ask ("put reverb on the kazoo");
                     check ("what isn't there is said, and no beat is made of it", heard.contains ("I don't see that"), heard);
-                    ask ("put reverb on the bells");
-                    check ("an effect by name", heard.contains ("Big Hall") && ! e.getSong().mixer[(std::size_t) at ("Bells").mixerTrack].effects.empty(), heard);
-                    ask ("bells dry");
-                    check ("... and off", e.getSong().mixer[(std::size_t) at ("Bells").mixerTrack].effects.empty(), heard);
+                    const auto bells = std::any_of (e.getSong().channels.begin(), e.getSong().channels.end(), [] (const ChannelDef& c) { return c.name == "Bells"; });
+                    const juce::String part (bells ? "Bells" : "Santoor"); // (not every beat has bells)
+                    if (! bells) { ask ("bells dry"); check ("a part that isn't there can't be dried", heard.contains ("I don't see that"), heard); }
+                    ask ("put reverb on the " + part.toLowerCase());
+                    check ("an effect by name", heard.contains ("Big Hall") && ! e.getSong().mixer[(std::size_t) at (part).mixerTrack].effects.empty(), heard);
+                    ask (part.toLowerCase() + " dry");
+                    check ("... and off", e.getSong().mixer[(std::size_t) at (part).mixerTrack].effects.empty(), heard);
                     ask ("pan the hats left 40");
                     check ("left and right", std::abs (at ("Hats").pan + 0.4f) < 0.02f, juce::String (at ("Hats").pan));
                     ask ("808 down 3 db");

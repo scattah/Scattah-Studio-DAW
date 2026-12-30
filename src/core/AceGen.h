@@ -34,7 +34,11 @@ const char* qualityId (Quality);            // "fast", "high", "best"
 const char* qualityName (Quality);          // "Fast", "High", "Best"
 std::optional<Quality> qualityFromId (const std::string&);
 // the level a computer with this much memory should start on
-Quality defaultQuality (std::int64_t ramMegabytes);
+// (0.10: `gpu` false, an Intel Mac or a PC without one: always "fast". The bigger models take hours on a processor alone,
+// however much memory there is.)
+Quality defaultQuality (std::int64_t ramMegabytes, bool gpu = true);
+// Time left of a job from how far it is (0..1) and how long it has run: "about 4 min left"; empty while it is too early to say
+std::string timeLeft (double fraction, double secondsSoFar);
 const std::vector<ModelFile>& models (Quality = Quality::high);
 const char* lmFile (Quality);
 const char* ditFile (Quality);

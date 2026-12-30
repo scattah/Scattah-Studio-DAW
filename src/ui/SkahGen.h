@@ -69,6 +69,8 @@ public:
     static bool modelsInstalled();
     // the quality level (saved beside the models; first time: by the computer's memory) and its one-line description
     static acegen::Quality quality();
+    // 0.10: whether this computer has a graphics chip the engine can use (Apple silicon). Without one only "fast" is quick.
+    static bool hasGpu();
     static void setQuality (acegen::Quality);
     static juce::String qualityText (acegen::Quality);
     static juce::File modelFolder();

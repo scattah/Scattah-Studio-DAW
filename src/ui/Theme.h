@@ -109,6 +109,13 @@ juce::Colour neonPartner();
 // glass: a rounded plate with a gradient body, a highlight across its top and a rim of light; `lit` makes it glow in
 // the accent (on states)
 void drawGlassPlate (juce::Graphics& g, juce::Rectangle<float> r, float radius, juce::Colour base, bool lit, bool hover);
+// 0.10, the liquid glass: everything without a colour of its own takes a neon one by its place in the list
+juce::Colour vivid (int index);
+inline juce::Colour ownColour (std::uint32_t colour, int index) { return colour != 0 ? juce::Colour (colour).withAlpha (1.0f) : glass() ? vivid (index) : juce::Colour(); }
+// a plate of coloured liquid glass: dark in its body, its colour pooled along the lower edge, light bent across the top
+void drawLiquidPlate (juce::Graphics& g, juce::Rectangle<float> r, float radius, juce::Colour colour, bool bright = false, bool square = false);
+// a rim that runs through the whole spectrum (toolbar panels, windows)
+void drawRainbowRim (juce::Graphics& g, juce::Rectangle<float> r, float radius, float alpha, float thickness = 1.0f);
 // a soft neon glow around a rounded shape
 void drawGlow (juce::Graphics& g, juce::Rectangle<float> r, float radius, juce::Colour colour, float strength = 1.0f);
 // A user colour (a track's, a channel's, a pattern's) as the Soft look fills with it: its saturation down to 62 % and its
@@ -325,6 +332,8 @@ inline juce::Colour noteGroupColour (int group, float velocity)
 // A user/channel colour toned down to sit on the dark surfaces without shouting.
 inline juce::Colour tame (juce::Colour c)
 {
+    if (glass()) // (0.10: the glass keeps its colours bright)
+        return c.withBrightness (juce::jmin (c.getBrightness(), 0.92f));
     return c.withMultipliedSaturation (0.8f).withBrightness (juce::jmin (c.getBrightness(), 0.72f));
 }
 

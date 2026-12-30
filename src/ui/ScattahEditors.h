@@ -16,4 +16,5 @@ struct Song;
 
 std::unique_ptr<juce::Component> makeDrummerEditor (AudioEngine& engine, std::function<ChannelDef* (Song&)> locate, int channel);
 std::unique_ptr<juce::Component> makeWorldEditor (AudioEngine& engine, std::function<ChannelDef* (Song&)> locate, int channel);
+std::unique_ptr<juce::Component> makeNovaEditor (AudioEngine& engine, std::function<ChannelDef* (Song&)> locate, int channel); // 0.10
 } // namespace lynx

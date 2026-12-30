@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 # macOS: Big Sur or newer (universal builds pass -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"); set before project()
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
-project(LYNX VERSION 0.9.0 LANGUAGES C CXX)
+project(LYNX VERSION 0.11.0 LANGUAGES C CXX)
 
 # The release stage (round 190vr): 0.1.34 is the first beta ("LYNX SHARE 0.1.34 beta", tag v0.1.34-beta). The app's
 # own version stays the bare number above (savedBy stamps, crash reports, the update check, live sessions); the stage
@@ -171,6 +171,7 @@ add_library(lynx_core STATIC
     src/core/AceGen.cpp
     src/core/IdeaLab.cpp
     src/core/MixAnalysis.cpp
+    src/core/MixEngineer.cpp
     src/core/MusicKnowledge.cpp
     src/core/LoopAnalysis.cpp
     src/core/SampleAnalysis.cpp
@@ -216,6 +217,7 @@ add_library(lynx_core STATIC
     src/core/PluginKnowledge.cpp
     src/core/SessionDrummer.cpp
     src/core/WorldInstrument.cpp
+    src/core/NovaSynth.cpp
     src/core/BuiltinSounds.cpp
     src/core/VoxPaint.cpp
     src/core/BraidParams.cpp
@@ -788,6 +790,9 @@ if(LYNX_BUILD_APP)
         src/ui/TetraEditor.cpp
         src/ui/LynxModelEditor.cpp
         src/ui/ScattahEditors.cpp
+        src/ui/LiveVisuals.cpp
+        src/ui/TouchStrip.cpp
+        src/ui/Rug.cpp
         src/ui/DirectWaveEditor.cpp
         src/ui/HelixEditor.cpp
         src/ui/FruitySlicerEditor.cpp
@@ -915,6 +920,8 @@ if(LYNX_BUILD_APP)
         src/ui/SkahLLM.cpp
         src/ui/SkahMind.cpp
         src/ui/SkahListen.cpp
+        src/ui/SkahKnobs.cpp
+        src/ui/SkahMixEngineer.cpp
         src/ui/SkahVoice.cpp
         src/ui/SkahChatView.cpp
         src/ui/SkahSongs.cpp
@@ -994,6 +1001,9 @@ if(LYNX_BUILD_APP)
         set_source_files_properties(src/platform/HelperDockMac.mm PROPERTIES COMPILE_OPTIONS "-fno-objc-arc")
         target_sources(LYNX PRIVATE src/ui/MotionOverlayMac.mm)
         set_source_files_properties(src/ui/MotionOverlayMac.mm PROPERTIES COMPILE_OPTIONS "-fno-objc-arc")
+        # the MacBook's Touch Bar (Scattah Studio 0.11, ui/TouchBarMac.h)
+        target_sources(LYNX PRIVATE src/ui/TouchBarMac.mm)
+        set_source_files_properties(src/ui/TouchBarMac.mm PROPERTIES COMPILE_OPTIONS "-fno-objc-arc")
         target_link_libraries(LYNX PRIVATE "-framework QuartzCore")
         target_link_libraries(LYNX PRIVATE "-framework AVFoundation" "-framework CoreMedia" "-framework CoreVideo")
         target_link_libraries(LYNX PRIVATE "-framework AudioToolbox" "-framework CoreFoundation") # M4A export (engine/AacEncoderMac.cpp)
@@ -1020,7 +1030,8 @@ if(LYNX_BUILD_APP)
     juce_add_binary_data(ScattahArt
         HEADER_NAME ScattahArt.h
         NAMESPACE scattahart
-        SOURCES resources/scattah/scattah-wallpaper.jpg resources/scattah/scattah-disc.png resources/scattah/scattah-disc-hd.png)
+        SOURCES resources/scattah/scattah-wallpaper.jpg resources/scattah/scattah-disc.png resources/scattah/scattah-disc-hd.png
+                resources/scattah/scattah-rug.mjpg)
     set_target_properties(ScattahArt PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_link_libraries(LYNX PRIVATE ScattahArt)
 
@@ -1131,4 +1142,11 @@ if(WIN32)
     target_include_directories(lynx-asio PRIVATE third_party/asiosdk/common)
     target_compile_definitions(lynx-asio PRIVATE UNICODE _UNICODE)
     target_link_libraries(lynx-asio PRIVATE ole32 uuid avrt user32 gdi32 advapi32)
+endif()
+
+# Machines with little memory (8 GB): the largest files with lighter optimisation, so a build fits (off: as before)
+option (LYNX_LOW_MEMORY_BUILD "Compile the largest files with less optimisation, for machines with little RAM" OFF)
+if (LYNX_LOW_MEMORY_BUILD)
+    set_source_files_properties (src/Main.cpp PROPERTIES COMPILE_OPTIONS "-O0;-g0")
+    set_source_files_properties (src/ui/MainComponent.cpp src/ui/MixerComponent.cpp PROPERTIES COMPILE_OPTIONS "-O1;-g0")
 endif()

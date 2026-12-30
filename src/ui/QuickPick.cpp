@@ -30,7 +30,7 @@ std::vector<GeneratorEntry> generatorEntries (AudioEngine& engine, bool withUnav
         {
             if (const auto* native = natives::instrumentEngine (entry.kind))
                 entry.label = flEngineName (*native);
-            entry.detail = tr ("built-in FL engine");
+            entry.detail = tr ("built-in");
         }
         else if (entry.folder != 3)
         {
@@ -50,7 +50,7 @@ std::vector<EffectEntry> effectEntries (AudioEngine& engine, bool withUnavailabl
         {
             const auto flEngine = natives::effectEngine (kind) != nullptr;
             out.push_back ({ std::string ("lynx:fx:") + effectInfo (kind).name, addableEffectName (kind),
-                             flEngine ? tr ("built-in FL engine") : tr ("built-in"), flEngine ? 1 : 0,
+                             flEngine ? tr ("built-in") : tr ("built-in"), flEngine ? 1 : 0,
                              [kind, bpm] { return std::optional<EffectSlot> (newAddableEffect (kind, bpm)); } });
             out.back().available = available;
             out.back().flPlugin = isFlEffect (kind);

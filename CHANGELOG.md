@@ -3,6 +3,73 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [Releases page](https://github.com/scattah/Scattah-Studio-DAW/releases).
 
+## Scattah Studio 0.11.0
+
+**Sk@H is a bar of liquid glass now.** Click the disc: it comes up over whatever you are working in, and goes away again the
+same way (or with Escape). The separate Sk@H window is gone.
+
+- Ask for anything in it. The answer is a subtitle over it, with what was done as you go, and A/B and Undo beside it.
+- "+" adds a sample or a song, flips one, opens the Idea Lab, starts a new chat, or opens the settings.
+- The speech bubble opens the whole conversation, the note opens Sk@H Studio, the corners make it (or the window you are
+  in) full screen.
+
+**The live visuals are glass too.** Your tracks go on under them. Pull the handle on top to make them as tall as most of the
+Playlist. The Sk@H disc turns in the middle in time with the song, its centre moving with the spectrum; the meters have red
+tips; the heat runs all the way across. Right-click > Liquid glass turns the glass off.
+
+**The burning line.** Thinner, and only fire: two strands of flame tangled like DNA. Where it touches a note the clip burns
+like paper: a flame leaps up, the edge chars and glows, sparks fly, and it heals.
+
+**The MacBook's Touch Bar** (on the models that have one): the disc, Play and Record, then three pages. The whole song, to
+drag through; the live visuals; and keys that are always in your song's key. The dots on the right turn the page.
+
+## Scattah Studio 0.10.0
+
+**A new look: liquid glass.** Y2K, neon, colourful.
+
+- Every channel, pattern, track and mixer insert without a colour of its own gets a neon one, on plates of coloured glass.
+  Steps and notes light in their channel's colour.
+- The Persian rug moves behind the glass of the toolbar, the Browser and the pattern list. It rests while the song needs the
+  machine. View > Moving rug turns it off.
+- Windows and toolbar panels have a rim that runs through the whole spectrum. The old look is Options > Theme > Scattah Red.
+
+**Live visuals along the bottom of the Playlist**, moving with what you hear.
+
+- The heatwave: the spectrum as a thermal camera sees it, blue melting into orange, yellow and red. The ring scope in purple
+  and cyan. The levels in green and yellow, with the loudness in LUFS. The wave in green, red while you record.
+- Drag the top edge for its height, double-click for its own window, right-click for colours and size.
+
+**Sk@H, the mix engineer.** Say "mix it like UK drill" (or trap, R&B, afrobeats, house, lo-fi, an artist's sound) and Sk@H
+listens to every part, finds where they clash, gives each its own insert with real plugins on it, masters at the style's
+loudness, listens again and shows a before / after card. "A/B" compares, "undo the mix" goes back.
+
+- Sk@H reads and turns every built-in effect's knobs by name, in real units ("cut 320 Hz by 4 dB", "4:1", "12 ms").
+- Sk@H acts at once: requests to make or change something are done by its quick engine; the AI brain answers questions and
+  writes, and the quick engine takes over when it is stuck.
+
+**Beats in seconds.** A beat, or a beat from your sample, is built at once on Scattah's own instruments: mixed, mastered and
+every note editable. It used to go to the AI music engine first, which took hours on an Intel Mac.
+
+- "AI version" sends the beat you have to the music engine as real audio, in the background, with the time left shown.
+- On a Mac without Apple silicon the engine now starts on its light models. The big ones can still be picked in Settings.
+- Splitting an AI beat into stems and MIDI happens when you say "stems and MIDI", not by itself.
+- A model download that stops goes on from where it was instead of starting over.
+
+**Scattah Nova**, the flagship synth, built in.
+
+- **138 sounds, all made here**: icy bells, trapwave plucks, rage and 80s leads, wide pads, faded keys, 808s and house
+  basses, brass, strings, voices, moving and textured sounds. Every one is set to the same loudness.
+- **The engine.** Two oscillators that morph through sixteen waves, up to nine voices in unison, FM, sub and noise, five
+  filters (one of them speaks vowels), two envelopes, a pitch envelope for 808s, an LFO that follows the tempo, glide.
+- **Its own finish**: drive, Age (worn tape: wobble, hiss, dulled top), chorus, side-to-side delay, reverb.
+- **A new window.** The sound's wave as a moving landscape in heat colours, a browser you can search by artist, genre or
+  mood, arrows to step through, and "Surprise me" for a new sound close to the one you have.
+- **Sk@H plays it.** Its sounds are in every beat Sk@H makes, and "use Zenology for the melody" or "add Serum" gives you a
+  Nova sound for that job when the real plugin isn't installed.
+
+**Fixed:** Sk@H couldn't add a stand-in sound for a plugin before the first beat. "Bells dry" on a beat without bells started a
+new beat.
+
 ## Scattah Studio 0.9.0
 
 **Sk@H Studio.** Songs, beats and vocals made on your own Mac, with no account and no credits.

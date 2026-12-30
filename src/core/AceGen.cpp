@@ -55,8 +55,20 @@ std::optional<Quality> qualityFromId (const std::string& id)
     return std::nullopt;
 }
 
-Quality defaultQuality (std::int64_t ramMegabytes)
+std::string timeLeft (double fraction, double secondsSoFar)
 {
+    if (! (fraction >= 0.04) || ! (secondsSoFar >= 12.0) || fraction >= 0.995) return {};
+    const auto left = secondsSoFar / fraction * (1.0 - fraction);
+    if (left < 50.0) return "under a minute left";
+    const auto minutes = (int) std::lround (left / 60.0);
+    if (minutes < 90) return "about " + std::to_string (std::max (1, minutes)) + " min left";
+    const auto halves = (int) std::lround (left / 1800.0);
+    return "about " + std::to_string (halves / 2) + (halves % 2 ? ".5" : "") + " hours left";
+}
+
+Quality defaultQuality (std::int64_t ramMegabytes, bool gpu)
+{
+    if (! gpu) return Quality::fast;
     if (ramMegabytes >= 15 * 1024) return Quality::best;
     if (ramMegabytes >= 7 * 1024) return Quality::high;
     return Quality::fast;

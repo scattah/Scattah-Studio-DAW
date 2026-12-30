@@ -1,4 +1,5 @@
 #include "ui/SkahLocal.h"
+#include "ui/SkahGen.h"
 
 #include "core/SessionDrummer.h"
 #include "core/MusicKnowledge.h"
@@ -639,6 +640,7 @@ juce::String chainFor (const juce::String& role, const juce::String& style, cons
 struct LocalBrain::Memory
 {
     Spec spec;
+    int keyMade = -1; // 0.11: the root this chat gave the project's key, -1 none
     bool built = false;
     std::map<juce::String, int> channels;        // role → channel
     std::map<juce::String, juce::String> roleSound;
@@ -1285,9 +1287,17 @@ bool LocalBrain::sendIfSure (const juce::String& message)
 
 juce::String LocalBrain::instrumentIdFor (const juce::StringArray& names)
 {
+    const auto learn = [this] (const juce::String& query) {
+        const auto r = tool ("find_instruments", obj ({ { "query", query } }));
+        if (const auto* list = r["instruments"].getArray())
+            for (const auto& e : *list) mem->catalog[e["name"].toString().toLowerCase()] = e["instrument_id"].toString();
+    };
     for (const auto& name : names)
     {
-        const auto it = mem->catalog.find (name.toLowerCase());
+        const auto key = name.toLowerCase();
+        // (0.10: asked for by name when it isn't known yet: before the first beat, or on a Mac with more plugins than one list shows)
+        if (mem->catalog.find (key) == mem->catalog.end()) learn (name);
+        const auto it = mem->catalog.find (key);
         if (it != mem->catalog.end()) return it->second;
     }
     return {};
@@ -1584,6 +1594,10 @@ void LocalBrain::handle (const juce::String& message)
     planThisTurn = false;
     midiOnlyThisTurn = hasAny (n, { "midi beat", "midi", "quick beat", "instant", "instantly", "with your instruments", "with the instruments", "no ai", "editable beat",
                                     "in the piano roll", "program a beat", "program it" });
+    // 0.10: a beat is built at once on Scattah's own instruments, every part editable. The music engine (minutes, or hours
+    // with the big models on a processor alone) only takes a beat when its audio is asked for.
+    aiAudioThisTurn = ! midiOnlyThisTurn && hasAny (n, { "ai version", "ai audio", "ai beat", "ai instrumental", "real audio", "music engine", "like suno", "suno beat", "suno version", "suno style",
+                                                         "studio version", "render it with ai" });
 
     // 0.9: a name is always answered: the artist, the song, and what their sound is made of
     const bool nameSaid = ! trying || hasAny (n, { "beat", "typebeat", "instrumental" });
@@ -1811,7 +1825,7 @@ void LocalBrain::handle (const juce::String& message)
             auto caption = songCaption (instrumental);
             if (caption.isEmpty()) caption = "modern hip hop, punchy drums, deep bass, melodic, male sung vocals";
             const bool stems = ! hasAny (n, { "no stems", "without stems", "dont split", "don't split" });
-            double seconds = 90.0;
+            double seconds = MusicGen::hasGpu() ? 90.0 : 45.0;
             {
                 juce::StringArray t;
                 t.addTokens (n, " ", "");
@@ -1897,7 +1911,21 @@ void LocalBrain::handle (const juce::String& message)
                                                   "beat out of it", "beat from it", "new beat from", "make a beat with this sample", "make a beat with my sample",
                                                   "beat with this sample", "beat with my sample", "beat with the sample", "use this sample", "use my sample",
                                                   "use the sample", "flip it into a beat", "sample a beat", "cook with this sample", "cook with my sample" });
-        if (! howQ && (fromSampleWords || aroundWords) && ! midiOnlyThisTurn && aiBeats != nullptr && aiBeats() && makeAiBeat != nullptr
+        // 0.10: the beat that's here as real AI audio, and an AI beat as stems and notes
+        if (! howQ && m.built && hasAny (n, { "ai version", "ai audio version", "studio version", "suno version", "render it with ai" }) && aiBeats != nullptr && aiBeats() && makeAiBeat != nullptr)
+        {
+            if (m.spec.around >= 0) aiBeatFromSample (m.spec.around, styleById (m.spec.style).name);
+            else aiBeatFromSpec();
+            return;
+        }
+        if (! howQ && midiCopy != nullptr && hasAny (n, { "midi copy", "editable copy", "stems and midi", "midi and stems", "stems with midi", "send to daw", "send it to the daw", "send to the daw" }))
+        {
+            if (longRunning != nullptr && longRunning()) { say ("The music engine is still on that one; ask again when it has landed."); return; }
+            m.flipRunning = true;
+            midiCopy();
+            return;
+        }
+        if (! howQ && (fromSampleWords || aroundWords) && aiAudioThisTurn && aiBeats != nullptr && aiBeats() && makeAiBeat != nullptr
             && ! hasAny (n, { "loop it", "keep the sample", "under the sample", "drums under", "put drums on", "add drums to" }))
         {
             juce::String styleText;
@@ -1912,7 +1940,7 @@ void LocalBrain::handle (const juce::String& message)
             withClip ([this, styleText] (int clip) { aiBeatFromSample (clip, styleText); }, "Pick the sample to make the beat from (WAV, MP3, AIFF, FLAC).");
             return;
         }
-        if (! howQ && aroundWords)
+        if (! howQ && (aroundWords || fromSampleWords))
         {
             const auto style = findStyle (n);
             const bool chords = hasAny (n, { "chords", "with chords", "add chords", "keys too", "piano too" });
@@ -2724,7 +2752,8 @@ void LocalBrain::handle (const juce::String& message)
     // 0.9: a change to something that isn't there is never a reason to make a new beat
     {
         static const juce::StringArray orders { "put", "change", "swap", "switch", "mute", "unmute", "pan", "turn", "remove", "take", "replace", "add", "set", "lower", "raise", "boost" };
-        if (orders.contains (tokens[0]) && ! hasAny (n, { "beat", "beats", "song", "track", "instrumental", "typebeat" }))
+        const auto levels = tokens.size() <= 6 && hasAny (n, { "dry", "louder", "quieter", "db" }); // ("bells dry", "flute down 3 db")
+        if ((orders.contains (tokens[0]) || levels) && ! hasAny (n, { "beat", "beats", "song", "track", "instrumental", "typebeat" }))
         {
             if (trying) { notSure = true; return; }
             juce::StringArray names;
@@ -2851,6 +2880,42 @@ bool LocalBrain::handleProducerTools (const juce::String& message, const juce::S
         if (teachChanged) teachChanged (teach);
         say (teach ? "Teach mode on. After each thing I build I'll show you how to do it by hand, and why it sounds good. Say \"teach mode off\" to stop."
                    : "Teach mode off. Ask \"how do I...\" any time and I'll explain.");
+        return true;
+    }
+
+    // 0.7.5: A/B and undo against Sk@H's last mix
+    if (compareMix != nullptr && hasAny (n, { "a/b", "a b it", "ab it", "compare the mix", "compare mixes", "before and after", "play my mix", "play the old mix", "play my old mix",
+                                              "play your mix", "play sk@h's mix", "play skah's mix", "hear the difference", "undo the mix", "undo your mix", "go back to my mix", "switch the mix" }))
+    {
+        const bool undo = hasAny (n, { "undo", "go back", "my mix", "my old mix", "old mix" }) && ! hasAny (n, { "your mix", "skah", "sk@h" });
+        const bool yours = hasAny (n, { "your mix", "skah", "sk@h" });
+        const auto r = compareMix (undo ? "before" : yours ? "after" : "toggle");
+        if (r.hasProperty ("error")) say ("There's nothing to compare yet: say \"mix it like UK drill\" (or any style) and I'll mix it first.");
+        else say ("Now playing " + r["playing"].toString() + ". Say \"A/B\" again to switch" + (undo ? ", or \"play your mix\" for mine." : "."));
+        return true;
+    }
+
+    // 0.7.5: the mix engineer: "mix it like UK drill", "mix and master it", "fix the mix", "mix it like central cee"
+    const bool mixAsk = hasAny (n, { "mix it like", "mix this like", "mix my beat like", "mix the beat like", "mix like", "mix and master", "mix it", "mix this", "mix my beat",
+                                     "mix the beat", "mix my song", "mix the song", "mix my track", "mix the track", "fix the mix", "fix my mix", "fix the levels", "engineer it",
+                                     "make it sound like a proper", "mix it properly", "clean up the mix", "clean the mix", "professional mix", "pro mix" })
+                        && ! hasAny (n, { "check", "feedback", "how does", "rate my", "critique", "review", "remix", "mix it up", "louder", "quieter", "volume", "turn ", "pan " });
+    if (mixAsk && ! howQ && mixLike != nullptr)
+    {
+        if (callbacks.activity) callbacks.activity ("Mixing it");
+        waitingAsync = true;
+        std::weak_ptr<bool> weak = alive;
+        mixLike (message, [this, weak] (juce::var result, juce::String text) {
+            if (weak.expired() || ! *weak.lock()) return;
+            mem->lastMix = juce::var();
+            if (teach && ! result.hasProperty ("error"))
+                text << "\n\nHow to do it yourself: open the Mixer (F9). Each part has its own insert now; click a slot named Sk@H to see its knobs. "
+                        "High pass everything that isn't kick or 808, cut where two parts fight (the graph shows where), compress the vocal 3-4:1, "
+                        "sidechain the 808 to the kick, then a limiter on the master.";
+            say (text);
+            waitingAsync = false;
+            finishTurn();
+        });
         return true;
     }
 
@@ -3009,9 +3074,9 @@ bool LocalBrain::aiBeatFromSample (int clip, const juce::String& styleText)
 {
     auto caption = styleText.isNotEmpty() ? styleText : juce::String ("hard modern hip hop");
     caption << ", instrumental beat built from the sample, full production, punchy drums, deep 808";
-    makeAiBeat (obj ({ { "caption", caption }, { "seconds", 90.0 }, { "clip", clip }, { "how", "sample" } }));
+    makeAiBeat (obj ({ { "caption", caption }, { "seconds", MusicGen::hasGpu() ? 90.0 : 45.0 }, { "clip", clip }, { "how", "sample" } }));
     say ("Cooking a brand new beat from your sample on the Sk@H Music Engine (real AI audio, like Suno): \"" + caption.upToFirstOccurrenceOf (", instrumental", false, false)
-         + "\". The sample stays in it, at its tempo and key. Then I'll make you an editable MIDI copy. It runs on your Mac, so give it a few minutes; keep working meanwhile.");
+         + "\". The sample stays in it, at its tempo and key. The line below shows how long it has left; keep working meanwhile, or say \"cancel\".");
     return true;
 }
 
@@ -3030,7 +3095,7 @@ bool LocalBrain::aiBeatFromSpec()
     const double bpm = s.bpm > 0 ? s.bpm : st.bpm;
     tool ("set_tempo", obj ({ { "bpm", bpm } }));
     // the length: the plan's bars, or about a minute
-    double seconds = 60.0;
+    double seconds = MusicGen::hasGpu() ? 60.0 : 45.0;
     if (! m.plan.empty())
     {
         int bars = 0;
@@ -3045,8 +3110,7 @@ bool LocalBrain::aiBeatFromSpec()
     }
     makeAiBeat (request);
     say ("Cooking it on the Sk@H Music Engine (real AI audio, like Suno): " + caption.replace (", instrumental beat", "") + ", at " + juce::String (juce::roundToInt (bpm))
-         + " BPM. When the audio lands I'll split it into stems and make you an editable MIDI copy. It runs on your Mac, so give it a few minutes; "
-           "keep working meanwhile. (Want it instant instead? Say \"quick MIDI beat\".)");
+         + " BPM. The line below shows how long it has left; keep working meanwhile, or say \"cancel\".");
     return true;
 }
 
@@ -3054,8 +3118,8 @@ void LocalBrain::build (bool fresh)
 {
     auto& m = *mem;
     auto& s = m.spec;
-    // 0.7: a new beat is real AI audio from the music engine (then a MIDI copy), unless MIDI was asked for
-    if (fresh && ! midiOnlyThisTurn && s.around < 0 && aiBeats != nullptr && aiBeats() && makeAiBeat != nullptr)
+    // (0.10: at once on the instruments; as AI audio only when that was asked for)
+    if (fresh && aiAudioThisTurn && s.around < 0 && aiBeats != nullptr && aiBeats() && makeAiBeat != nullptr)
     {
         aiBeatFromSpec();
         return;
@@ -3122,6 +3186,14 @@ void LocalBrain::build (bool fresh)
     queue ("Setting the tempo to " + juce::String ((int) s.bpm) + " BPM", [this, bpm = s.bpm, swing = s.swing] {
         tool ("set_tempo", obj ({ { "bpm", bpm } }));
         tool ("set_swing", obj ({ { "amount", swing } }));
+        if (mem->spec.around < 0) // (a sample keeps its own)
+        {
+            juce::Array<juce::var> list;
+            for (const auto i : intervalsOf (mem->spec.scale)) list.add (i);
+            auto in = obj ({ { "root", mem->spec.root }, { "steps", list } });
+            if (mem->keyMade >= 0) in.getDynamicObject()->setProperty ("last_root", mem->keyMade);
+            if (const auto r = tool ("beat_key", in); r.hasProperty ("root")) mem->keyMade = (int) r["root"];
+        }
     });
 
     // the progression
@@ -3386,12 +3458,18 @@ void LocalBrain::build (bool fresh)
         text << "\n- Arranged: " << (mm.plan.empty() ? juce::String ("Intro, Hook, Verse, Hook, Verse, Hook, Outro (48 bars)") : planText (mm.plan)) << ". Playing now.";
         if (mm.errors > 0) text << "\n(Some steps didn't go through: " << mm.lastError << ")";
         text << "\n\nWant the hats busier, the 808 louder, new chords, a new melody, or a different key? Say \"check my mix\" and I'll listen to it. Cmd+Z undoes anything.";
+        text << aiOffer();
         if (teach) text << "\n\n" << lesson();
         mm.errors = 0;
         mm.built = true;
         say (text);
         if (fresh) balance();
     });
+}
+
+juce::String LocalBrain::aiOffer() const
+{
+    return aiBeats != nullptr && aiBeats() && makeAiBeat != nullptr ? juce::String (" Say \"AI version\" to have the music engine play it as real audio too (slower, in the background).") : juce::String();
 }
 
 // 0.9: Sk@H hears what it made (rendered in the background) and brings every part to its place in the mix. The beat plays on
@@ -3491,6 +3569,13 @@ int LocalBrain::channelNamed (const juce::String& n, const juce::var& session, j
         take ((int) c["channel"], name + "s");
         if (name.endsWithChar ('s')) take ((int) c["channel"], name.dropLastCharacters (1));
     }
+    if (channel < 0) // (0.10: the low end has two names)
+        for (const auto& c : *list)
+        {
+            const auto name = normalise (c["name"].toString()).trim();
+            if (name == "bass") { take ((int) c["channel"], "808"); take ((int) c["channel"], "808s"); }
+            if (name == "808") take ((int) c["channel"], "bass");
+        }
     if (m.built)
         for (const auto& [role, c] : m.channels)
         {
@@ -3556,15 +3641,17 @@ bool LocalBrain::handlePlugin (const plugins::Known& p, const juce::String& n)
             say (title + " isn't installed here. The Session Drummer does that job: 22 kits and a player that writes the part. Say \"add a drummer\" with a style (boom bap, melodic trap, deep house, drill...).");
             return true;
         }
-        const auto first = juce::String (p.sounds.empty() ? "pad" : p.sounds.front());
+        auto first = juce::String (p.sounds.empty() ? "pad" : p.sounds.front());
+        const auto job = first.upToFirstOccurrenceOf (" ", false, false);
+        const auto forNova = juce::StringArray { "supersaw", "lead", "pad", "bell", "pluck", "brass", "reese", "strings", "choir" }.contains (job);
         if (channel < 0)
         {
             const auto synth = instrumentIdFor ({ "Synth" });
-            const auto r = tool ("add_instrument", obj ({ { "instrument_id", synth }, { "name", soundById (first.upToFirstOccurrenceOf (" ", false, false)).channelName } }));
+            const auto r = tool ("add_instrument", obj ({ { "instrument_id", synth }, { "name", soundById (job).channelName } }));
             if (! r.hasProperty ("channel")) { say (title + " isn't installed here, and I couldn't add a sound for it."); return true; }
             channel = (int) r["channel"];
         }
-        const auto r = tool ("set_sound", obj ({ { "channel", channel }, { "sound", first } }));
+        const auto r = tool ("set_sound", obj ({ { "channel", channel }, { "sound", forNova ? first + " nova" : first } }));
         if (r.hasProperty ("error")) say (r["error"].toString() + ".");
         else say (title + " isn't installed on this Mac, so I used one of Scattah's own for that sound: \"" + r["sound"].toString() + "\" on channel " + juce::String (channel + 1)
                   + (here.size() > 1 ? ". Also good for it: " + here.joinIntoString (", ") + "." : juce::String (".")) + " Install " + title + " and I'll load the real one.");

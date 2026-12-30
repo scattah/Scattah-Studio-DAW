@@ -28,6 +28,7 @@ LYNX_MODEL_PARAMS (pocketSuperSaw, pocketSuperSawModelTable)   // round 190by (c
 LYNX_MODEL_PARAMS (tetra, tetraModelTable)                     // round 190hs (core/FmSynth.h)
 LYNX_MODEL_PARAMS (lynxModel, lynxModelModelTable)             // round 190ni (core/physmod/LynxModel.h)
 LYNX_MODEL_PARAMS (drummer, drummerModelTable)                 // Scattah 0.8 (core/SessionDrummer.h)
+LYNX_MODEL_PARAMS (nova, novaModelTable)                       // Scattah 0.10 (core/NovaSynth.h)
 LYNX_MODEL_PARAMS (world, worldModelTable)                     // Scattah 0.8 (core/WorldInstrument.h)
 LYNX_MODEL_PARAMS (helix, helixModelTable)                     // round 190ja (core/WavetableSynth.h)
 LYNX_MODEL_PARAMS (braid, braidModelTable)                     // round 190ko (core/Braid.h)

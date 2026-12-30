@@ -1,3 +1,4 @@
+#include "ui/Rug.h"
 #include "ui/TiltViewport.h"
 #include "engine/SafeWrite.h"
 #include "ui/TypeAhead.h"
@@ -1783,6 +1784,8 @@ public:
     {
         using namespace theme::colour;
         g.fillAll (bg2);
+        if (rug::shown()) // 0.10
+            rug::paint (g, getLocalBounds(), 0.5f, bg1, 0.72f);
         const auto clip = g.getClipBounds();
         const auto first = juce::jmax (0, clip.getY() / rowHeight), last = juce::jmin ((int) rows.size() - 1, clip.getBottom() / rowHeight);
         const auto previewing = browser.isPreviewPlaying() ? browser.previewedFile : juce::File();
@@ -5160,6 +5163,8 @@ public:
     void paint (juce::Graphics& g) override
     {
         g.fillAll (theme::colour::bg2);
+        if (rug::shown()) // 0.10
+            rug::paint (g, getLocalBounds(), 0.5f, theme::colour::bg1, 0.72f);
         g.setColour (theme::colour::border);
         g.drawRect (list.getBounds().expanded (1), 1);
     }
@@ -5493,6 +5498,8 @@ public:
     void paint (juce::Graphics& g) override
     {
         g.fillAll (theme::colour::bg2);
+        if (rug::shown()) // 0.10
+            rug::paint (g, getLocalBounds(), 0.5f, theme::colour::bg1, 0.72f);
         g.setColour (theme::colour::border); // (BandLab: a 1 px edge on the left)
         g.drawVerticalLine (0, 0.0f, (float) getHeight());
     }
@@ -6245,6 +6252,8 @@ void BrowserComponent::paint (juce::Graphics& g)
 {
     const uitrace::Scope trace ("BrowserComponent paint", true, g.getClipBounds());
     g.fillAll (theme::colour::bg2);
+    if (rug::shown()) // 0.10
+        rug::paint (g, getLocalBounds(), 0.5f, theme::colour::bg1, 0.72f);
     if (auto header = nameHeader; ! header.isEmpty()) // round 190iz: Live's list title ("Name")
     {
         g.setColour (theme::colour::bg3);

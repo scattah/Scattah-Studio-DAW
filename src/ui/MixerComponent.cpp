@@ -2201,17 +2201,23 @@ void MixerStrips::paint (juce::Graphics& g)
         // the strip is tinted with the insert's colour (FL tints whole strips, so groups read at a glance);
         // kept dark so meters, knobs and text keep their contrast
         auto plate = isSelected || inSelection ? colour::bg4 : (t == 0 ? colour::bg3 : stripHovered ? colour::bg3 : colour::bg2);
-        if (track.colour != 0)
-            plate = plate.interpolatedWith (tame (juce::Colour (track.colour)), isSelected ? 0.26f : 0.2f);
+        const auto ownBand = theme::glass() && t > 0 ? theme::ownColour (track.colour, t - 1) : track.colour != 0 ? juce::Colour (track.colour) : theme::glass() ? theme::colour::accent : theme::colour::defaultTrack; // (0.10)
+        if (track.colour != 0 || theme::glass())
+            plate = plate.interpolatedWith (tame (ownBand), isSelected ? 0.24f : theme::glass() && track.colour == 0 ? 0.10f : 0.2f);
         theme::fillRoundRect (g, strip.toFloat(), radius::md, plate);
 
         // FL's header band (round 190io, design190ia FM-30): the top 36 px filled with the insert's colour (FL: #8C1F1C on
         // insert 1), held at a brightness where its marks read; FL's grey for an insert without a colour. Rounded on top.
-        const auto band = colourFill (track.colour != 0 ? juce::Colour (track.colour) : theme::colour::defaultTrack, 0.45f, 0.6f)
+        const auto band = colourFill (ownBand, 0.45f, theme::glass() ? 0.92f : 0.6f)
                               .withMultipliedAlpha (track.muted ? 0.55f : 1.0f);
         const auto bandArea = juce::Rectangle<float> ((float) x, 2.0f, (float) plateWidth, (float) rows().header - 2.0f);
         if (needs (bandArea.getSmallestIntegerContainer()))
-            fillPlate (g, bandArea, radius::md, band, band, true);
+        {
+            if (theme::glass())
+                drawLiquidPlate (g, bandArea.reduced (1.0f, 0.0f), radius::md, band, isSelected);
+            else
+                fillPlate (g, bandArea, radius::md, band, band, true);
+        }
         // the band's marks: FL's dark number (the colour × 0.3) where it reads, else white; the icon in a light tint
         const auto bandInk = [&band] {
             const auto dark = juce::Colour ((juce::uint8) (band.getRed() * 0.3f), (juce::uint8) (band.getGreen() * 0.3f), (juce::uint8) (band.getBlue() * 0.3f));

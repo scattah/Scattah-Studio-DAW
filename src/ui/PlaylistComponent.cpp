@@ -1,4 +1,5 @@
 #include <cstring>
+#include "ui/Rug.h"
 #include "ui/SkahHooks.h" // (Sk@H: Slice to New MIDI Track without the dialog)
 #include "ui/KeyText.h" // round 190uv (issue #393)
 #include "core/KeyRegions.h"     // round 190ti (Add key marker)
@@ -292,6 +293,8 @@ float flHeaderHeight (juce::Rectangle<float> r) { return juce::jlimit (11.0f, 15
 juce::Colour flHeaderFill (std::uint32_t colour) { return theme::softened (colour != 0 ? juce::Colour (colour).withAlpha (1.0f) : theme::colour::defaultTrack); }
 juce::Colour flHeaderInk (juce::Colour plate)
 {
+    if (theme::glass()) // 0.10: white on the coloured glass
+        return juce::Colours::white.withAlpha (0.96f);
     const auto f = [] (juce::uint8 v) { return (juce::uint8) juce::jmin (255, (int) v + 130); };
     const auto tint = juce::Colour (f (plate.getRed()), f (plate.getGreen()), f (plate.getBlue()));
     const auto luminance = [] (juce::Colour c) {
@@ -345,7 +348,7 @@ trackicons::Icon simpleTrackIcon (const Song& song, int track)
 // A Playlist track's colour (transparent: none set)
 juce::Colour trackColourIn (const Song& song, int track)
 {
-    return track >= 0 && track < (int) song.playlistTracks.size() ? juce::Colour (song.playlistTracks[(std::size_t) track].colour) : juce::Colour();
+    return track >= 0 && track < (int) song.playlistTracks.size() ? theme::ownColour (song.playlistTracks[(std::size_t) track].colour, track) : juce::Colour();
 }
 
 // A clip's rectangle in its row (x1 = the clip's end): FL fills the row down to its separator line; LYNX's look leaves a
@@ -1546,12 +1549,90 @@ juce::Colour PlaylistComponent::patternColour (const Song& song, int pattern)
     // round 190oj: in the Pattern layout a pattern without a colour is FL's grey (FL 2026: a new project's "Pattern 1" and
     // Thief's "Pattern 7" / "Pattern 8" in the picker, #485157, the colour of a colourless track); the auto hues gave
     // white names at 2.6-3.0:1
+    if (theme::glass()) // 0.10: a neon colour of its own
+        return theme::vivid (pattern);
     if (flClipLook())
         return juce::Colour (0xff485156);
 
     // hues spread by the golden ratio: neighboring patterns get clearly different colors
     const auto hue = std::fmod (0.08f + (float) pattern * 0.618034f, 1.0f);
     return juce::Colour::fromHSV (hue, 0.45f, 0.75f, 1.0f);
+}
+
+// 0.11: the notes (of the pattern clips under the line) that started less than a burn ago, where the clip draws them; an audio
+// clip burns at its middle, as loud as the song is
+std::vector<ui::fire::Touch> PlaylistComponent::notesTouched (double tick, double secondsPerTick) const
+{
+    std::vector<ui::fire::Touch> list;
+    if (tick < 0.0) return list;
+    const auto& song = engine.getSong();
+    const auto back = (double) ui::fire::burnsFor / secondsPerTick;
+    const auto grid = gridArea();
+    for (int i = 0; i < (int) song.playlist.size() && list.size() < 48; ++i)
+    {
+        const auto& c = song.playlist[(std::size_t) i];
+        if (c.kind != ClipKind::pattern || c.muted || (double) c.start > tick || (double) c.end() + back < tick) continue;
+        if (c.pattern < 0 || c.pattern >= (int) song.patterns.size()) continue;
+        const auto& p = song.patterns[(std::size_t) c.pattern];
+        const auto length = (double) p.effectiveLength (song.meter());
+        if (p.notes.empty() || length <= 0.0) continue;
+        const auto r = clipBounds (i);
+        if (r.getBottom() < grid.getY() || r.getY() > grid.getBottom()) continue;
+        auto low = 127, high = 0;
+        for (const auto& n : p.notes) low = juce::jmin (low, n.key), high = juce::jmax (high, n.key);
+        const auto body = r.toFloat().withTrimmedTop (juce::jmin (15.0f, (float) r.getHeight() * 0.35f)).reduced (0.0f, 3.0f);
+        std::map<int, ui::fire::Touch> at; // (one place burns once: the newest)
+        for (const auto& n : p.notes)
+        {
+            // where this note last started in the clip (which repeats its pattern)
+            const auto inside = tick - (double) c.start + (double) c.offset - (double) n.start;
+            const auto ago = std::fmod (inside + 64.0 * length, length);
+            const auto began = tick - ago;
+            if (ago > back || began < (double) c.start || began >= (double) c.end()) continue;
+            ui::fire::Touch m;
+            m.age = (float) (ago * secondsPerTick);
+            m.x = (float) (-ago * pixelsPerTick);
+            m.y = body.getBottom() - ((float) (n.key - low) + 0.5f) / (float) (high - low + 1) * body.getHeight();
+            m.strength = juce::jlimit (0.15f, 1.0f, (float) n.velocity);
+            m.from = (float) (((double) c.start - tick) * pixelsPerTick);
+            m.top = (float) r.getY();
+            m.bottom = (float) r.getBottom();
+            auto& have = at[(int) (m.y / 5.0f)];
+            if (have.strength <= 0.0f || m.age < have.age) have = m;
+        }
+        for (const auto& [y, m] : at) list.push_back (m);
+    }
+    return list;
+}
+
+void PlaylistComponent::paintUnderGlass (juce::Graphics& g, juce::Rectangle<int> area)
+{
+    const juce::Graphics::ScopedSaveState state (g);
+    if (! g.reduceClipRegion (area)) return;
+    {
+        const juce::ScopedValueSetter<bool> noPlayhead (cachePainting, true);
+        paintEntireComponent (g, true);
+    }
+    if (playheadTick >= 0.0)
+        if (const auto x = (float) tickToX (playheadTick); x > (float) headerWidth - 1.0f && x < (float) getWidth())
+        {
+            if (fireShown)
+                ui::fire::paint (g, x, area.toFloat(), fireLevel, fireSeconds);
+            else
+            {
+                g.setColour (theme::colour::accent);
+                g.fillRect (x - 1.0f, (float) area.getY(), 2.0f, (float) area.getHeight());
+            }
+        }
+}
+
+juce::int64 PlaylistComponent::glassState() const
+{
+    auto h = (juce::uint64) engine.getPublishCount();
+    for (const auto v : { (juce::int64) std::llround (tickToX (0.0) * 2.0), (juce::int64) std::llround (pixelsPerTick * 1.0e6), (juce::int64) scrollY,
+                          playheadTick >= 0.0 ? (juce::int64) std::llround (tickToX (playheadTick)) : (juce::int64) -1, (juce::int64) getWidth(), (juce::int64) getHeight() })
+        h = h * 1000003u + (juce::uint64) v;
+    return (juce::int64) h;
 }
 
 juce::Rectangle<int> PlaylistComponent::gridArea() const
@@ -2226,7 +2307,7 @@ void PlaylistComponent::updateScrollBars()
     hBar.setCurrentRange (scrollTicks, grid.getWidth() / pixelsPerTick, juce::dontSendNotification);
     // (round 190so: the pinned rows' band takes its height from the view and its rows from the scrolled content)
     const auto band = pinnedBand();
-    vBar.setRangeLimits (0.0, (double) (tracksHeight() - pinnedTotal + mixerRowsScrolledExtra()), juce::dontSendNotification); // (issue #410)
+    vBar.setRangeLimits (0.0, (double) (tracksHeight() - pinnedTotal + mixerRowsScrolledExtra() + glassInset), juce::dontSendNotification); // (issue #410)
     vBar.setCurrentRange (scrollY, grid.getHeight() - band, juce::dontSendNotification);
     scrollTicks = hBar.getCurrentRangeStart();
     scrollY = (int) vBar.getCurrentRangeStart();
@@ -3126,7 +3207,10 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
             g.fillRect (headers);
             g.setFont (font (type::small));
 
-            auto colourOf = [&song] (int t) { return t >= 0 && t < (int) song.playlistTracks.size() ? song.playlistTracks[(std::size_t) t].colour : 0u; };
+            auto colourOf = [&song] (int t) { // (0.10: in the glass look a track without a colour has its neon one)
+                const auto own = t >= 0 && t < (int) song.playlistTracks.size() ? song.playlistTracks[(std::size_t) t].colour : 0u;
+                return own != 0 || ! theme::glass() ? own : (std::uint32_t) theme::vivid (t).getARGB();
+            };
 
             // group blocks first (behind the headers): from the header's top to the last member's bottom
             for (int t = 0; t < tracks; ++t)
@@ -3248,7 +3332,24 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
                             plate = plate.brighter (0.12f);
                     }
                     g.setColour (plate);
-                    if (groupHead)
+                    if (theme::glass()) // 0.10: liquid glass, dark in its body so that the name and the controls read
+                    {
+                        auto own = trackColour != 0 ? juce::Colour (trackColour) : theme::vivid (t);
+                        if (muted) own = own.withMultipliedSaturation (0.3f).withMultipliedBrightness (0.5f);
+                        g.setColour (colour::bg1);
+                        g.fillRect (plateArea);
+                        const auto body = plateArea.reduced (1.0f, 1.0f);
+                        g.setGradientFill (juce::ColourGradient (own.withMultipliedBrightness (hovered ? 0.62f : 0.50f), body.getX(), body.getY(), own.withMultipliedBrightness (0.22f), body.getRight(), body.getBottom(), false));
+                        g.fillRoundedRectangle (body, 5.0f);
+                        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.20f), 0.0f, body.getY(), juce::Colours::white.withAlpha (0.02f), 0.0f, body.getY() + body.getHeight() * 0.45f, false));
+                        g.fillRoundedRectangle (body.withHeight (body.getHeight() * 0.45f).reduced (1.0f), 4.0f);
+                        g.setColour (own);
+                        g.fillRoundedRectangle (body.withWidth (3.5f).reduced (0.0f, 3.0f).translated (2.0f, 0.0f), 1.7f);
+                        g.setColour (own.withAlpha (0.55f));
+                        g.drawRoundedRectangle (body.reduced (0.5f), 5.0f, 1.0f);
+                        plate = own.withMultipliedBrightness (0.36f); // (what the name's ink is chosen against)
+                    }
+                    else if (groupHead)
                     {
                         g.fillRoundedRectangle (plateArea, 6.0f);
                         g.fillRect (plateArea.withTrimmedLeft (8.0f));
@@ -4078,7 +4179,7 @@ void PlaylistComponent::paintPlayheadLine (juce::Graphics& g, float x, juce::Rec
 {
     if (fireShown) // 0.7.3: the fire playhead
     {
-        ui::fire::paint (g, x, grid.toFloat(), fireLevel, fireSeconds);
+        ui::fire::paint (g, x, grid.toFloat(), fireLevel, fireSeconds, notesTouched (playheadTick, 60.0 / (juce::jmax (20.0, engine.getSong().bpm) * (double) ppq)));
         return;
     }
     paintPlayheadTrail (g, x, grid);
@@ -19566,8 +19667,13 @@ void PatternPicker::paint (juce::Graphics& g)
     const auto& list = rows();
     using namespace theme;
     g.fillAll (colour::bg2);
-    g.setColour (colour::bg3);
-    g.fillRect (0, 0, getWidth(), headerHeight);
+    if (rug::shown())
+        rug::paint (g, getLocalBounds(), 0.5f, colour::bg1, 0.80f);
+    else
+    {
+        g.setColour (colour::bg3);
+        g.fillRect (0, 0, getWidth(), headerHeight);
+    }
     g.setColour (colour::border);
     g.fillRect (0, headerHeight - 1, getWidth(), 1);
 
@@ -19639,8 +19745,13 @@ void PatternPicker::paint (juce::Graphics& g)
             }
             if (i == hoverRow && ! current)
                 fill = fill.interpolatedWith (colour::bg5, 0.35f);
-            g.setColour (fill);
-            g.fillRoundedRectangle (box, radius::sm);
+            if (theme::glass() && flClipLook()) // 0.10
+                theme::drawLiquidPlate (g, box, 6.0f, row.colour, current || i == hoverRow);
+            else
+            {
+                g.setColour (fill);
+                g.fillRoundedRectangle (box, radius::sm);
+            }
 
             // a faint miniature of the pattern's notes behind the name (FL's picker shows the same)
             if (row.kind == ClipKind::pattern && row.index < (int) song.patterns.size())

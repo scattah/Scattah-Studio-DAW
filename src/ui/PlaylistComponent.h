@@ -387,7 +387,16 @@ public:
     // round 190ig (--design190igshot): the vertical scroll in px, and one frame step (the playhead, FL's activity column)
     void setScrollYForSnapshot (int y) { scrollY = juce::jmax (0, y); updateScrollBars(); repaint(); }
     juce::ScrollBar& vBarForCheck() noexcept { return vBar; } // (round 190sk, issue #336)
+    void burnForSnapshot (double tick, double seconds) { playheadTick = tick; fireShown = true; fireLevel = 0.7f; fireSeconds = seconds; repaint(); }
     int scrollYForCheck() const noexcept { return scrollY; }
+    // 0.11, the live visuals as glass over the last tracks: how much of the bottom they cover (the tracks scroll clear of
+    // it), what is painted under them, and a number that changes when that does
+    void setGlassInset (int pixels) { if (glassInset != pixels) { glassInset = pixels; updateScrollBars(); } }
+    std::pair<double, double> ticksShown() const { const auto w = (double) gridArea().getWidth(); return { scrollTicks, scrollTicks + w / juce::jmax (1.0e-9, pixelsPerTick) }; } // (the Touch Bar's map)
+    bool takesGlass() const { return bottomSectionsHeight() == 0; }
+    std::vector<ui::fire::Touch> notesTouched (double tick, double secondsPerTick) const; // the notes the line has just crossed
+    void paintUnderGlass (juce::Graphics&, juce::Rectangle<int> area);
+    juce::int64 glassState() const;
     // round 190nr: the site / Store picture "-playlist-fit.png" (the song zoomed to fit, as before 0.1.30's FL open zoom),
     // then the view as it was
     struct ViewForSnapshot { double pixelsPerTick, scrollTicks; int scrollY; };
@@ -840,6 +849,7 @@ private:
     class PlayheadCache;
     bool playheadOverlay = false;      // the cache is on: the playhead's own repaints keep its image
     bool playheadRepaintOnly = false;  // set around the playhead's own repaints: the image stays valid
+    int glassInset = 0;
     bool cachePainting = false;        // paint() is filling the image: no playhead in it
     bool scrollRepaintOnly = false;    // set around a scroll's repaint: the cache shifts its picture (round 174e2)
     struct CacheView
@@ -1986,6 +1996,16 @@ public:
 
     // The Detail View (Clip-launch workflow, round 183a): not owned, nullptr in Pattern workflow. Docked at the bottom,
     // under the grid and the Playlist; `heightFor` gives its height out of the panel's.
+    // Scattah 0.10: the live visuals along the bottom, from the picker's edge to the right one (not owned); `heightFor` = 0 hides them
+    void setLiveVisuals (juce::Component* strip, std::function<int (int)> heightFor)
+    {
+        liveStrip = strip;
+        liveHeightFor = std::move (heightFor);
+        if (liveStrip != nullptr)
+            addChildComponent (*liveStrip);
+        resized();
+    }
+
     void setDetailView (juce::Component* detail, std::function<int (int)> heightFor)
     {
         if (detailView != nullptr && detailView != detail)
@@ -2028,13 +2048,49 @@ public:
         playlist.setBounds (area);
     }
 
+    // 0.11: whether the strip lies over the tracks as glass; what is under it, in its own coordinates; and what that depends on
+    std::function<bool()> stripFloats;
+    bool stripIsFloating() const noexcept { return floating; }
+    void paintUnderStrip (juce::Graphics& g)
+    {
+        if (liveStrip == nullptr) return;
+        const auto at = liveStrip->getBounds();
+        for (juce::Component* c : { (juce::Component*) &picker, (juce::Component*) &playlist })
+        {
+            if (! c->isVisible() || ! c->getBounds().intersects (at)) continue;
+            const juce::Graphics::ScopedSaveState state (g);
+            const auto to = c->getPosition() - at.getPosition();
+            g.setOrigin (to);
+            if (c == &playlist) playlist.paintUnderGlass (g, at - playlist.getPosition());
+            else if (g.reduceClipRegion (at - c->getPosition())) c->paintEntireComponent (g, true);
+        }
+    }
+    juce::int64 underStripState()
+    {
+        if (liveStrip != nullptr && liveStrip->isVisible() && stripFloats != nullptr && (stripFloats() && playlist.takesGlass()) != floating)
+            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<PlaylistArea> (this)] { if (safe != nullptr) safe->resized(); });
+        return playlist.glassState();
+    }
+
     void layoutChildren()
     {
         auto area = getLocalBounds();
+        int under = 0;
+        floating = false;
         if (sideDock != nullptr) // under the title row (the window's buttons are there)
             sideDock->setBounds (area.removeFromRight (juce::jmin (sideDockWidth, area.getWidth() / 2)).withTrimmedTop (PlaylistComponent::toolbarHeight));
         if (detailView != nullptr && detailView->isVisible() && detailHeightFor != nullptr)
             detailView->setBounds (area.removeFromBottom (detailHeightFor (area.getHeight())));
+        if (liveStrip != nullptr && liveHeightFor != nullptr)
+        {
+            const auto h = liveHeightFor (area.getHeight());
+            liveStrip->setVisible (h > 0);
+            // 0.11: as glass it lies over the tracks, which go on under it; else it takes its room at the bottom
+            floating = h > 0 && stripFloats != nullptr && stripFloats() && playlist.takesGlass() && (clipGrid == nullptr || gridView == GridView::song);
+            under = floating ? h : 0;
+            if (h > 0) liveStrip->setBounds (floating ? area.withTop (area.getBottom() - h) : area.removeFromBottom (h));
+        }
+        playlist.setGlassInset (under);
         if (pickerHidden)
         {
             picker.setVisible (false);
@@ -2062,7 +2118,7 @@ public:
             }
         }
         auto column = area.removeFromLeft (PatternPicker::width);
-        picker.setBounds (titleLeft > 0 ? column.withTrimmedTop (PlaylistComponent::toolbarHeight) : column);
+        picker.setBounds ((titleLeft > 0 ? column.withTrimmedTop (PlaylistComponent::toolbarHeight) : column).withTrimmedBottom (under));
         placePlaylist (area);
     }
 
@@ -2091,6 +2147,9 @@ private:
     bool pickerHidden = false;
     juce::Component* detailView = nullptr;
     std::function<int (int)> detailHeightFor;
+    juce::Component* liveStrip = nullptr;
+    std::function<int (int)> liveHeightFor;
+    bool floating = false;
     juce::Component* cables = nullptr; // (round 190sw, #292; not owned)
 };
 // Round 190jn (design190ia CL-17, owner decision): View › "Tall Arrangement lanes" in the Clip-launch layout's Live look

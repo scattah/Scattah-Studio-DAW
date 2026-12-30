@@ -212,6 +212,11 @@ public:
         auto strip = getLocalBounds().removeFromTop (Workspace::titleHeight);
         g.setColour (colour::bg3);
         g.fillRect (strip);
+        if (glass()) // 0.10: light bent across the title, a neon line under it
+        {
+            g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.14f), 0.0f, 0.0f, juce::Colours::white.withAlpha (0.0f), 0.0f, (float) strip.getHeight() * 0.6f, false));
+            g.fillRect (strip);
+        }
         g.setColour (colour::border);
         g.fillRect (strip.removeFromBottom (1));
     }
@@ -228,8 +233,13 @@ public:
 
         if (! owner.isDetached (panel))
         {
-            g.setColour (focused ? colour::borderStrong.brighter (0.15f) : colour::borderStrong);
-            g.drawRect (getLocalBounds(), 1);
+            if (glass())
+                drawRainbowRim (g, getLocalBounds().toFloat(), 0.0f, focused ? 1.0f : 0.45f, focused ? 2.0f : 1.0f);
+            else
+            {
+                g.setColour (focused ? colour::borderStrong.brighter (0.15f) : colour::borderStrong);
+                g.drawRect (getLocalBounds(), 1);
+            }
         }
     }
 

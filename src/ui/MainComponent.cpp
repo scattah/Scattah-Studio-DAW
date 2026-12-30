@@ -1,5 +1,7 @@
+#include "ui/Rug.h"
 #include "ui/AutoLookEditor.h"
 #include "ui/SkahPanel.h" // Sk@H, Scattah Studio's built-in producer
+#include "ui/TouchBarMac.h"
 #include "ui/SkahHooks.h"
 #include "ui/SkahMind.h"
 #include "ui/IdeaLab.h"
@@ -326,6 +328,27 @@ MainComponent::MainComponent (AudioEngine& e, bool restoreUserSettings)
     updateBar.onVisibilityChanged = [this] { resized(); };
     // issue #232 stage 2 (round 190nz): the other LYNX SHARE windows (Window menu, the audio device only one may use)
     addChildComponent (windowAudioBar);
+    rug::follow (*this, [this] { return juce::Rectangle<int> (0, 0, getWidth(), toolbarHeight); }); // Scattah 0.10
+    rug::follow (workspace, [this] { return workspace.getLocalBounds(); });
+    rug::follow (browser, [this] { return browser.getLocalBounds(); });
+    rug::follow (picker, [this] { return picker.getLocalBounds(); });
+    rug::setBusyTest ([safe = juce::Component::SafePointer<MainComponent> (this)] { return safe != nullptr && safe->engine.getDeviceManager().getCpuUsage() > 0.55; });
+    // Scattah 0.10: the live visuals along the bottom of the Playlist (never more than two fifths of it)
+    playlistArea.setLiveVisuals (&liveVisuals, [this] (int h) { return LiveVisuals::options().shown && h > 260 ? juce::jmin (LiveVisuals::options().height, LiveVisuals::options().glass ? h * 7 / 10 : h * 2 / 5) : 0; });
+    if (persistent) // (the app itself, not a check's or a picture's window)
+    {
+        makeTouchStrip();
+        touchBarOn = true;
+        touchbar::install ({ [this] (int width) { liveVisuals.keepListening (true); return touchStrip->frame (width); },
+                             [this] (int finger, float x, int phase) { touchStrip->touch (finger, x, (TouchStrip::Phase) juce::jlimit (0, 2, phase)); },
+                             [this] { liveVisuals.keepListening (false); touchStrip->letGo(); } });
+    }
+    skahLogo.onClick = [this] { showSkah (skahBar == nullptr || ! skahBar->isVisible()); };
+    // 0.11: they are liquid glass over the last tracks
+    playlistArea.stripFloats = [] { return LiveVisuals::options().glass; };
+    liveVisuals.behind = [this] (juce::Graphics& g) { playlistArea.paintUnderStrip (g); };
+    liveVisuals.behindState = [this] { return playlistArea.underStripState(); };
+    liveVisuals.onChange = [this] { liveVisuals.setFoot (skahFoot()); playlistArea.resized(); placeSkah(); };
     windowAudio = std::make_unique<windowaudio::Link> (engine, windowAudioBar, [this] { resized(); }, [this] { engine.stop(); });
     if (restoreUserSettings && windows::enabled())
     {
@@ -1474,6 +1497,7 @@ MainComponent::MainComponent (AudioEngine& e, bool restoreUserSettings)
 
 MainComponent::~MainComponent()
 {
+    if (touchBarOn) touchbar::remove(); // (0.11: before anything its picture shows goes)
     skah::appHooks().showClipGrid = nullptr;
     skah::appHooks().paletteItems = nullptr;
     skah::LocalMind::get().shutdown(); // (Sk@H's brain on this Mac stops with the app)
@@ -1594,8 +1618,24 @@ void MainComponent::paint (juce::Graphics& g)
     const auto bar = juce::Rectangle<int> (0, 0, getWidth(), toolbarHeight);
     g.setColour (colour::bg3);
     g.fillRect (bar);
-    g.setColour (colour::border);
-    g.fillRect (bar.withHeight (1).withY (bar.getBottom() - 1));
+    if (rug::shown()) // 0.10: the rug moves under the toolbar's glass; a line of the whole spectrum under it
+    {
+        rug::paint (g, bar, 0.62f, colour::bg0, 0.26f);
+        const auto r = bar.toFloat();
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.13f), 0.0f, 0.0f, juce::Colours::white.withAlpha (0.0f), 0.0f, r.getHeight() * 0.55f, false));
+        g.fillRect (r);
+        juce::ColourGradient line (juce::Colour (0xff19d8ff), 0.0f, 0.0f, juce::Colour (0xffffc93c), r.getWidth(), 0.0f, false);
+        line.addColour (0.3, juce::Colour (0xff7a5cff));
+        line.addColour (0.55, juce::Colour (0xffff3cc0));
+        line.addColour (0.8, juce::Colour (0xffff4a3d));
+        g.setGradientFill (line);
+        g.fillRect (bar.withHeight (2).withY (bar.getBottom() - 2));
+    }
+    else
+    {
+        g.setColour (colour::border);
+        g.fillRect (bar.withHeight (1).withY (bar.getBottom() - 1));
+    }
 
     // round 170e3: each panel sits in its own quiet well (transport, master, recording, snap and pattern, windows,
     // file, meters), so the groups read at a glance; with "Separators" off, only hairlines between them
@@ -1620,6 +1660,15 @@ void MainComponent::paint (juce::Graphics& g)
             if (! r.isEmpty())
             {
                 const auto well = r.toFloat().reduced (1.0f, 2.0f);
+                if (rug::shown()) // 0.10: a pane of liquid glass
+                {
+                    g.setColour (colour::bg0.withAlpha (0.46f));
+                    g.fillRoundedRectangle (well, 11.0f);
+                    g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.17f), 0.0f, well.getY(), juce::Colours::white.withAlpha (0.01f), 0.0f, well.getY() + well.getHeight() * 0.5f, false));
+                    g.fillRoundedRectangle (well.withHeight (well.getHeight() * 0.5f).reduced (2.0f, 1.0f), 9.0f);
+                    drawRainbowRim (g, well, 11.0f, 0.75f, 1.2f);
+                    continue;
+                }
                 g.setColour (colour::bg1.withAlpha (0.55f));
                 ui::paths::fillRoundedRectangle (g, well, radius::lg);
                 g.setColour (colour::border);
@@ -2462,6 +2511,7 @@ void MainComponent::layoutUnderToolbar()
     if (windowAudioBar.isVisible())
         windowAudioBar.setBounds (below.removeFromTop (windowaudio::Bar::height));
     workspace.setBounds (below);
+    placeSkah();
     if (danceStage != nullptr)
     {
         danceStage->setBounds (getLocalBounds());
@@ -2476,6 +2526,85 @@ void MainComponent::layoutUnderToolbar()
     layoutMapMode(); // (round 190ef)
     if (next3Card != nullptr || tipCard != nullptr) // (round 190np)
         placeOnboardingCards();
+}
+
+// 0.11: the MacBook's Touch Bar: what its picture shows and what its touches do
+void MainComponent::makeTouchStrip()
+{
+    TouchStrip::Hooks h;
+    h.skah = [this] { showSkah (skahBar == nullptr || ! skahBar->isVisible()); };
+    h.skahShown = [this] { return skahBar != nullptr && skahBar->isVisible(); };
+    h.play = [this] { playStop(); };
+    h.record = [this] { toggleRecording(); };
+    h.playing = [this] { return engine.getTransport().playing.load(); };
+    h.recording = [this] { return engine.isRecording(); };
+    h.playhead = [this] { return engine.songPlayheadTicks(); };
+    h.view = [this] { return playlist.ticksShown(); };
+    h.seek = [this] (double tick) { engine.seek (tick); };
+    h.song = [this]() -> const Song& { return engine.getSong(); };
+    h.songState = [this] { return (juce::int64) engine.getPublishCount(); };
+    h.visuals = &liveVisuals;
+    h.note = [this] (int key, bool on) {
+        // as the typing keyboard: the selected channels, recorded while recording
+        if (on)
+            for (const auto c : engine.getSelectedChannels())
+            {
+                touchNotes.push_back ({ key, c });
+                engine.sendLiveNote (c, key, 0.8f, true, true);
+            }
+        else
+            for (auto it = touchNotes.begin(); it != touchNotes.end();)
+                if (it->first == key)
+                {
+                    engine.sendLiveNote (it->second, key, 0.0f, false, true);
+                    it = touchNotes.erase (it);
+                }
+                else ++it;
+    };
+    touchStrip = std::make_unique<TouchStrip> (std::move (h));
+}
+
+// 0.11: Sk@H's bar, over whatever is open; the live visuals make room for it along their foot
+// (at its usual size the strip stays as it is and the bar lies on it; pulled up taller, the visuals keep clear of the bar)
+int MainComponent::skahFoot() const { return skahBar != nullptr && skahBar->isVisible() && LiveVisuals::options().height >= 190 ? 66 : 0; }
+
+void MainComponent::showSkah (bool show)
+{
+    if (skahBar == nullptr)
+    {
+        if (! show) return;
+        skahBar = std::make_unique<SkahPanel> (engine);
+        skahBar->onClose = [this] { showSkah (false); };
+        skahBar->onFullScreen = [this] {
+            const auto panel = workspace.isPanelVisible (workspace.getFocused()) ? workspace.getFocused() : Panel::playlist;
+            workspace.toggleMaximised (panel);
+            placeSkah();
+        };
+        skahBar->isFullScreen = [this] { return workspace.isPanelVisible (workspace.getFocused()) && workspace.isMaximised (workspace.getFocused()); };
+        skahBar->barSpot = [this]() -> juce::Rectangle<int> {
+            if (! liveVisuals.isVisible() || liveVisuals.getParentComponent() == nullptr || ! workspace.isPanelVisible (Panel::playlist) || workspace.isDetached (Panel::playlist)) return {};
+            const auto strip = skahBar->getLocalArea (&liveVisuals, liveVisuals.getLocalBounds());
+            if (strip.getWidth() < 520 || ! skahBar->getLocalBounds().contains (strip.reduced (8))) return {};
+            if (skahFoot() == 0) return strip.withTop (strip.getBottom() - 78).withHeight (60);
+            return strip.withTop (strip.getBottom() - skahFoot() - 5).withTrimmedBottom (8);
+        };
+        skahBar->clearAbove = [this] { return skahBar->getLocalPoint (&liveVisuals, juce::Point<int>()).y; };
+        addChildComponent (*skahBar);
+    }
+    skahBar->setVisible (show);
+    liveVisuals.setFoot (skahFoot());
+    playlistArea.resized();
+    placeSkah();
+    if (show) skahBar->arrive();
+    else grabKeyboardFocus();
+}
+
+void MainComponent::placeSkah()
+{
+    if (skahBar == nullptr || ! skahBar->isVisible()) return;
+    if (skahBar->getBounds() != workspace.getBounds()) skahBar->setBounds (workspace.getBounds());
+    else skahBar->resized();
+    skahBar->toFront (false);
 }
 
 void MainComponent::hostSetupOverlayNatively()
@@ -13117,7 +13246,7 @@ juce::PopupMenu MainComponent::buildBarMenu (int barIndex, const juce::String&)
     if (index == 11)
     {
         // FL's TOOLS menu, with the tools LYNX has (REA round 139); first, Sk@H, Scattah Studio's built-in producer
-        menu.addItem (juce::String ("Sk@H producer..."), [this] { SkahPanel::open (engine); });
+        menu.addItem (juce::String ("Sk@H producer..."), [this] { showSkah (true); });
         menu.addItem (juce::String ("Idea Lab (hum, inspire, chord pads)..."), [this] { IdeaLab::open (engine, 1); });
         menu.addSeparator();
         menu.addItem (tr ("Browser find") + shortcutText ("browser.search"), [this] {
@@ -13484,6 +13613,8 @@ juce::PopupMenu MainComponent::buildBarMenu (int barIndex, const juce::String&)
         auto& rare = compact ? windowsAndTools : menu;
         for (auto panel : panelOrder)
             menu.addItem (panelName (panel) + shortcutText (panelAction (panel)), true, workspace.isPanelVisible (panel), [this, panel] { togglePanel (panel); });
+        menu.addItem (tr ("Moving rug"), rug::shown(), rug::shown() && rug::moving(), [] { rug::setMoving (! rug::moving()); });
+        menu.addSubMenu (tr ("Live visuals"), LiveVisuals::menu ([this] { liveVisuals.onChange(); liveVisuals.repaint(); }, [this] { LiveVisuals::openWindow (engine); })); // Scattah 0.10
 
         menu.addSeparator();
         menu.addItem (tr ("Maximize or restore the Playlist") + shortcutText ("panel.maximisePlaylist"), [this] {

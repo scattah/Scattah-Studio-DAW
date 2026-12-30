@@ -18297,3 +18297,4 @@ TEST (fl_low_lifter_matches_fl_engine)
 #include "Startup190vuTests.inc" // round 190vu (issue #433): a start that does not finish makes the next one a safe start (core/StartupGuard.h)
 #include "Scattah080Tests.inc" // Scattah 0.8: the Session Drummer, Scattah World, Beat Repeat, Rotary Speaker, One press chains
 #include "Scattah090Tests.inc" // Scattah 0.9: sample flips, finishing, harmonies, artists, songs, plugins
+#include "Scattah100Tests.inc" // Scattah 0.10: Scattah Nova

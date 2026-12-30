@@ -29,6 +29,9 @@
 #include "core/ChainPresets.h"
 #include "core/LynxTune.h"
 #include "core/VocalPitch.h"
+#include "core/Effects.h"
+#include "ui/SkahKnobs.h"
+#include "ui/SkahMixEngineer.h"
 #include <map>
 #include <set>
 
@@ -565,6 +568,7 @@ juce::var Tools::runTool (const juce::String& name, const juce::var& in)
             if (words == name) score += 20.0;
             for (const auto& t : banks::bankOf (kind)[(std::size_t) i].tags) // (0.9: "lead utopia", "pad 80s": the ones made for that sound first)
                 for (const auto& w : asked) score += juce::String (t).equalsIgnoreCase (w) ? 3.0 : 0.0;
+            if (kind == InstrumentKind::nova && asked.contains ("nova")) score += 8.0; // (0.10: Nova asked for by name)
             if (score > 0.0) hits.push_back ({ kind, i, k.gain, score, &banks::bankOf (kind)[(std::size_t) i] });
         }
         for (const auto kind : banks::kindsWithBanks()) // (all the others, by their names and tags)
@@ -640,6 +644,25 @@ juce::var Tools::runTool (const juce::String& name, const juce::var& in)
         const auto amount = (float) numArg (in, "amount", 0.0, 0.0, 1.0);
         engine.editSong ([amount] (Song& s) { s.swing = amount; });
         return obj ({ { "swing", amount } });
+    }
+
+    if (name == "beat_key") // 0.11: the key of the beat Sk@H is making becomes the project's (its own; one the person chose stays)
+    {
+        std::vector<int> steps;
+        if (const auto* list = in["steps"].getArray())
+            for (const auto& v : *list) steps.push_back ((int) v);
+        const auto have = projectkey::get (engine.getSong());
+        const auto mine = in["last_root"].isInt() && have && have->root == (int) in["last_root"];
+        if (have && ! mine) return obj ({ { "kept", true } });
+        const auto& scales = notetools::flReferenceScales();
+        for (int i = 0; i < (int) scales.size(); ++i)
+            if (scales[(std::size_t) i].intervals == steps)
+            {
+                const auto root = intArg (in, "root", 0, 0, 11);
+                engine.editSong ([root, i] (Song& s) { projectkey::set (s, projectkey::Key { root, i }); });
+                return obj ({ { "root", root } });
+            }
+        return obj ({ { "kept", true } });
     }
 
     if (name == "set_tempo")
@@ -999,7 +1022,61 @@ juce::var Tools::runTool (const juce::String& name, const juce::var& in)
         return obj ({ { "quality", want }, { "about", MusicGen::qualityText (*q) }, { "ready", MusicGen::modelsInstalled() } });
     }
 
-    if (name == "generate_song" || name == "sample_to_song" || name == "remix_sample" || name == "beat_around_sample" || name == "extend_song" || name == "replace_part")
+    if (name == "get_effects" || name == "set_effect")
+    {
+        // 0.7.5: Sk@H's hands on the plugins: every knob of a track's effects, read and set in real units
+        const auto track = requiredInt (in, "mixer_track");
+        const auto& song = engine.getSong();
+        if (track < 0 || track >= (int) song.mixer.size()) fail ("Mixer track " + juce::String (track) + " doesn't exist");
+        const auto& chain = song.mixer[(std::size_t) track].effects;
+        auto slotOf = [&] () -> int {
+            if (in.hasProperty ("slot")) return (int) in["slot"];
+            const auto want = strArg (in, "effect").toLowerCase();
+            if (want.isNotEmpty())
+                for (int i = 0; i < (int) chain.size(); ++i)
+                    if (skah::knobs::effectName (chain[(std::size_t) i]).toLowerCase().contains (want) || juce::String (chain[(std::size_t) i].title).toLowerCase().contains (want)) return i;
+            return name == "get_effects" ? -1 : (chain.empty() ? -2 : 0);
+        };
+        const int at = slotOf();
+        if (name == "get_effects")
+        {
+            juce::Array<juce::var> slots;
+            for (int i = 0; i < (int) chain.size(); ++i)
+            {
+                if (at >= 0 && i != at) continue;
+                const auto& e = chain[(std::size_t) i];
+                auto o = obj ({ { "slot", i }, { "effect", skah::knobs::effectName (e) }, { "title", juce::String (e.title) }, { "on", e.enabled }, { "wet", std::round (e.mix * 100.0) / 100.0 } });
+                if (e.kind != EffectKind::plugin) o.getDynamicObject()->setProperty ("knobs", skah::knobs::describe (e, song.bpm, at >= 0 ? 400 : 24, true));
+                else o.getDynamicObject()->setProperty ("note", "An outside plugin: its knobs are in its own window");
+                slots.add (o);
+            }
+            return obj ({ { "mixer_track", track }, { "name", juce::String (song.mixer[(std::size_t) track].name) }, { "slots", slots },
+                          { "hint", at >= 0 ? juce::String() : juce::String ("Each slot lists its changed knobs first (24 at most); ask for one slot to see them all") } });
+        }
+        if (at < 0 || at >= (int) chain.size()) fail (chain.empty() ? "That track has no effects (add_effect first)" : "No such slot on that track");
+        juce::Array<juce::var> set, errors;
+        engine.editSong ([&] (Song& s) {
+            auto& e = s.mixer[(std::size_t) track].effects[(std::size_t) at];
+            if (in.hasProperty ("enabled")) e.enabled = (bool) in["enabled"];
+            if (in.hasProperty ("mix")) e.mix = (float) juce::jlimit (0.0, 1.0, (double) in["mix"]);
+            if (const auto* list = in["knobs"].getArray())
+                for (const auto& k : *list)
+                {
+                    const auto pname = k["name"].toString();
+                    const int p = skah::knobs::findParam (e.kind, pname);
+                    juce::String error;
+                    if (p < 0) { errors.add ("No knob called \"" + pname + "\" on " + skah::knobs::effectName (e)); continue; }
+                    const auto got = skah::knobs::set (e, p, k["value"].toString(), s.bpm, error);
+                    if (got.isEmpty()) errors.add (error);
+                    else set.add (obj ({ { "knob", juce::String (effectInfo (e.kind).params[(std::size_t) p].name) }, { "now", got } }));
+                }
+        });
+        return obj ({ { "mixer_track", track }, { "slot", at }, { "set", set }, { "errors", errors } });
+    }
+
+    if (name == "compare_mix") return skah::compareMix (engine, strArg (in, "which", "toggle"));
+
+    if (name == "generate_song" || name == "sample_to_song" || name == "remix_sample" || name == "beat_around_sample" || name == "extend_song" || name == "replace_part" || name == "mix_like")
     {
         if (longTools == nullptr) fail ("That needs Sk@H's chat window open");
         return longTools (name, in);
@@ -1451,6 +1528,10 @@ juce::String Tools::describe (const juce::String& name, const juce::var& in)
     if (name == "sample_to_song") return "Building a whole song around the sample";
     if (name == "produce") return "Producing: " + in["request"].toString().substring (0, 80);
     if (name == "analyze_mix") return "Listening to the mix";
+    if (name == "get_effects") return "Reading the knobs on insert " + in["mixer_track"].toString();
+    if (name == "set_effect") return "Turning knobs on insert " + in["mixer_track"].toString();
+    if (name == "mix_like") return "Mixing it" + (in["style"].toString().isEmpty() ? juce::String() : " like " + in["style"].toString());
+    if (name == "compare_mix") return "A/B against the mix before";
     if (name == "music_knowledge") return "Checking my notes on " + in["query"].toString();
     if (name == "do_action") return "Doing \"" + in["query"].toString() + "\"";
     if (name == "find_action") return "Looking up \"" + in["query"].toString() + "\"";
@@ -1630,6 +1711,17 @@ juce::var Tools::definitions()
               schema (obj ({ { "request", prop ("string", "What the person asked, in their own words, with every detail they gave (artists, style, mood, BPM, key, sounds). For a change, just the change, as they said it.") },
                              { "structure", prop ("string", "Optional song plan: sections with bars, e.g. 'intro 8, hook 16, verse 16, hook 16, bridge 8, hook 16, outro 8' (sections: intro, hook, verse, bridge, breakdown, outro)") } }),
                      { "request" })),
+        tool ("get_effects", "Read a mixer track's effects (0 = master): each slot's effect, title, on/off and wet, and its knobs in their real units (dB, Hz, ms, %, ratio, options), the changed ones first. Ask for one slot (slot or effect name) to see all its knobs. Read before you change a sound.",
+              schema (obj ({ { "mixer_track", prop ("integer", "Mixer track index") }, { "slot", prop ("integer", "One slot (omit: all)") }, { "effect", prop ("string", "Or the slot by its effect's name, e.g. 'eq', 'compressor'") } }), { "mixer_track" })),
+        tool ("set_effect", "Turn the knobs of one effect on a mixer track, by name, in real units: '-4.5 dB', '320 Hz', '2.4 kHz', '4:1', '12 ms', '35%', or an option's name ('Bell', 'Low Cut', 'On'). Facet EQ's bands are '1 Shape', '1 Freq', '1 Gain', '1 Q', '1 Slope' up to 8, with '1 Range' and '1 Threshold' for a dynamic band; Crest Compressor has Threshold, Ratio, Attack, Release, Knee, Mix. Also switches the slot on or off and sets its wet (mix 0..1).",
+              schema (obj ({ { "mixer_track", prop ("integer", "Mixer track index") }, { "slot", prop ("integer", "Slot index (or give effect)") }, { "effect", prop ("string", "The slot by its effect's name") },
+                             { "knobs", obj ({ { "type", "array" }, { "items", schema (obj ({ { "name", prop ("string", "The knob's name (get_effects shows them)") }, { "value", prop ("string", "In its real unit, e.g. '-3 dB' or '2.5 kHz'") } }), { "name", "value" }) } }) },
+                             { "enabled", prop ("boolean", "The slot on (true) or bypassed") }, { "mix", prop ("number", "The slot's wet, 0..1") } }), { "mixer_track" })),
+        tool ("mix_like", "Sk@H's mix engineer: listens to every part, then mixes the whole beat in a style or an artist's sound (UK drill, NY drill, trap, dark trap, rage, plugg, R&B, Toronto, afrobeats, amapiano, house, EDM, boom bap, lo-fi, pop, rap): each part on its own insert, EQ (high passes, cuts where one part masks another, dynamic dips under the vocal), compression, 808 saturation and a sidechain duck under the kick, de-essing, room and delay, the master at the style's loudness; then it listens again and reports before and after, with a graph. Its own slots are named Sk@H and replaced the next time; the person's effects stay. compare_mix A/Bs it. Takes about a minute.",
+              schema (obj ({ { "style", prop ("string", "The style or artist, in the person's words (omit: a clean modern rap mix)") },
+                             { "what", obj ({ { "type", "string" }, { "enum", juce::Array<juce::var> { "song", "pattern" } }, { "description", "song (default) or the current pattern" } }) } }), {})),
+        tool ("compare_mix", "A/B Sk@H's last mix_like against the mix before it: 'before', 'after' or 'toggle'.",
+              schema (obj ({ { "which", prop ("string", "before, after or toggle") } }), {})),
         tool ("analyze_mix", "Listen to the mix: renders the song (or the current pattern) offline and measures loudness (LUFS), peaks and clipping, each channel's level and frequency balance, the low end (kick vs 808 clash), stereo width, and what is too loud or buried. Returns findings with fixes. Takes a few seconds to a minute.",
               schema (obj ({ { "what", obj ({ { "type", "string" }, { "enum", juce::Array<juce::var> { "song", "pattern" } }, { "description", "song (default when the Playlist has clips) or the current pattern" } }) } }), {})),
         tool ("music_knowledge", "Sk@H's music notes for 2026: a genre's or an artist's sound (tempo, groove, drums, bass, harmony, sounds, vocals, mix, arrangement, references, where it stands in 2026, the tags for the music engine), or what's trending in 2026 (query 'trends'). Look it up before building a style you're unsure of, and when someone names an artist or a new genre (sexy drill, jerk, Afro house, speed garage, pluggnb, botanica...).",

@@ -150,14 +150,29 @@ juce::File MusicGen::modelFolder()
 acegen::Quality MusicGen::quality()
 {
     const auto saved = modelFolder().getChildFile ("quality.txt").loadFileAsString().trim().toStdString();
-    if (const auto q = acegen::qualityFromId (saved)) return *q;
-    return acegen::defaultQuality (juce::SystemStats::getMemorySizeInMegabytes());
+    // 0.10: a level picked before Sk@H knew that a processor alone needs hours for the big models doesn't count any more
+    // on such a computer; picked again (setQuality leaves its note), it does
+    if (hasGpu() || modelFolder().getChildFile ("quality-asked.txt").existsAsFile())
+        if (const auto q = acegen::qualityFromId (saved)) return *q;
+    return acegen::defaultQuality (juce::SystemStats::getMemorySizeInMegabytes(), hasGpu());
+}
+
+bool MusicGen::hasGpu()
+{
+   #if JUCE_MAC && (defined (__x86_64__) || defined (_M_X64))
+    return false; // (the engine runs on the processor on Intel Macs)
+   #elif JUCE_MAC
+    return true;
+   #else
+    return false; // (the engine that ships is built for the processor)
+   #endif
 }
 
 void MusicGen::setQuality (acegen::Quality q)
 {
     modelFolder().createDirectory();
     modelFolder().getChildFile ("quality.txt").replaceWithText (acegen::qualityId (q));
+    modelFolder().getChildFile ("quality-asked.txt").replaceWithText ("0.10");
 }
 
 juce::String MusicGen::qualityText (acegen::Quality q)
@@ -165,11 +180,11 @@ juce::String MusicGen::qualityText (acegen::Quality q)
     const auto gb = juce::String ((double) acegen::totalBytes (q) / 1.0e9, 1) + " GB";
     switch (q)
     {
-        case acegen::Quality::fast: return "Fast: quickest, simplest songs (" + gb + ")";
-        case acegen::Quality::best: return "Best: the XL model, the richest sound; slowest, needs 16 GB of memory (" + gb + ")";
+        case acegen::Quality::fast: return (hasGpu() ? "Fast: quickest, simplest songs (" : "Fast: the right one for this computer (") + gb + ")";
+        case acegen::Quality::best: return (hasGpu() ? "Best: the XL model, the richest sound; slowest, needs 16 GB of memory (" : "Best: the XL model; can take HOURS on this computer (") + gb + ")";
         case acegen::Quality::high: break;
     }
-    return "High: the engine's recommended models, much better vocals and lyrics (" + gb + ")";
+    return (hasGpu() ? "High: the engine's recommended models, much better vocals and lyrics (" : "High: better vocals and lyrics; several times slower on this computer (") + gb + ")";
 }
 
 bool MusicGen::modelsInstalled()
@@ -223,6 +238,8 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
         juce::File output, lmJson;
         juce::String error;
         std::atomic<double> progress { 0.0 };
+        std::atomic<double> fetched { 0.0 }; // of what this run has to download (what was there already doesn't count)
+        std::int64_t toFetch = 0, fetchedBytes = 0;
         std::atomic<bool> ok { false };
         std::mutex lock;
         juce::String phase = "Starting the engine";
@@ -633,39 +650,59 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
             const auto target = MusicGen::modelFolder().getChildFile (m.file);
             target.getParentDirectory().createDirectory();
             const auto part = target.withFileExtension ("part");
-            part.deleteFile();
+            // 0.10: a download that was stopped, or lost its connection, goes on where it was (the checksum is over the whole file)
+            Sha256Stream hash;
+            std::int64_t have = 0;
+            if (part.existsAsFile() && part.getSize() > 0 && part.getSize() < m.bytes)
+            {
+                setPhase ("Picking the download up where it stopped", (double) doneBefore / (double) total * 0.999);
+                juce::FileInputStream in (part);
+                juce::HeapBlock<char> buf (1 << 20);
+                if (in.openedOk())
+                    for (int n; (n = in.read (buf, 1 << 20)) > 0;)
+                    {
+                        if (threadShouldExit()) return false;
+                        hash.update (reinterpret_cast<const std::uint8_t*> (buf.get()), (std::size_t) n);
+                        have += n;
+                    }
+            }
+            else part.deleteFile();
             setPhase ("Downloading the music model (" + juce::String ((double) total / 1.0e9, 1) + " GB, once)", (double) doneBefore / (double) total * 0.999);
             {
                 const std::lock_guard<std::mutex> l (lock);
                 web = std::make_unique<juce::WebInputStream> (juce::URL (juce::String (acegen::modelUrl (m))), false);
                 web->withConnectionTimeout (20000).withNumRedirectsToFollow (8);
+                if (have > 0) web->withExtraHeaders ("Range: bytes=" + juce::String (have) + "-");
             }
             struct Drop { Job& j; ~Drop() { const std::lock_guard<std::mutex> l (j.lock); j.web.reset(); } } drop { *this };
             if (threadShouldExit()) return false;
-            if (! web->connect (nullptr) || web->getStatusCode() != 200)
+            if (! web->connect (nullptr) || (web->getStatusCode() != 200 && ! (have > 0 && web->getStatusCode() == 206)))
             {
                 if (! threadShouldExit()) error = web->getStatusCode() > 0 ? "the download failed (HTTP " + juce::String (web->getStatusCode()) + ")" : juce::String ("no internet connection for the download");
                 return false;
             }
-            Sha256Stream hash;
+            if (have > 0 && web->getStatusCode() == 200) { have = 0; hash = Sha256Stream(); part.deleteFile(); } // (the server sends it whole)
+            toFetch = juce::jmax<std::int64_t> (1, (toFetch == 0 ? total : toFetch) - have); // (all of this run's files; what was kept isn't fetched again)
             {
-                juce::FileOutputStream out (part);
+                juce::FileOutputStream out (part); // (goes on at its end)
                 if (! out.openedOk())
                 {
                     error = "can't write " + part.getFullPathName();
                     return false;
                 }
                 juce::HeapBlock<char> buf (1 << 16);
-                std::int64_t got = 0;
+                std::int64_t got = have;
                 while (! web->isExhausted())
                 {
-                    if (threadShouldExit()) { out.flush(); part.deleteFile(); return false; }
+                    if (threadShouldExit()) { out.flush(); return false; } // (kept: it goes on from here next time)
                     const auto n = web->read (buf, 1 << 16);
-                    if (n < 0 || (n == 0 && web->isError())) { error = "the connection was lost during the download"; return false; }
+                    if (n < 0 || (n == 0 && web->isError())) { out.flush(); error = "the connection was lost during the download (ask again: it goes on from where it stopped)"; return false; }
                     if (n == 0) continue;
                     if (! out.write (buf, (std::size_t) n)) { error = "can't write " + part.getFullPathName() + " (is the disk full?)"; return false; }
                     hash.update (reinterpret_cast<const std::uint8_t*> (buf.get()), (std::size_t) n);
                     got += n;
+                    fetchedBytes += n;
+                    fetched = (double) fetchedBytes / (double) toFetch;
                     if (got > m.bytes) { error = "the downloaded model is not the expected file"; return false; }
                     progress = juce::jmin (0.999, (double) (doneBefore + got) / (double) total);
                 }
@@ -693,6 +730,8 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
     int sourceClip = -1;   // remix: the clip it replaces
     juce::String lastPhase;
     int lastPercent = -1;
+    double phaseStart = 0.0, shownAt = 0.0; // 0.10: when this job's work (or its download) began, for the time left
+    bool wasDownloading = false;
 
     Impl (AudioEngine& e, Callbacks c) : engine (e), cb (std::move (c)) {}
     ~Impl() override
@@ -745,7 +784,7 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
                           + " quality. Its models aren't part of Scattah Studio: they are downloaded once (" + juce::String ((double) missing / 1.0e9, 1)
                           + " GB, from Hugging Face) and kept in\n" + modelFolder().getFullPathName()
                           + "\n\nAfter that everything runs on this computer, with no internet and no account. On an Intel Mac a one-minute song takes "
-                          + (q == acegen::Quality::fast ? "a few minutes" : q == acegen::Quality::high ? "around 5 to 15 minutes" : "15 minutes or more")
+                          + (q == acegen::Quality::fast ? "minutes" : q == acegen::Quality::high ? "much longer (half an hour is normal)" : "hours")
                           + "; you can keep working while it cooks. (Change the quality in Sk@H's Settings, or say \"fast quality\" / \"best quality\".)";
         std::weak_ptr<Impl> weak = shared_from_this();
         asking = true;
@@ -769,6 +808,8 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
         job = std::move (j);
         lastPhase = {};
         lastPercent = -1;
+        phaseStart = shownAt = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+        wasDownloading = false;
         job->startThread (juce::Thread::Priority::low);
         startTimer (250);
     }
@@ -969,10 +1010,16 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
             lastPhase = phase;
             if (cb.activity && phase != "Done") cb.activity (phase);
         }
-        if (percent != lastPercent)
+        // 0.10: how long it still takes, from how fast it really goes here
+        const auto now = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+        const bool downloading = phase.startsWith ("Downloading");
+        if (downloading != wasDownloading) phaseStart = now, wasDownloading = downloading;
+        if (percent != lastPercent || now - shownAt > 5.0)
         {
             lastPercent = percent;
-            if (cb.status) cb.status (phase + "... " + juce::String (percent) + "%");
+            shownAt = now;
+            const juce::String left (acegen::timeLeft (downloading ? job->fetched.load() : job->progress.load(), now - phaseStart));
+            if (cb.status) cb.status (phase + "... " + juce::String (percent) + "%" + (left.isNotEmpty() ? ", " + left : juce::String()));
         }
         tellLanded();
         if (job->isThreadRunning()) return;

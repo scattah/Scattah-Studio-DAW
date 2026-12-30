@@ -1,4 +1,5 @@
 // Written by hand (0.9): { name, maker, { aliases }, instrument, what it is for, { sounds here }, chain here, effect here, ordinary word }
+        { "Scattah Nova", "Scattah", { "scattah nova", "nova synth", "nova" }, true, "Scattah's own flagship synth, built in: 138 sounds (bells, keys, plucks, leads, pads, bass, brass, strings, voices), two morphing wavetable oscillators with FM, and its own tape, chorus, delay and reverb", { "pad", "lead", "bell" }, "", "", false },
         { "Serum", "Xfer Records", { "serum", "serum 2", "xfer serum" }, true, "a wavetable synth: modern leads, basses, plucks, rage and future bass sounds", { "supersaw", "lead", "reese", "pluck" }, "", "", false },
         { "Vital", "Matt Tytel", { "vital", "vital synth" }, true, "a free wavetable synth, bright and detailed", { "supersaw", "pad", "lead" }, "", "", true },
         { "Omnisphere", "Spectrasonics", { "omnisphere", "omnisphere 2", "omnisphere 3" }, true, "a giant library of layered pads, textures, keys and plucks, all over hip hop and film", { "pad", "choir", "bell", "strings" }, "", "", false },

@@ -5,6 +5,7 @@
 #include "engine/Exporter.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <algorithm>
 #include <atomic>
 
 namespace lynx::skah
@@ -53,9 +54,9 @@ bool readFile (const juce::File& f, Audio& out, double& rate)
 
 bool listening() { return busy.load(); }
 
-void listenToMix (AudioEngine& engine, bool pattern, std::function<void (juce::var, juce::String)> done, int bars)
+void listenForReport (AudioEngine& engine, bool pattern, int bars, std::function<void (std::shared_ptr<Heard>, juce::String error)> done)
 {
-    auto fail = [&done] (const juce::String& why) { if (done) done (obj ({ { "error", why } }), "I couldn't listen to the mix: " + why + "."); };
+    auto fail = [&done] (const juce::String& why) { if (done) done (nullptr, why); };
     if (busy.exchange (true)) return fail ("I'm already listening to it");
 
     auto song = engine.getSong();
@@ -98,9 +99,18 @@ void listenToMix (AudioEngine& engine, bool pattern, std::function<void (juce::v
         busy = false;
         return fail ("there's nothing to render yet");
     }
+    // each stem's channel, by its name (the stems are the channels)
+    std::vector<int> stemChannel;
+    for (const auto& item : plan->items)
+    {
+        int at = -1;
+        for (int ci = 0; ci < (int) song.channels.size() && at < 0; ++ci)
+            if (juce::String (song.channels[(std::size_t) ci].name) == item.name && std::find (stemChannel.begin(), stemChannel.end(), ci) == stemChannel.end()) at = ci;
+        stemChannel.push_back (item.track == 0 ? -1 : at);
+    }
     const bool usedPattern = o.range == exportopts::Range::pattern;
 
-    juce::Thread::launch (juce::Thread::Priority::low, [plan, folder, done, usedPattern] {
+    juce::Thread::launch (juce::Thread::Priority::low, [plan, folder, done, usedPattern, stemChannel] {
         std::vector<char> made (plan->items.size(), 0);
         runStemExport (
             *plan, [] (std::function<void()> f) { juce::MessageManager::callAsync (std::move (f)); }, [] { return false; }, [] (double) {},
@@ -108,6 +118,7 @@ void listenToMix (AudioEngine& engine, bool pattern, std::function<void (juce::v
 
         Audio mix;
         std::vector<Audio> stems;
+        std::vector<int> channelOf;
         double rate = 44100.0;
         bool haveMix = false;
         for (std::size_t i = 0; i < plan->items.size(); ++i)
@@ -118,17 +129,14 @@ void listenToMix (AudioEngine& engine, bool pattern, std::function<void (juce::v
             a.name = item.name;
             if (! readFile (item.file, a, rate)) continue;
             if (item.track == 0 && ! haveMix) { mix = std::move (a); haveMix = true; }
-            else stems.push_back (std::move (a));
+            else { stems.push_back (std::move (a)); channelOf.push_back (stemChannel[i]); }
         }
         folder.deleteRecursively();
 
-        juce::var result;
-        juce::String text;
-        if (! haveMix)
-        {
-            result = obj ({ { "error", "the render failed" } });
-            text = "I couldn't listen to the mix: the render failed.";
-        }
+        auto heard = std::make_shared<Heard>();
+        heard->usedPattern = usedPattern;
+        juce::String error;
+        if (! haveMix) error = "the render failed";
         else
         {
             std::vector<mixanalysis::Signal> signals;
@@ -137,21 +145,47 @@ void listenToMix (AudioEngine& engine, bool pattern, std::function<void (juce::v
             for (const auto& s : stems) names.push_back (s.name.toStdString());
             for (std::size_t i = 0; i < stems.size(); ++i)
                 signals.push_back ({ names[i], stems[i].l.data(), stems[i].r.data(), (long) stems[i].l.size() });
-            const auto report = mixanalysis::analyze ({ "Mix", mix.l.data(), mix.r.data(), (long) mix.l.size() }, signals, rate);
+            heard->report = mixanalysis::analyze ({ "Mix", mix.l.data(), mix.r.data(), (long) mix.l.size() }, signals, rate);
+            heard->seconds = (double) mix.l.size() / rate;
+            for (std::size_t i = 0; i < stems.size(); ++i) heard->channelOf[names[i]] = channelOf[i];
+        }
+        juce::MessageManager::callAsync ([done, heard, error] {
+            busy = false;
+            if (done) done (error.isEmpty() ? heard : nullptr, error);
+        });
+    });
+}
 
-            juce::Array<juce::var> channels, findings;
+void listenToMix (AudioEngine& engine, bool pattern, std::function<void (juce::var, juce::String)> done, int bars)
+{
+    listenForReport (engine, pattern, bars, [done] (std::shared_ptr<Heard> heard, juce::String error) {
+        juce::var result;
+        juce::String text;
+        if (heard == nullptr)
+        {
+            result = obj ({ { "error", error } });
+            text = "I couldn't listen to the mix: " + error + ".";
+        }
+        else
+        {
+            const auto& report = heard->report;
+            const bool usedPattern = heard->usedPattern;
+            juce::Array<juce::var> channels, findings, clashes;
             for (const auto& m : report.stems)
                 channels.add (obj ({ { "name", juce::String (m.name) }, { "lufs", r1 (m.lufs) }, { "peak_db", r1 (m.samplePeakDb) },
                                      { "low_end_share_under_150hz", r1 (m.lowShare150 * 100.0) }, { "bands_percent", bandsOf (m) } }));
             for (const auto& f : report.findings)
                 findings.add (obj ({ { "priority", f.priority }, { "found", juce::String (f.what) }, { "fix", juce::String (f.fix) }, { "channel", juce::String (f.channel) }, { "auto_fix", juce::String (f.action) } }));
+            for (const auto& s : report.spots)
+                clashes.add (obj ({ { "leads", juce::String (s.a) }, { "makes_room", juce::String (s.b) }, { "region", juce::String (mixanalysis::regionName (s.region)) },
+                                    { "around_hz", (int) std::lround (s.centreHz) }, { "overlap_percent", (int) std::lround (s.overlap * 100.0) } }));
             const auto& m = report.mix;
-            result = obj ({ { "listened_to", usedPattern ? "the current pattern" : "the song" }, { "seconds", r1 ((double) mix.l.size() / rate) },
+            result = obj ({ { "listened_to", usedPattern ? "the current pattern" : "the song" }, { "seconds", r1 (heard->seconds) },
                             { "summary", juce::String (report.summary) },
                             { "mix", obj ({ { "lufs", r1 (m.lufs) }, { "true_peak_dbtp", r1 (m.truePeakDb) }, { "crest_db", r1 (m.crestDb) },
                                             { "clipped_samples", (int) m.clipped }, { "stereo_correlation", std::round (m.correlation * 100.0) / 100.0 },
                                             { "side_vs_mid_db", r1 (m.sideDb) }, { "bands_percent", bandsOf (m) } }) },
-                            { "channels", channels }, { "findings", findings } });
+                            { "channels", channels }, { "clashes", clashes }, { "findings", findings } });
 
             text << "I listened to " << (usedPattern ? "the pattern" : "the song") << ". " << juce::String (report.summary);
             int shown = 0;
@@ -161,12 +195,9 @@ void listenToMix (AudioEngine& engine, bool pattern, std::function<void (juce::v
                 text << "\n- " << juce::String (f.what) << " " << juce::String (f.fix);
             }
             if (report.findings.size() > 4) text << "\n(" << juce::String ((int) report.findings.size() - 4) << " smaller things too.)";
-            if (! report.findings.empty()) text << "\n\nWant me to fix " << (report.findings.size() == 1 ? "it" : "these") << "? Say \"fix the mix\" (or \"master it\" when the balance is right).";
+            if (! report.findings.empty()) text << "\n\nWant me to fix " << (report.findings.size() == 1 ? "it" : "these") << "? Say \"mix it\" (or \"mix it like UK drill\", \"like R&B\"...) and I'll do the EQ, compression and levels.";
         }
-        juce::MessageManager::callAsync ([done, result, text] {
-            busy = false;
-            if (done) done (result, text);
-        });
+        if (done) done (result, text);
     });
 }
 } // namespace lynx::skah

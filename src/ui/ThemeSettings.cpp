@@ -1,5 +1,6 @@
 #include "ui/ThemeSettings.h"
 #include "ScattahArt.h"
+#include "ui/Rug.h"
 #include "engine/SafeWrite.h"
 
 #include <array>
@@ -157,7 +158,11 @@ void apply (const themes::Spec& spec, bool save)
 
 void loadSaved()
 {
-    if (auto spec = loadFile (savedFile()))
+    auto spec = loadFile (savedFile());
+    if (! spec)
+        spec = themes::Spec {}; // (0.10: the default look is the liquid glass, not the built-in palette)
+    else if (spec->name == "Scattah Studio" && spec->accent == themes::defaultAccent && spec->background == themes::defaultBackground)
+        spec->accent = themes::liquidAccent, spec->background = themes::liquidBackground; // (the look 0.9 saved under that name)
     {
         state() = *spec;
         theme::softLook = spec->soft; // (round 190qw)
@@ -332,6 +337,11 @@ void paintWorkspaceBackdrop (juce::Graphics& g, juce::Rectangle<int> area)
     const auto colour = juce::Colour (themes::workspaceColour (spec));
     g.setColour (colour);
     g.fillRect (area);
+    if (rug::shown() && spec.image == themes::Spec {}.image) // 0.10: Scattah's own backdrop moves
+    {
+        rug::paint (g, area, 0.5f, colour, 0.35f);
+        return;
+    }
     if (spec.image.empty() || area.isEmpty())
         return;
 

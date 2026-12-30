@@ -3,9 +3,11 @@
 #include "ui/ScattahEditors.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
+#include "core/NovaSynth.h"
 #include "core/SessionDrummer.h"
 #include "core/WorldInstrument.h"
 #include "engine/AudioEngine.h"
@@ -597,6 +599,352 @@ private:
     Page page;
     KnobRow knobs;
 };
+// ---- Scattah Nova --------------------------------------------------------------------------------------------------------------
+namespace np = nova::p;
+
+// the heat of the site: from cold blue through yellow and orange to red
+juce::Colour heat (float x)
+{
+    static const juce::Colour stops[] { juce::Colour (0xff2b4bff), juce::Colour (0xff19c3e6), juce::Colour (0xffffd23c), juce::Colour (0xffff7a1a), juce::Colour (0xffff2747) };
+    x = juce::jlimit (0.0f, 1.0f, x) * 3.999f;
+    const auto i = (int) x;
+    return stops[i].interpolatedWith (stops[i + 1], x - (float) i);
+}
+
+class NovaEditor final : public juce::Component, public ui::HintSource, private juce::ChangeListener, private juce::Timer
+{
+public:
+    NovaEditor (AudioEngine& e, std::function<ChannelDef* (Song&)> locate, int channel)
+        : page { e, std::move (locate), channel, InstrumentKind::nova, nova::params(), &nova::value, &nova::setValue, &nova::defaultValue, &nova::paramText, "Scattah Nova" },
+          before ("<", false, [this] { step (-1); }), after (">", false, [this] { step (1); }), mutate (tr ("Surprise me"), true, [this] { surprise(); }),
+          list (*this)
+    {
+        const auto add = [this] (KnobRow& row, int index, const char* caption) {
+            row.push_back (std::make_unique<Knob> (page, index, tr (caption)));
+            addAndMakeVisible (*row.back());
+        };
+        add (front, np::cutoff, TR_NOOP ("Cutoff"));
+        add (front, np::reso, TR_NOOP ("Reso"));
+        add (front, np::attack, TR_NOOP ("Attack"));
+        add (front, np::release, TR_NOOP ("Release"));
+        add (front, np::age, TR_NOOP ("Age"));
+        add (front, np::drive, TR_NOOP ("Drive"));
+        add (front, np::delay, TR_NOOP ("Delay"));
+        add (front, np::reverb, TR_NOOP ("Reverb"));
+        const auto rows = [&] (int which, std::initializer_list<std::pair<int, const char*>> a, std::initializer_list<std::pair<int, const char*>> b) {
+            for (const auto& [i, n] : a) add (pages[(std::size_t) which][0], i, n);
+            for (const auto& [i, n] : b) add (pages[(std::size_t) which][1], i, n);
+        };
+        rows (0, { { np::waveA, TR_NOOP ("Wave A") }, { np::levelA, TR_NOOP ("Level A") }, { np::unison, TR_NOOP ("Unison") }, { np::detune, TR_NOOP ("Detune") }, { np::spread, TR_NOOP ("Spread") }, { np::sub, TR_NOOP ("Sub") }, { np::noise, TR_NOOP ("Noise") } },
+              { { np::waveB, TR_NOOP ("Wave B") }, { np::levelB, TR_NOOP ("Level B") }, { np::semiB, TR_NOOP ("Tune B") }, { np::fineB, TR_NOOP ("Fine B") }, { np::fm, TR_NOOP ("FM") }, { np::fmEnv, TR_NOOP ("FM Env") }, { np::drift, TR_NOOP ("Drift") } });
+        rows (1, { { np::filterType, TR_NOOP ("Filter") }, { np::keyTrack, TR_NOOP ("Key Track") }, { np::envCut, TR_NOOP ("Envelope") }, { np::fAttack, TR_NOOP ("F Attack") }, { np::fDecay, TR_NOOP ("F Decay") }, { np::fSustain, TR_NOOP ("F Sustain") }, { np::fRelease, TR_NOOP ("F Release") } },
+              { { np::attack, TR_NOOP ("Attack") }, { np::decay, TR_NOOP ("Decay") }, { np::sustain, TR_NOOP ("Sustain") }, { np::release, TR_NOOP ("Release") }, { np::pitchEnv, TR_NOOP ("Pitch Env") }, { np::pitchTime, TR_NOOP ("Pitch Time") }, { np::tone, TR_NOOP ("Tone") } });
+        rows (2, { { np::lfoRate, TR_NOOP ("LFO Rate") }, { np::lfoSync, TR_NOOP ("Sync") }, { np::lfoShape, TR_NOOP ("Shape") }, { np::lfoPitch, TR_NOOP ("To Pitch") }, { np::lfoCut, TR_NOOP ("To Filter") }, { np::lfoAmp, TR_NOOP ("To Level") }, { np::lfoWave, TR_NOOP ("To Wave") } },
+              { { np::glide, TR_NOOP ("Glide") }, { np::mono, TR_NOOP ("Voices") }, { np::drift, TR_NOOP ("Drift") } });
+        rows (3, { { np::drive, TR_NOOP ("Drive") }, { np::age, TR_NOOP ("Age") }, { np::chorus, TR_NOOP ("Chorus") }, { np::tone, TR_NOOP ("Tone") }, { np::width, TR_NOOP ("Width") }, { np::volume, TR_NOOP ("Volume") } },
+              { { np::delay, TR_NOOP ("Delay") }, { np::delayTime, TR_NOOP ("Time") }, { np::feedback, TR_NOOP ("Feedback") }, { np::reverb, TR_NOOP ("Reverb") }, { np::size, TR_NOOP ("Size") } });
+        static constexpr const char* names[] { TR_NOOP ("Sound"), TR_NOOP ("Envelopes"), TR_NOOP ("Motion"), TR_NOOP ("Space") };
+        for (int i = 0; i < 4; ++i)
+            tabs[(std::size_t) i] = tr (names[i]);
+        for (auto* b : { &before, &after, &mutate }) addAndMakeVisible (b);
+        mutate.setTooltip (tr ("A new sound close to this one, every time a different one"));
+        search.setTextToShowWhenEmpty (tr ("Search: nav, weeknd, bell, 808..."), theme::colour::textDisabled);
+        search.setFont (theme::font (12.0f));
+        search.setColour (juce::TextEditor::backgroundColourId, theme::colour::bg0);
+        search.setColour (juce::TextEditor::outlineColourId, juce::Colours::white.withAlpha (0.08f));
+        search.onTextChange = [this] { filter(); };
+        addAndMakeVisible (search);
+        view.setViewedComponent (&list, false);
+        view.setScrollBarsShown (true, false);
+        view.setScrollBarThickness (7);
+        addAndMakeVisible (view);
+        showing = page.def() != nullptr ? nova::soundOf (*page.def()) : -1;
+        lastSound = std::max (0, showing);
+        filter();
+        openPage (0);
+        page.engine.addChangeListener (this);
+        setSize (980, 604);
+        if (const auto at = std::find (shown.begin(), shown.end(), lastSound); at != shown.end())
+            view.setViewPosition (0, std::max (0, (int) (at - shown.begin()) * 27 - view.getHeight() / 2)); // (where its own sound is)
+        startTimerHz (20);
+    }
+    ~NovaEditor() override { page.engine.removeChangeListener (this); }
+
+    static juce::Rectangle<int> picture() { return { 270, 62, 698, 218 }; }
+    static juce::Rectangle<int> tab (int i) { return { 270 + i * 106, 388, 102, 26 }; }
+    juce::Rectangle<int> chip (int i) const { return { 12 + (i % 3) * 82, 94 + (i / 3) * 24, 79, 21 }; }
+    int chips() const { return (int) nova::categories().size() + 1; }
+
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (theme::colour::bg1);
+        header (g, getWidth(), "SCATTAH NOVA", juce::String ((int) nova::sounds().size()) + " " + tr ("sounds, all made here"));
+        const auto mouse = getMouseXYRelative();
+        for (int i = 0; i < chips(); ++i)
+        {
+            const auto r = chip (i);
+            tile (g, r.toFloat(), i == category, isMouseOver (true) && r.contains (mouse), theme::colour::accent);
+            g.setColour (i == category ? juce::Colours::white : theme::colour::textSecondary);
+            g.setFont (theme::font (10.0f, true));
+            g.drawFittedText (i == 0 ? tr ("All") : tr (nova::categories()[(std::size_t) i - 1].c_str()), r, juce::Justification::centred, 1, 1.0f);
+        }
+        paintPicture (g);
+        panel (g, { 270, 288, 698, 94 }, {});
+        for (int i = 0; i < 4; ++i)
+        {
+            const auto r = tab (i);
+            tile (g, r.toFloat(), i == open, isMouseOver (true) && r.contains (mouse), theme::colour::accent);
+            g.setColour (i == open ? juce::Colours::white : theme::colour::textSecondary);
+            g.setFont (theme::font (11.0f, true));
+            g.drawText (tabs[(std::size_t) i], r, juce::Justification::centred, false);
+        }
+        panel (g, { 270, 418, 698, 176 }, {});
+    }
+
+    // the wave through the last moments: a landscape that glows from cold to hot
+    void paintPicture (juce::Graphics& g)
+    {
+        const auto area = picture().toFloat();
+        const juce::Graphics::ScopedSaveState keep (g);
+        juce::Path clip;
+        clip.addRoundedRectangle (area, 9.0f);
+        g.reduceClipRegion (clip);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff050309), area.getX(), area.getY(), juce::Colour (0xff1b0713), area.getX(), area.getBottom(), false));
+        g.fillRect (area);
+        const auto a = page.value (np::waveA), b = page.value (np::waveB), mixB = page.value (np::levelB) / 100.0f, fm = page.value (np::fm) / 100.0f;
+        const auto shine = page.value (np::cutoff) / 100.0f, sway = page.value (np::lfoWave) * 0.03f, wide = page.value (np::detune) / 100.0f, rough = page.value (np::drive) / 100.0f;
+        const auto ratio = std::round (std::exp2 (page.value (np::semiB) / 12.0f));
+        constexpr int rowsShown = 22, points = 96;
+        const auto horizon = area.getY() + 44.0f;
+        for (int row = 0; row < rowsShown; ++row)
+        {
+            const auto depth = (float) row / (float) (rowsShown - 1); // 0 = far
+            const auto y = horizon + (area.getBottom() - 18.0f - horizon) * depth * (0.35f + 0.65f * depth);
+            const auto half = area.getWidth() * (0.24f + 0.34f * depth);
+            const auto when = clock * 0.6f - (1.0f - depth) * 1.7f;
+            juce::Path line;
+            float highest = 0.0f;
+            for (int i = 0; i <= points; ++i)
+            {
+                const auto x = (float) i / (float) points;
+                const auto edge = std::sin (3.14159f * x);
+                const auto phase = x * 2.0f + when * 0.13f * (0.4f + wide);
+                const auto second = nova::waveAt (b, phase * ratio);
+                auto v = nova::waveAt (a + sway * std::sin (when * 2.0f), phase + second * fm * fm * 0.8f);
+                v = v * (1.0f - 0.4f * mixB) + second * mixB * 0.6f;
+                v = std::tanh (v * (1.0f + 2.0f * rough));
+                v *= edge * edge * (0.45f + 0.55f * shine) * (0.65f + 0.35f * std::sin (when * 1.7f + depth * 5.0f));
+                highest = std::max (highest, std::abs (v));
+                const juce::Point<float> p { area.getCentreX() + (x * 2.0f - 1.0f) * half, y - v * (12.0f + 46.0f * depth) };
+                i == 0 ? line.startNewSubPath (p) : line.lineTo (p);
+            }
+            const auto c = heat (0.05f + 0.75f * depth + 0.3f * highest * shine);
+            auto body = line;
+            body.lineTo (area.getCentreX() + half, area.getBottom() + 30.0f);
+            body.lineTo (area.getCentreX() - half, area.getBottom() + 30.0f);
+            body.closeSubPath();
+            g.setColour (juce::Colour (0xff07040b).withAlpha (0.72f)); // (the near rows hide the far ones)
+            g.fillPath (body);
+            g.setColour (c.withAlpha (0.14f + 0.12f * depth));
+            g.strokePath (line, juce::PathStrokeType (4.5f));
+            g.setColour (c.withAlpha (0.35f + 0.6f * depth));
+            g.strokePath (line, juce::PathStrokeType (0.8f + 0.9f * depth));
+        }
+        const auto* c = page.def();
+        const auto& s = nova::sounds()[(std::size_t) lastSound];
+        g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.65f), 0.0f, area.getY(), juce::Colours::transparentBlack, 0.0f, area.getY() + 70.0f, false));
+        g.fillRect (area.withHeight (70.0f));
+        g.setColour (juce::Colours::white);
+        g.setFont (theme::font (23.0f, true));
+        g.drawText (c != nullptr && showing < 0 ? juce::String (s.name) + " *" : juce::String (s.name), area.reduced (16.0f, 10.0f).withHeight (28.0f).withTrimmedRight (330.0f), juce::Justification::centredLeft, true);
+        g.setColour (juce::Colours::white.withAlpha (0.6f));
+        g.setFont (theme::font (10.5f));
+        g.drawText (tr (s.category) + juce::String::fromUTF8 (" \xc2\xb7 ") + juce::String (s.tags).replace (" ", juce::String::fromUTF8 (" \xc2\xb7 ")), area.reduced (16.0f, 0.0f).withY (area.getY() + 38.0f).withHeight (14.0f).withTrimmedRight (330.0f), juce::Justification::centredLeft, true);
+        g.setColour (juce::Colours::white.withAlpha (0.10f));
+        g.drawRoundedRectangle (area.reduced (0.5f), 9.0f, 1.0f);
+    }
+
+    void resized() override
+    {
+        search.setBounds (12, 62, 244, 26);
+        const auto top = chip (chips() - 1).getBottom() + 8;
+        view.setBounds (12, top, 250, getHeight() - top - 10);
+        list.setSize (242, std::max (1, (int) shown.size() * 27));
+        const auto pic = picture();
+        mutate.setBounds (pic.getRight() - 128, pic.getY() + 8, 120, 30);
+        after.setBounds (mutate.getX() - 38, pic.getY() + 8, 34, 30);
+        before.setBounds (after.getX() - 36, pic.getY() + 8, 34, 30);
+        layRow (front, { 278, 294, 682, 86 });
+        for (auto& pg : pages)
+            for (int r = 0; r < 2; ++r)
+                layRow (pg[(std::size_t) r], { 278, 422 + r * 86, (int) (682.0 / 7.0 * (double) pg[(std::size_t) r].size()), 84 });
+    }
+    void openPage (int which)
+    {
+        open = which;
+        for (int i = 0; i < 4; ++i)
+            for (auto& row : pages[(std::size_t) i])
+                for (auto& k : row) k->setVisible (i == which);
+        repaint();
+    }
+    void filter()
+    {
+        shown.clear();
+        juce::StringArray words;
+        words.addTokens (search.getText().toLowerCase(), " ,", "");
+        words.removeEmptyStrings();
+        for (int i = 0; i < (int) nova::sounds().size(); ++i)
+        {
+            const auto& s = nova::sounds()[(std::size_t) i];
+            if (category > 0 && nova::categories()[(std::size_t) category - 1] != s.category) continue;
+            const auto all = (juce::String (s.name) + " " + s.category + " " + s.tags).toLowerCase();
+            if (std::all_of (words.begin(), words.end(), [&] (const juce::String& w) { return all.contains (w); }))
+                shown.push_back (i);
+        }
+        list.setSize (242, std::max (1, (int) shown.size() * 27));
+        view.setViewPosition (0, 0);
+        repaintAll (list);
+        repaint();
+    }
+    void choose (int sound)
+    {
+        const auto from = lastSound;
+        page.engine.editSong ([l = page.locate, from, sound] (Song& s) {
+            auto* c = l ? l (s) : nullptr;
+            if (c == nullptr || c->instrument != InstrumentKind::nova)
+                return;
+            nova::apply (*c, sound);
+            if (c->name.empty() || c->name == nova::sounds()[(std::size_t) from].name || c->name == "Scattah Nova")
+                c->name = nova::sounds()[(std::size_t) sound].name;
+        });
+        lastSound = showing = sound;
+        page.hear (nova::comfortableKey (sound));
+        repaintAll (*this);
+        list.repaint();
+    }
+    void step (int by)
+    {
+        if (shown.empty()) return;
+        const auto at = std::find (shown.begin(), shown.end(), lastSound);
+        const auto n = (int) shown.size();
+        const auto next = at == shown.end() ? 0 : ((int) (at - shown.begin()) + by + n) % n;
+        choose (shown[(std::size_t) next]);
+        view.setViewPosition (0, juce::jlimit (0, std::max (0, list.getHeight() - view.getHeight()), next * 27 - view.getHeight() / 2));
+    }
+    void surprise()
+    {
+        // the sound it is, its colours moved: never its loudness, its pitch or whether it is a pluck or a pad
+        auto& random = juce::Random::getSystemRandom();
+        std::vector<std::pair<int, float>> moves;
+        for (const auto i : { np::waveA, np::waveB, np::detune, np::cutoff, np::reso, np::envCut, np::fDecay, np::fm, np::lfoCut, np::lfoRate, np::chorus, np::delay, np::reverb, np::size, np::age, np::drive, np::tone })
+        {
+            const auto& q = nova::params()[(std::size_t) i];
+            const auto far = i == np::waveA || i == np::waveB ? 0.14f : i == np::cutoff || i == np::drive ? 0.10f : 0.2f;
+            moves.emplace_back (i, juce::jlimit (q.low, q.high, page.value (i) + (random.nextFloat() * 2.0f - 1.0f) * far * (q.high - q.low)));
+        }
+        page.engine.editSong ([l = page.locate, moves] (Song& s) {
+            auto* c = l ? l (s) : nullptr;
+            if (c != nullptr && c->instrument == InstrumentKind::nova)
+                for (const auto& [i, v] : moves) nova::setValue (*c, i, v);
+        });
+        page.hear (nova::comfortableKey (lastSound));
+        repaintAll (*this);
+    }
+
+    void mouseMove (const juce::MouseEvent& e) override { if (e.x < 270 || (e.y > 384 && e.y < 416)) repaint (0, 54, getWidth(), 366); }
+    void mouseExit (const juce::MouseEvent&) override { repaint(); }
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        for (int i = 0; i < chips(); ++i)
+            if (chip (i).contains (e.getPosition()))
+            {
+                category = i;
+                filter();
+                return;
+            }
+        for (int i = 0; i < 4; ++i)
+            if (tab (i).contains (e.getPosition()))
+                return openPage (i);
+        if (picture().contains (e.getPosition()))
+            page.hear (nova::comfortableKey (lastSound));
+    }
+    ui::Hint hintAt (juce::Point<int> at) override
+    {
+        ui::Hint h;
+        if (at.x < 266 && at.y > 60) h.text = tr ("Sounds: click one to load it and hear it");
+        else if (picture().contains (at)) h.text = tr ("The sound's wave. Click to hear it");
+        return h;
+    }
+
+private:
+    struct List final : juce::Component
+    {
+        explicit List (NovaEditor& o) : owner (o) { setRepaintsOnMouseActivity (true); }
+        void paint (juce::Graphics& g) override
+        {
+            const auto mouse = getMouseXYRelative();
+            const auto clip = g.getClipBounds();
+            for (int i = std::max (0, clip.getY() / 27); i < (int) owner.shown.size() && i * 27 < clip.getBottom(); ++i)
+            {
+                const auto which = owner.shown[(std::size_t) i];
+                const auto& s = nova::sounds()[(std::size_t) which];
+                const juce::Rectangle<int> r (2, i * 27 + 1, getWidth() - 6, 25);
+                const auto on = which == owner.lastSound;
+                if (on || (isMouseOver() && r.contains (mouse)))
+                    tile (g, r.toFloat(), on, true, theme::colour::accent);
+                g.setColour (on ? juce::Colours::white : theme::colour::textPrimary);
+                g.setFont (theme::font (12.0f, true));
+                g.drawText (s.name, r.withTrimmedLeft (9).withTrimmedRight (60), juce::Justification::centredLeft, true);
+                g.setColour (on ? juce::Colours::white.withAlpha (0.75f) : theme::colour::textDisabled);
+                g.setFont (theme::font (9.5f));
+                g.drawText (tr (s.category), r.withTrimmedRight (8), juce::Justification::centredRight, false);
+            }
+            if (owner.shown.empty())
+            {
+                g.setColour (theme::colour::textDisabled);
+                g.setFont (theme::font (11.0f));
+                g.drawText (tr ("Nothing by that name"), getLocalBounds().withHeight (26), juce::Justification::centred, false);
+            }
+        }
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            const auto i = e.y / 27;
+            if (i >= 0 && i < (int) owner.shown.size())
+                owner.choose (owner.shown[(std::size_t) i]);
+        }
+        NovaEditor& owner;
+    };
+
+    void timerCallback() override
+    {
+        if (! isShowing())
+            return;
+        clock += 1.0f / 20.0f;
+        repaint (picture());
+    }
+    void changeListenerCallback (juce::ChangeBroadcaster*) override
+    {
+        const auto* c = page.def();
+        if (c == nullptr)
+            return;
+        showing = nova::soundOf (*c);
+        if (showing >= 0) lastSound = showing;
+        repaintAll (*this);
+        list.repaint();
+    }
+
+    Page page;
+    Push before, after, mutate;
+    juce::TextEditor search;
+    List list;
+    juce::Viewport view;
+    KnobRow front;
+    std::array<std::array<KnobRow, 2>, 4> pages;
+    std::array<juce::String, 4> tabs;
+    std::vector<int> shown;
+    int category = 0, open = 0, showing = -1, lastSound = 0;
+    float clock = 0.0f;
+};
 } // namespace
 
 std::unique_ptr<juce::Component> makeDrummerEditor (AudioEngine& engine, std::function<ChannelDef* (Song&)> locate, int channel)
@@ -606,5 +954,9 @@ std::unique_ptr<juce::Component> makeDrummerEditor (AudioEngine& engine, std::fu
 std::unique_ptr<juce::Component> makeWorldEditor (AudioEngine& engine, std::function<ChannelDef* (Song&)> locate, int channel)
 {
     return std::make_unique<WorldEditor> (engine, std::move (locate), channel);
+}
+std::unique_ptr<juce::Component> makeNovaEditor (AudioEngine& engine, std::function<ChannelDef* (Song&)> locate, int channel)
+{
+    return std::make_unique<NovaEditor> (engine, std::move (locate), channel);
 }
 } // namespace lynx
