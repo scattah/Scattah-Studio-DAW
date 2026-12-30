@@ -2429,6 +2429,52 @@ Layout beatRepeatLayout()
     return l;
 }
 
+// Scattah 1.1: Bassbox, the bass amp: the amp (drive and tone), the cabinet, then the DI blend and the sub
+Layout bassboxLayout()
+{
+    Layout l;
+    l.width = 600;
+    l.height = 250;
+    auto& v = l.items;
+    v.push_back (section (8, 8, 330, 234, TR_NOOP ("Amp")));
+    v.push_back (dial (62, 80, 56, "Gain", TR_NOOP ("Gain"), big));
+    v.push_back (dial (154, 80, 38, "Bass", TR_NOOP ("Bass")));
+    v.push_back (dial (220, 80, 38, "Mid", TR_NOOP ("Mid")));
+    v.push_back (dial (290, 80, 38, "Treble", TR_NOOP ("Treble")));
+    v.push_back (dial (220, 184, 38, "Mid freq", TR_NOOP ("Mid freq")));
+    v.push_back (radio (24, 150, 110, 82, "Cab", TR_NOOP ("Off|Tight 4x10|Deep 1x15"), { 0.0f, 0.5f, 1.0f }));
+    v.push_back (section (346, 8, 246, 234, TR_NOOP ("Blend")));
+    v.push_back (dial (410, 80, 56, "DI blend", TR_NOOP ("DI blend"), big));
+    v.push_back (dial (530, 80, 38, "Sub", TR_NOOP ("Sub")));
+    v.push_back (dial (470, 184, 38, "Output", TR_NOOP ("Output")));
+    return l;
+}
+
+// Scattah 1.1: Howl, the fuzz-wah: the wah (how it moves and where), the fuzz, and the output
+Layout howlLayout()
+{
+    Layout l;
+    l.width = 640;
+    l.height = 250;
+    auto& v = l.items;
+    v.push_back (section (8, 8, 300, 234, TR_NOOP ("Wah")));
+    v.push_back (radio (20, 36, 84, 82, "Mode", TR_NOOP ("Auto|Pedal|LFO"), { 0.0f, 0.5f, 1.0f }));
+    v.push_back (dial (162, 70, 56, "Pedal", TR_NOOP ("Pedal"), big));
+    v.push_back (dial (256, 70, 38, "Sensitivity", TR_NOOP ("Sensitivity")));
+    v.push_back (dial (46, 184, 38, "Rate", TR_NOOP ("Rate")));
+    v.push_back (dial (122, 184, 38, "Low", TR_NOOP ("Low")));
+    v.push_back (dial (198, 184, 38, "High", TR_NOOP ("High")));
+    v.push_back (dial (268, 184, 38, "Resonance", TR_NOOP ("Resonance")));
+    v.push_back (section (316, 8, 180, 234, TR_NOOP ("Fuzz")));
+    v.push_back (dial (370, 80, 56, "Fuzz", TR_NOOP ("Fuzz"), big));
+    v.push_back (dial (452, 80, 38, "Tone", TR_NOOP ("Tone")));
+    v.push_back (tabs (328, 186, 156, 28, "Order", TR_NOOP ("Fuzz first|Wah first"), { 0.0f, 1.0f }));
+    v.push_back (section (504, 8, 128, 234, TR_NOOP ("Output")));
+    v.push_back (dial (568, 80, 38, "Mix", TR_NOOP ("Mix")));
+    v.push_back (dial (568, 184, 38, "Output", TR_NOOP ("Output")));
+    return l;
+}
+
 // Scattah 0.8: Rotary Speaker. The cabinet seen from above, its horn and drum turning as they sound, over the speed switch
 Layout rotaryLayout()
 {
@@ -4175,7 +4221,7 @@ const std::vector<EffectKind>& flLayoutKinds()
 const std::vector<EffectKind>& ownLayoutKinds()
 {
     static const std::vector<EffectKind> kinds { EffectKind::ridgeStrip, EffectKind::glowLeveler, EffectKind::hushDeEsser,
-                                                 EffectKind::aether, EffectKind::ember, EffectKind::kilnChannel, EffectKind::fretChannel, EffectKind::shellChannel, EffectKind::strikeShaper, EffectKind::anvilBus, EffectKind::diptych, EffectKind::beatRepeat, EffectKind::rotary, EffectKind::epochVerb, EffectKind::atrium,
+                                                 EffectKind::aether, EffectKind::ember, EffectKind::kilnChannel, EffectKind::fretChannel, EffectKind::shellChannel, EffectKind::strikeShaper, EffectKind::anvilBus, EffectKind::diptych, EffectKind::howl, EffectKind::bassbox, EffectKind::beatRepeat, EffectKind::rotary, EffectKind::epochVerb, EffectKind::atrium,
                                                  EffectKind::foilPlate, EffectKind::nebula, EffectKind::halo, EffectKind::horizon,
                                                  EffectKind::echoform, EffectKind::spiralEcho, EffectKind::orbit, EffectKind::latticeMod,
                                                  EffectKind::crestCompressor, EffectKind::prismMultiband, EffectKind::sentryGate,
@@ -4266,6 +4312,8 @@ const Layout& layoutFor (EffectKind kind)
         case EffectKind::anvilBus: l = anvilLayout(); break;
         case EffectKind::diptych: l = diptychLayout(); break; // round 190vk
         case EffectKind::beatRepeat: l = beatRepeatLayout(); break; // Scattah 0.8
+        case EffectKind::howl: l = howlLayout(); break; // Scattah 1.1
+        case EffectKind::bassbox: l = bassboxLayout(); break; // Scattah 1.1
         case EffectKind::rotary: l = rotaryLayout(); break;
         case EffectKind::epochVerb: l = captionsAbove (epochVerbLayout()); break;
         case EffectKind::atrium: l = captionsAbove (atriumLayout()); break;

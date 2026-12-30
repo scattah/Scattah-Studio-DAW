@@ -54,6 +54,8 @@ juce::Colour accentFor (EffectKind kind)
         case EffectKind::effector: case EffectKind::pocketMultiFx: case EffectKind::pocketWowFlutter: case EffectKind::pocketPhaser: case EffectKind::pocketFlanger: case EffectKind::pocketTremolo: case EffectKind::pocketChorus: case EffectKind::freqShift: case EffectKind::grossBeat: case EffectKind::volumeGate: case EffectKind::rhythmGain:
         case EffectKind::diptych: // round 190vk
         case EffectKind::beatRepeat: // Scattah 0.8
+        case EffectKind::howl: // Scattah 1.1
+        case EffectKind::bassbox: // Scattah 1.1
         case EffectKind::rotary:
             return colour::teal;
         case EffectKind::compressor: case EffectKind::limiter: case EffectKind::fruityLimiter: case EffectKind::fruityCompressor:

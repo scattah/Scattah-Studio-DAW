@@ -129,7 +129,7 @@ TEST (scattah080_every_world_instrument_and_bank_preset_plays_and_ends)
 
 TEST (scattah080_both_effects_stay_finite_at_every_setting_corner)
 {
-    for (const auto kind : { lynx::EffectKind::beatRepeat, lynx::EffectKind::rotary })
+    for (const auto kind : { lynx::EffectKind::beatRepeat, lynx::EffectKind::rotary, lynx::EffectKind::howl, lynx::EffectKind::bassbox })
     {
         const auto count = lynx::effectInfo (kind).params.size();
         CHECK (count >= 10);

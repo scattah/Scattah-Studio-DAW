@@ -1358,9 +1358,11 @@ enum class EffectKind : std::uint8_t
     diptych          // LYNX's stereo dimension chorus (round 190vk, issue #398, core/Diptych.h): two companded BBD lines swept in opposite phase, 7 controls
     , beatRepeat     // Scattah's Beat Repeat (0.8, core/BeatRepeat.h): catches a slice of the beat and repeats it, 14 controls
     , rotary         // Scattah's Rotary Speaker (0.8, core/Rotary.h): horn and drum rotors, scanner vibrato, tube drive, 10 controls
+    , howl           // Scattah's Howl (1.1, core/Howl.h): fuzz and a wah swept by the playing, a pedal or an LFO, 12 controls
+    , bassbox        // Scattah's Bassbox (1.1, core/Bassbox.h): a bass amp for 808s: drive, tone stack, cabinets, DI blend, sub, 9 controls
 };
 // the last EffectKind (loops over every kind; update when one is appended)
-constexpr EffectKind lastEffectKind = EffectKind::rotary;
+constexpr EffectKind lastEffectKind = EffectKind::bassbox;
 
 // round 165x: 160 → 192 (Ember had reached 160; a slot's parameters are 768 bytes, project files store only an engine's
 // own count, so older projects load unchanged). Round 150: 128 → 160 (Prism Multiband 155, Ember 133).

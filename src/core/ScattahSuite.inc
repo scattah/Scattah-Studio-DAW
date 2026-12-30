@@ -108,3 +108,97 @@ std::string rotaryParamText (int param, float v)
         default: return fmt ("%.0f%%", v * 100.0);
     }
 }
+
+// Scattah 1.1: Howl, the fuzz-wah (core/Howl.h)
+namespace
+{
+class HowlFx final : public Effect
+{
+public:
+    void prepare (double rate) noexcept override { engine.prepare (rate); }
+    void reset() noexcept override { engine.reset(); }
+    int tailSamples() const noexcept override { return engine.tail(); }
+    float controlOutput (int k) const noexcept override { return k == 7 ? shown.load (std::memory_order_relaxed) : 0.0f; } // the wah's position
+    void process (float* l, float* r, int n, const EffectParams& p, double bpm) noexcept override
+    {
+        engine.process (l, r, n, p.data(), bpm);
+        shown.store ((float) engine.position(), std::memory_order_relaxed);
+    }
+
+private:
+    howl::Engine engine;
+    std::atomic<float> shown { 0.0f };
+};
+} // namespace
+
+std::unique_ptr<Effect> makeHowl() { return std::make_unique<HowlFx>(); }
+
+const EffectInfo& howlInfo()
+{
+    // a fresh one: an auto wah that opens with the playing, a touch of fuzz first
+    static const EffectInfo info { "Howl",
+                                   { { "Mode", 0.0f }, { "Pedal", 0.5f }, { "Sensitivity", 0.5f }, { "Rate", 4.0f / 7.0f }, { "Low", 0.35f }, { "High", 0.5f },
+                                     { "Resonance", 0.55f }, { "Fuzz", 0.25f }, { "Tone", 0.6f }, { "Order", 0.0f }, { "Mix", 1.0f }, { "Output", 0.75f } } };
+    static_assert (howl::count == 12);
+    return info;
+}
+
+std::string howlParamText (int param, float v)
+{
+    namespace h = howl;
+    switch (param)
+    {
+        case h::mode: return h::modeOf (v) == 0 ? "Auto" : h::modeOf (v) == 1 ? "Pedal" : "LFO";
+        case h::rate: return h::rates[(std::size_t) h::rateOf (v)].name;
+        case h::low: return fmt ("%.0f Hz", h::lowHz (v));
+        case h::high: return fmt ("%.2f kHz", h::highHz (v) / 1000.0);
+        case h::resonance: return fmt ("%.1f", h::q (v));
+        case h::tone: return fmt ("%.1f kHz", h::toneHz (v) / 1000.0);
+        case h::order: return v >= 0.5f ? "Wah first" : "Fuzz first";
+        case h::output: return fmt ("%+.1f dB", h::outputDb (v));
+        default: return fmt ("%.0f%%", v * 100.0);
+    }
+}
+
+// Scattah 1.1: Bassbox, the bass amp (core/Bassbox.h)
+namespace
+{
+class BassboxFx final : public Effect
+{
+public:
+    void prepare (double rate) noexcept override { engine.prepare (rate); }
+    void reset() noexcept override { engine.reset(); }
+    int tailSamples() const noexcept override { return engine.tail(); }
+    void process (float* l, float* r, int n, const EffectParams& p, double) noexcept override { engine.process (l, r, n, p.data()); }
+
+private:
+    bassbox::Engine engine;
+};
+} // namespace
+
+std::unique_ptr<Effect> makeBassbox() { return std::make_unique<BassboxFx>(); }
+
+const EffectInfo& bassboxInfo()
+{
+    // a fresh one: a warm push on an 808, the tight cabinet, a third clean, a little sub
+    static const EffectInfo info { "Bassbox",
+                                   { { "Gain", 0.35f }, { "Bass", 0.55f }, { "Mid", 0.55f }, { "Mid freq", 0.4f }, { "Treble", 0.5f }, { "Cab", 0.5f },
+                                     { "DI blend", 0.35f }, { "Sub", 0.25f }, { "Output", 0.75f } } };
+    static_assert (bassbox::count == 9);
+    return info;
+}
+
+std::string bassboxParamText (int param, float v)
+{
+    namespace b = bassbox;
+    switch (param)
+    {
+        case b::gain: return fmt ("x%.1f", b::driveGain (v));
+        case b::bass: case b::mid: case b::treble: return fmt ("%+.1f dB", b::toneDb (v));
+        case b::midFreq: return b::midHz (v) >= 1000.0 ? fmt ("%.2f kHz", b::midHz (v) / 1000.0) : fmt ("%.0f Hz", b::midHz (v));
+        case b::cab: return b::cabOf (v) == 0 ? "Off" : b::cabOf (v) == 1 ? "Tight 4x10" : "Deep 1x15";
+        case b::sub: return fmt ("+%.1f dB", b::subDb (v));
+        case b::output: return fmt ("%+.1f dB", b::outputDb (v));
+        default: return fmt ("%.0f%%", v * 100.0);
+    }
+}

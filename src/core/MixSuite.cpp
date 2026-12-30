@@ -28,6 +28,8 @@
 #include "core/Timeprism.h"
 #include "core/Harmonia.h"
 #include "core/BeatRepeat.h"
+#include "core/Howl.h"
+#include "core/Bassbox.h"
 #include "core/Diptych.h"
 #include "core/Rotary.h"
 #include "core/VoiceMatch.h"
@@ -4892,6 +4894,8 @@ std::unique_ptr<Effect> makeTimeprism(); // round 190ko (core/LiveFxSuite.inc)
 std::unique_ptr<Effect> makeHarmonia();
 std::unique_ptr<Effect> makeDiptych(); // round 190vk (core/DiptychSuite.inc)
 std::unique_ptr<Effect> makeBeatRepeat(); // Scattah 0.8 (core/ScattahSuite.inc)
+std::unique_ptr<Effect> makeHowl(); // Scattah 1.1 (core/ScattahSuite.inc)
+std::unique_ptr<Effect> makeBassbox(); // Scattah 1.1 (core/ScattahSuite.inc)
 std::unique_ptr<Effect> makeRotary();
 bool isSuiteKind (EffectKind kind) noexcept
 {
@@ -4900,7 +4904,7 @@ bool isSuiteKind (EffectKind kind) noexcept
            || kind == EffectKind::fretChannel || kind == EffectKind::shellChannel || kind == EffectKind::strikeShaper
            || kind == EffectKind::anvilBus || kind == EffectKind::corrode || kind == EffectKind::soundboard
            || kind == EffectKind::platter || kind == EffectKind::timeprism || kind == EffectKind::harmonia
-           || kind == EffectKind::diptych || kind == EffectKind::beatRepeat || kind == EffectKind::rotary;
+           || kind == EffectKind::diptych || kind == EffectKind::beatRepeat || kind == EffectKind::rotary || kind == EffectKind::howl || kind == EffectKind::bassbox;
 }
 
 std::unique_ptr<Effect> make (EffectKind kind)
@@ -4924,6 +4928,8 @@ std::unique_ptr<Effect> make (EffectKind kind)
         case EffectKind::harmonia: return makeHarmonia();
         case EffectKind::diptych: return makeDiptych();
         case EffectKind::beatRepeat: return makeBeatRepeat();
+        case EffectKind::howl: return makeHowl();
+        case EffectKind::bassbox: return makeBassbox();
         case EffectKind::rotary: return makeRotary();
         default: return nullptr;
     }
@@ -5128,6 +5134,10 @@ std::string paramText (EffectKind kind, int param, float v)
         return diptychParamText (param, v);
     if (kind == EffectKind::beatRepeat)
         return beatRepeatParamText (param, v);
+    if (kind == EffectKind::howl)
+        return howlParamText (param, v);
+    if (kind == EffectKind::bassbox)
+        return bassboxParamText (param, v);
     if (kind == EffectKind::rotary)
         return rotaryParamText (param, v);
     if (kind == EffectKind::kilnChannel)

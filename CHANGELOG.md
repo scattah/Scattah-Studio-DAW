@@ -3,6 +3,15 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [Releases page](https://github.com/scattah/Scattah-Studio-DAW/releases).
 
+## Scattah Studio 1.1
+
+**Two new plugins.**
+- **Howl**, Scattah's fuzz-wah: a resonant wah that opens as you play harder (Auto), sits where you set it (Pedal, for
+  automation) or sweeps in time with the song (LFO), with a fuzz before or after it, its tone and resonance.
+- **Bassbox**, Scattah's bass amp, made for 808s and bass: drive with the even harmonics that make an 808 heard on a
+  phone, a bass / mid / treble tone stack with a sweepable mid, a Tight 4x10 or Deep 1x15 cabinet, a clean DI blend, and a
+  sub shelf so the low end stays big.
+
 ## Scattah Studio 1.0 (2027)
 
 **Version 1.** Everything from 0.9 to 0.11 in one release: the liquid glass look with the rug and live visuals, the Nova
