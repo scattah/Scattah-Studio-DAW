@@ -181,6 +181,8 @@ const char* instrumentId (InstrumentKind k)
         case InstrumentKind::braid: return "braid"; // round 190ko
         case InstrumentKind::lynxModel: return "lynxmodel"; // round 190ni
         case InstrumentKind::sarangi: return "sarangi"; // 0.7.3
+        case InstrumentKind::drummer: return "drummer"; // 0.8
+        case InstrumentKind::world: return "world";
     }
     return "synth";
 }
@@ -195,7 +197,7 @@ InstrumentKind instrumentFromId (const juce::String& id)
                     InstrumentKind::fruitkick, InstrumentKind::bassdrum, InstrumentKind::toxic,
                     InstrumentKind::threeosc, InstrumentKind::autogun, InstrumentKind::transistorbass,
                     InstrumentKind::simsynth, InstrumentKind::wasp, InstrumentKind::plucked, InstrumentKind::beepmap, InstrumentKind::sawer, InstrumentKind::flkeys,
-                    InstrumentKind::granulizer, InstrumentKind::drumaxx, InstrumentKind::slayer, InstrumentKind::fruitydance, InstrumentKind::directwave, InstrumentKind::midiOut, InstrumentKind::patcher, InstrumentKind::soundfont, InstrumentKind::layer, InstrumentKind::dashboard, InstrumentKind::voltage, InstrumentKind::vfx, InstrumentKind::videoplayer, InstrumentKind::keplerExo, InstrumentKind::wavetraveller, InstrumentKind::fruityslicer, InstrumentKind::slicex, InstrumentKind::fpc, InstrumentKind::pocketSuperSaw, InstrumentKind::tetra, InstrumentKind::helix, InstrumentKind::braid, InstrumentKind::lynxModel, InstrumentKind::sarangi })
+                    InstrumentKind::granulizer, InstrumentKind::drumaxx, InstrumentKind::slayer, InstrumentKind::fruitydance, InstrumentKind::directwave, InstrumentKind::midiOut, InstrumentKind::patcher, InstrumentKind::soundfont, InstrumentKind::layer, InstrumentKind::dashboard, InstrumentKind::voltage, InstrumentKind::vfx, InstrumentKind::videoplayer, InstrumentKind::keplerExo, InstrumentKind::wavetraveller, InstrumentKind::fruityslicer, InstrumentKind::slicex, InstrumentKind::fpc, InstrumentKind::pocketSuperSaw, InstrumentKind::tetra, InstrumentKind::helix, InstrumentKind::braid, InstrumentKind::lynxModel, InstrumentKind::sarangi, InstrumentKind::drummer, InstrumentKind::world })
         if (id == instrumentId (k))
             return k;
 
@@ -322,6 +324,8 @@ const char* effectId (EffectKind k)
         case EffectKind::timeprism: return "timeprism"; // round 190ko
         case EffectKind::harmonia: return "harmonia"; // round 190ko
         case EffectKind::diptych: return "diptych"; // round 190vk
+        case EffectKind::beatRepeat: return "beatRepeat"; // Scattah 0.8
+        case EffectKind::rotary: return "rotary";
         case EffectKind::lynxTune: return "lynxTune";
         case EffectKind::fruityPhaser: return "fruityPhaser";
         case EffectKind::epochVerb: return "epochVerb";
@@ -1432,7 +1436,7 @@ std::optional<EffectKind> effectFromId (const juce::String& id)
                     EffectKind::scratcher, EffectKind::transmitter, EffectKind::flEmphasis, EffectKind::flTransporter,
                     EffectKind::kilnChannel, EffectKind::fretChannel, EffectKind::shellChannel, EffectKind::strikeShaper, EffectKind::rackMixer,
                     EffectKind::edison, EffectKind::anvilBus, EffectKind::corrode, EffectKind::soundboard, EffectKind::platter, EffectKind::timeprism, EffectKind::harmonia,
-                    EffectKind::diptych })
+                    EffectKind::diptych, EffectKind::beatRepeat, EffectKind::rotary })
         if (id == effectId (k))
             return k;
 

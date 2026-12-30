@@ -18,7 +18,9 @@
 #include "core/KeyFollow.h"
 #include "core/TempoDetect.h"
 #include "engine/SampleLibrary.h"
+#include "core/SessionDrummer.h"
 #include "core/SynthPresets.h"
+#include "core/WorldInstrument.h"
 #include "core/ChainPresets.h"
 #include "core/LynxTune.h"
 #include "core/VocalPitch.h"
@@ -163,7 +165,8 @@ juce::var Tools::writeNotes (int pattern, int channel, const juce::Array<juce::v
 {
     juce::Array<juce::var> notes;
     int kept = 0;
-    if (const auto* existing = notesOf (pattern).getArray())
+    const auto there = notesOf (pattern); // (0.8: kept alive while read, else the other channels' notes could be lost)
+    if (const auto* existing = there.getArray())
         for (const auto& n : *existing)
             if (! replaceChannel || (int) n["channel"] != channel) { notes.add (n); ++kept; }
     notes.addArray (added);
@@ -436,6 +439,82 @@ juce::var Tools::runTool (const juce::String& name, const juce::var& in)
         return r;
     }
 
+    if (name == "session_drummer" || name == "world_instrument") // Scattah 0.8
+    {
+        const bool drums = name == "session_drummer";
+        const auto wanted = strArg (in, drums ? "kit" : "instrument");
+        const auto plain = [] (const juce::String& t) { return t.toLowerCase().retainCharacters ("abcdefghijklmnopqrstuvwxyz"); };
+        int pick = -1;
+        const auto count = drums ? drummer::kitCount : world::instrumentCount;
+        for (int i = 0; i < count && pick < 0; ++i)
+        {
+            const auto own = plain (drums ? drummer::kitName (i) : world::instrumentName (i));
+            if (own == plain (wanted) || (wanted.isNotEmpty() && (own.contains (plain (wanted)) || plain (wanted).contains (own))))
+                pick = i;
+        }
+        if (pick < 0 && (wanted.isNotEmpty() || ! drums))
+        {
+            juce::StringArray all;
+            for (int i = 0; i < count; ++i)
+                all.add (drums ? drummer::kitName (i) : world::instrumentName (i));
+            fail ("No such " + juce::String (drums ? "kit" : "instrument") + ": " + wanted + ". There is: " + all.joinIntoString (", "));
+        }
+        const auto kind = drums ? InstrumentKind::drummer : InstrumentKind::world;
+        // the channel named, else (the drummer) the one already in the band, else a new one
+        auto at = in.hasProperty ("channel") ? requiredInt (in, "channel") : -1;
+        if (at < 0 && drums)
+            for (int i = 0; i < (int) engine.getSong().channels.size() && at < 0; ++i)
+                if (engine.getSong().channels[(std::size_t) i].instrument == kind)
+                    at = i;
+        if (at < 0)
+        {
+            const auto title = drums ? "Session Drummer" : "Scattah World";
+            const auto found = runTool ("find_instruments", obj ({ { "query", title } }));
+            juce::String id;
+            if (const auto* list = found["instruments"].getArray())
+                for (const auto& e : *list)
+                    if (e["name"].toString() == title)
+                        id = e["instrument_id"].toString();
+            if (id.isEmpty()) fail (juce::String (title) + " is not available");
+            call ("channel.create", obj ({ { "instrumentId", id }, { "name", juce::String (drums ? drummer::kitName (std::max (0, pick)) : world::instrumentName (pick)) } }));
+            at = (int) engine.getSong().channels.size() - 1;
+        }
+        if (at >= (int) engine.getSong().channels.size() || engine.getSong().channels[(std::size_t) at].instrument != kind)
+            fail ("Channel " + juce::String (at) + " is not a " + (drums ? "Session Drummer" : "Scattah World"));
+        int written = 0;
+        const auto percent = [&in] (const char* key, float now) { return in.hasProperty (key) ? (float) (numArg (in, key, 0.5, 0.0, 1.0) * 100.0) : now; };
+        engine.editSong ([&] (Song& s) {
+            auto& c = s.channels[(std::size_t) at];
+            if (! drums)
+            {
+                world::setValue (c, world::p::instrument, (float) pick);
+                c.name = world::instrumentName (pick);
+                return;
+            }
+            namespace dp = drummer::p;
+            if (pick >= 0)
+            {
+                drummer::setValue (c, dp::kit, (float) pick);
+                c.name = drummer::kitName (pick);
+            }
+            drummer::setValue (c, dp::complexity, percent ("complexity", drummer::value (c, dp::complexity)));
+            drummer::setValue (c, dp::intensity, percent ("intensity", drummer::value (c, dp::intensity)));
+            drummer::setValue (c, dp::swing, percent ("swing", drummer::value (c, dp::swing)));
+            drummer::setValue (c, dp::fills, percent ("fills", drummer::value (c, dp::fills)));
+            if (in.hasProperty ("bars")) drummer::setValue (c, dp::bars, (float) intArg (in, "bars", 4, 1, 8));
+            if ((bool) in["new_take"]) drummer::setValue (c, dp::take, (float) (((int) drummer::value (c, dp::take)) % 999 + 1));
+            auto& pattern = in.hasProperty ("pattern") && requiredInt (in, "pattern") < (int) s.patterns.size() ? s.patterns[(std::size_t) requiredInt (in, "pattern")] : s.activePattern();
+            const auto how = drummer::performanceOf (c);
+            drummer::writeIntoPattern (pattern, how, at);
+            for (const auto& n : pattern.notes) written += n.channel == at ? 1 : 0;
+        });
+        if (drums)
+            return obj ({ { "channel", at }, { "kit", juce::String (engine.getSong().channels[(std::size_t) at].name) }, { "notes_written", written },
+                          { "bars", drummer::performanceOf (engine.getSong().channels[(std::size_t) at]).bars }, { "tempo_it_likes", drummer::kitTempo (std::max (0, pick)) } });
+        return obj ({ { "channel", at }, { "instrument", juce::String (world::instrumentName (pick)) }, { "good_note", music::noteName (world::comfortableKey (pick)) },
+                      { "holds_notes", world::sustains (pick) } });
+    }
+
     if (name == "set_swing")
     {
         const auto amount = (float) numArg (in, "amount", 0.0, 0.0, 1.0);
@@ -547,7 +626,8 @@ juce::var Tools::runTool (const juce::String& name, const juce::var& in)
         const auto pattern = requiredInt (in, "pattern");
         const auto only = in.hasProperty ("channel") ? intArg (in, "channel", -1, 0, 100000) : -1;
         juce::Array<juce::var> out;
-        if (const auto* list = notesOf (pattern).getArray())
+        const auto there = notesOf (pattern); // (0.8: kept alive while read)
+        if (const auto* list = there.getArray())
             for (const auto& n : *list)
             {
                 if (only >= 0 && (int) n["channel"] != only) continue;
@@ -1042,6 +1122,8 @@ juce::String Tools::describe (const juce::String& name, const juce::var& in)
     if (name == "add_instrument") return "Adding " + (in.hasProperty ("name") ? in["name"].toString() : juce::String ("an instrument"));
     if (name == "set_tempo") return "Setting the tempo to " + in["bpm"].toString() + " BPM";
     if (name == "set_swing") return "Setting the swing";
+    if (name == "session_drummer") return "The Session Drummer is playing" + (in.hasProperty ("kit") ? ": " + in["kit"].toString() : juce::String());
+    if (name == "world_instrument") return "Bringing in the " + in["instrument"].toString();
     if (name == "set_instrument") return "Changing the sound on channel " + in["channel"].toString();
     if (name == "new_pattern") return "Making a new pattern" + (in.hasProperty ("name") ? ": " + in["name"].toString() : juce::String());
     if (name == "write_drums") return "Programming drums on channel " + in["channel"].toString() + pattern;
@@ -1111,6 +1193,13 @@ juce::var Tools::definitions()
               schema (obj ({ { "channel", prop ("integer", "Channel index") }, { "instrument_id", prop ("string", "An instrument_id from find_instruments") },
                              { "preset", prop ("string", "With the built-in Synth: '808 Bass', 'Reese Bass', 'Lead', 'Supersaw', 'Pad', 'Pluck' or 'Bell'") },
                              { "name", prop ("string", "A new channel name") } }), { "channel" })),
+        tool ("session_drummer", "Scattah's Session Drummer: puts a synthesized drum kit on one channel and writes a whole drum part with fills into a pattern. The quickest way to real-sounding drums; call it again to change the part. Kits: Phonk, Plugg, Rage, UK Garage, Amapiano, Reggaeton, Drum & Bass, Hyperpop, Dhol & Tabla, Daf & Tombak, Toronto Dark, FX & Transitions.",
+              schema (obj ({ { "kit", prop ("string", "One of the kits (default: keep the one it has)") }, { "complexity", prop ("number", "0 simple to 1 busy") },
+                             { "intensity", prop ("number", "0 soft to 1 hard") }, { "swing", prop ("number", "0 to 1") }, { "fills", prop ("number", "0 none to 1 often") },
+                             { "bars", prop ("integer", "1 to 8 (default 4)") }, { "new_take", prop ("boolean", "Play it differently") },
+                             { "pattern", prop ("integer", "Pattern index (default: the current one)") }, { "channel", prop ("integer", "An existing Session Drummer channel") } }), {})),
+        tool ("world_instrument", "Scattah World: adds a modelled instrument on a channel (or changes one). Santoor, Setar, Tar, Oud, Rubab, Saz, Tumbi, Kora, Koto (plucked), Kamancheh, Sarangi Ensemble, Erhu (bowed), Ney, Duduk, Bansuri (winds), Harmonium, Tanpura, Throat Drone. Then write_notes on its channel.",
+              schema (obj ({ { "instrument", prop ("string", "Which one") }, { "channel", prop ("integer", "An existing Scattah World channel to change (omit: a new channel)") } }), { "instrument" })),
         tool ("set_tempo", "Set the song tempo.", schema (obj ({ { "bpm", prop ("number", "Beats per minute") } }), { "bpm" })),
         tool ("set_swing", "Set the song's swing (delays the off-beat 16ths, for boom bap, lo-fi, R&B, afrobeats bounce): 0 straight, 0.2-0.35 a light groove, 0.5+ heavy.",
               schema (obj ({ { "amount", prop ("number", "0 to 1") } }), { "amount" })),
@@ -1167,11 +1256,11 @@ juce::var Tools::definitions()
               schema (obj ({ { "mixer_track", prop ("integer", "Mixer track the vocal plays through") }, { "style", prop ("string", "classic, hard, robot, harmony, duet or natural") },
                              { "key", prop ("string", "Root note, e.g. 'C#' or 'F' (optional)") }, { "scale", prop ("string", "major, minor, harmonic minor, pentatonic, blues, dorian... (optional)") } }),
                       { "mixer_track" })),
-        tool ("vocal_preset", "Load a ready-made effect chain on a mixer track: vocal chains (Rap Vocal, Trap Vocal, R&B Vocal, Lo-fi Vocal, Clear Voice, Radio Booth, Big Chorus, Whisper Air), AutoPitch chains, and chains for bass, drums, keys, guitar, lo-fi and space. list_presets shows them all. It replaces the track's effects.",
+        tool ("vocal_preset", "Load a ready-made effect chain on a mixer track: vocal chains (Rap Vocal, Trap Vocal, R&B Vocal, Lo-fi Vocal, Clear Voice, Radio Booth, Big Chorus, Whisper Air), AutoPitch chains, chains for bass, drums, keys, guitar, lo-fi and space, and the One press chains (Lo-Fi Tape, 808 Grit, Drum Punch, Dub Echo, Dream Pad, Club Pump, Trance Chop, Phonk, Phone Call, Underwater, Robot, Spinning Organ, Ghost, Glitch Drops...). list_presets shows them all. It replaces the track's effects.",
               schema (obj ({ { "mixer_track", prop ("integer", "Mixer track index (not 0)") }, { "preset", prop ("string", "The preset's exact name") },
                              { "key", prop ("string", "Root note for presets with tuning (optional)") }, { "scale", prop ("string", "Scale for presets with tuning (optional)") } }),
                       { "mixer_track", "preset" })),
-        tool ("list_presets", "List the ready-made effect chains (name, category, description). Categories: Voice, AutoPitch, Master, Guitar, Bass, Drums, Keys, Lo-fi, Space.",
+        tool ("list_presets", "List the ready-made effect chains (name, category, description). Categories: Voice, AutoPitch, Master, Guitar, Bass, Drums, Keys, Lo-fi, Space, One press.",
               schema (obj ({ { "category", prop ("string", "Only this category (optional)") } }), {})),
         tool ("master_it", "Master the beat: a glue compressor and a limiter into a -0.3 dB ceiling on the master track (replaces the master's effects). Styles: loud (ready to post), balanced (cleaner, a little louder), warm (full and warm).",
               schema (obj ({ { "style", prop ("string", "loud, balanced or warm") } }), {})),

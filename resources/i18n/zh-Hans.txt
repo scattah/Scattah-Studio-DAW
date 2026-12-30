@@ -14212,3 +14212,7 @@ countries: cn sg
 "{0} uses LYNX SHARE {1}: update it so the Diptych effect stays in sync" = "{0} 使用的是 LYNX SHARE {1}：请更新，以便 Diptych 效果器保持同步"
 "The host uses LYNX SHARE {0}: ask the host to update it so the Diptych effect stays in sync" = "主持人使用的是 LYNX SHARE {0}：请让主持人更新，以便 Diptych 效果器保持同步"
 "The Diptych effect is missing there too." = "对方的版本也没有 Diptych 效果器。"
+
+# --- Scattah 0.8: the Tools guide's Beat Repeat and Rotary Speaker
+"Catches a slice of the beat and repeats it in time: rolls, stutters, pitch dives, reversed chops and tape stops, by itself on a chosen bar or for as long as you hold it." = "捕捉节拍中的一段并按拍重复：滚奏、结巴、音高下坠、倒放切片和磁带停止，可在选定的小节自动触发，也可在按住时持续。"
+"A rotating organ speaker: a horn and a bass drum that spin up and down with their own weight, tube drive, two microphones and an organ vibrato." = "旋转式风琴音箱：号角和低音转鼓按自身重量加速和减速，带电子管驱动、两支话筒和风琴颤音。"

@@ -3,6 +3,32 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [GitHub releases page](https://github.com/Ka1-S/LYNX-SHARE/releases).
 
+## Scattah Studio 0.8.0
+
+**A drummer, a world of instruments, and one-press sounds.** Everything here is synthesized by Scattah Studio itself:
+no samples, nothing to download.
+
+- **Session Drummer (new instrument).** Twelve kits of sixteen pads (Phonk, Plugg, Rage, UK Garage, Amapiano, Reggaeton,
+  Drum & Bass, Hyperpop, Dhol & Tabla, Daf & Tombak, Toronto Dark, FX & Transitions), and a player: pick a kit, set how
+  busy, how hard, how much swing and how many fills, and it writes the part into your pattern as ordinary notes you can
+  edit. Another take plays it differently. 26 presets. From C5 up every kit has its 808, in tune.
+- **Scattah World (new instrument).** Eighteen modelled instruments: Santoor, Setar, Tar, Oud, Rubab, Saz, Tumbi, Kora,
+  Koto, Kamancheh, Sarangi Ensemble, Erhu, Ney, Duduk, Bansuri, Harmonium, Tanpura and Throat Drone, with tone, decay, body,
+  vibrato, breath and glide, and 36 presets.
+- **Beat Repeat (new effect).** Catches a slice of the beat and rolls it: grid, chance, variation, pitch drops, reverse
+  and tape stop. Leave it on Auto, or press Hold to play it by hand.
+- **Rotary Speaker (new effect).** A spinning horn and drum with slow, fast and brake, tube drive, mic distance and
+  organ vibrato.
+- **One press (sixteen new effect chains)** in the mixer's chain menu: Lo-Fi Tape, 808 Grit, Drum Punch, Big Hall, Dub
+  Echo, Dream Pad, Club Pump, Trance Chop, Phonk, Phone Call, Underwater, Robot, Spinning Organ, Ghost, Glitch Drops and
+  Bright Vocal.
+- **Sk@H knows them all.** "Add a drummer", "phonk drummer, busier", "another take", "add a santoor", also without an
+  internet connection.
+- Fixed: Sk@H could lose the other channels' notes when it wrote one part into a pattern, and "play it" could do
+  nothing.
+- Fixed: Scattah Tune's own presets were missing from its preset list.
+- Fixed: sharing a project could drop the built-in data of some instruments.
+
 ## Scattah Studio 0.7.4
 
 **Sk@H's new home.** The Sk@H window is rebuilt as a futuristic AI console:

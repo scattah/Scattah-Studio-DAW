@@ -55,7 +55,9 @@
 #include "core/Vocodex.h"
 #include "core/LovePhilter.h"
 #include "core/HardwareInsert.h"
+#include "core/BeatRepeat.h"
 #include "core/Diptych.h"
+#include "core/Rotary.h"
 #include "engine/Text.h"
 #include "ui/DynamicsDisplays.h"
 #include "ui/HintBar.h"
@@ -214,6 +216,7 @@ public:
             if (item.type == Item::display && item.display != nullptr
                 && (std::strcmp (item.display, "grmeter") == 0 || std::strcmp (item.display, "grleds") == 0 || std::strcmp (item.display, "vumeter") == 0 || std::strcmp (item.display, "iometer") == 0 || std::strcmp (item.display, "outmeter") == 0 || std::strcmp (item.display, "limitpill") == 0 || std::strcmp (item.display, "gcmeter") == 0
                     || std::strcmp (item.display, "diptychlines") == 0 || std::strcmp (item.display, "compander") == 0 // (round 190vk)
+                    || std::strcmp (item.display, "beatslices") == 0 || std::strcmp (item.display, "rotarycabinet") == 0 // (Scattah 0.8)
                     || std::strcmp (item.display, "pitchgraph") == 0 || std::strcmp (item.display, "panpos") == 0 || std::strcmp (item.display, "hwping") == 0
                     || std::strcmp (item.display, "pitchtrace") == 0 || std::strcmp (item.display, "pitchring") == 0 || std::strcmp (item.display, "tssenvelope") == 0
                     || std::strcmp (item.display, "pitchin") == 0 // (round 190oa, DP-81: Pitcher's input / output pitch)
@@ -3680,6 +3683,103 @@ public: // (the class stays public from here, as before)
             }
             return;
         }
+        else if (id == "beatslices") // Scattah 0.8: Beat Repeat's bar, the slices it catches and the one playing now
+        {
+            namespace b = beatrepeat;
+            const auto& p = fx.params;
+            const bool hold = p[(std::size_t) b::mode] >= 0.5f;
+            const auto area = r.reduced (10.0f * s, 8.0f * s);
+            const auto plot = area.withTrimmedTop (15.0f * s);
+            const auto every = b::intervals[b::step (p[(std::size_t) b::interval], b::intervalCount)].ticks;
+            const auto shown = juce::jmax (every, 3840.0); // at least a bar across
+            const auto xOf = [&] (double ticks) { return plot.getX() + plot.getWidth() * (float) (ticks / shown); };
+            for (int beat = 0; beat <= (int) (shown / 960.0); ++beat)
+            {
+                g.setColour (beat % 4 == 0 ? colour::gridBar : colour::gridBeat);
+                g.drawVerticalLine ((int) xOf (beat * 960.0), plot.getY(), plot.getBottom());
+            }
+            const auto grid = b::grids[b::step (p[(std::size_t) b::grid], b::gridCount)].ticks;
+            const auto length = hold ? shown : b::lengths[b::step (p[(std::size_t) b::length], b::lengthCount)].ticks;
+            const auto offset = hold ? 0.0 : std::fmod (std::floor (p[(std::size_t) b::offset] * 15.0 + 0.5) * 240.0, every);
+            const auto playing = (int) std::lround (liveMeter (7)) > 0 ? ((int) std::lround (liveMeter (7)) - 1) : demoDisplays ? 2 : -1;
+            for (auto start = offset; start < shown - 1.0; start += every)
+                for (int k = 0; k * grid < length - 1.0 && start + k * grid < shown; ++k)
+                {
+                    const auto fall = (float) std::pow (b::repeatGain (p[(std::size_t) b::decay]), k);
+                    const auto dive = juce::jlimit (0.0f, 0.75f, p[(std::size_t) b::pitch] * (float) k * 0.35f);
+                    const auto width = plot.getWidth() * (float) (grid / shown);
+                    const auto open = k == 0 ? 1.0f : 0.08f + 0.92f * p[(std::size_t) b::gate];
+                    const auto h = plot.getHeight() * juce::jmax (0.12f, fall) * (1.0f - dive * 0.6f);
+                    const auto slice = juce::Rectangle<float> (xOf (start + k * grid) + 1.0f, plot.getBottom() - h, juce::jmax (1.5f, width * open - 2.0f), h);
+                    const auto lit = k == playing;
+                    g.setColour ((k == 0 ? colour::info : curveColour).withAlpha (! fx.enabled ? 0.15f : lit ? 1.0f : 0.25f + 0.45f * fall));
+                    g.fillRoundedRectangle (slice, 2.0f * s);
+                    if (lit && fx.enabled)
+                    {
+                        g.setColour (juce::Colours::white.withAlpha (0.7f));
+                        g.drawRoundedRectangle (slice, 2.0f * s, 1.2f);
+                    }
+                }
+            g.setFont (font (juce::jmax (8.0f, 9.5f * s), true));
+            g.setColour (colour::textSecondary);
+            g.drawText (hold ? tr ("Holding") : tr ("Every {0}", { juce::String (b::intervals[b::step (p[(std::size_t) b::interval], b::intervalCount)].name) }), area.withHeight (13.0f * s), juce::Justification::topLeft, false);
+            g.drawText (b::grids[b::step (p[(std::size_t) b::grid], b::gridCount)].name, area.withHeight (13.0f * s), juce::Justification::topRight, false);
+            return;
+        }
+        else if (id == "rotarycabinet") // Scattah 0.8: the rotors from above, turning as they sound, and the two microphones
+        {
+            namespace o = rotary;
+            const auto& p = fx.params;
+            auto hornAt = liveMeter (7), drumAt = liveMeter (6);
+            if (demoDisplays && hornAt == 0.0f)
+                hornAt = 0.12f, drumAt = 0.4f;
+            const auto area = r.reduced (8.0f * s);
+            const auto spin = [&] (juce::Point<float> c, float radius, float phase, bool horn, const juce::String& name) {
+                g.setColour (colour::bg0);
+                g.fillEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (c));
+                g.setColour (colour::gridBar);
+                g.drawEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (c), 1.2f);
+                const auto a = phase * juce::MathConstants<float>::twoPi;
+                const juce::Point<float> dir { std::sin (a), std::cos (a) }, side { dir.y, -dir.x };
+                // the sound thrown out of the mouth
+                const auto beamLength = radius * 1.7f, spread = horn ? 0.55f : 0.95f;
+                juce::Path beam;
+                beam.startNewSubPath (c);
+                beam.lineTo (c + dir * beamLength + side * beamLength * spread * 0.5f);
+                beam.lineTo (c + dir * beamLength - side * beamLength * spread * 0.5f);
+                beam.closeSubPath();
+                const juce::Graphics::ScopedSaveState state (g);
+                g.reduceClipRegion (r.toNearestInt());
+                g.setGradientFill (juce::ColourGradient (curveColour.withAlpha (fx.enabled ? 0.5f : 0.12f), c, curveColour.withAlpha (0.0f), c + dir * beamLength, true));
+                g.fillPath (beam);
+                juce::Path mouth;
+                const auto reach = radius * 0.92f;
+                mouth.startNewSubPath (c - dir * reach * 0.55f + side * radius * 0.10f);
+                mouth.lineTo (c + dir * reach + side * radius * (horn ? 0.34f : 0.55f));
+                mouth.lineTo (c + dir * reach - side * radius * (horn ? 0.34f : 0.55f));
+                mouth.lineTo (c - dir * reach * 0.55f - side * radius * 0.10f);
+                mouth.closeSubPath();
+                g.setGradientFill (juce::ColourGradient (colour::textPrimary, c - side * radius * 0.4f, colour::bg5, c + side * radius * 0.4f, false));
+                g.fillPath (mouth);
+                g.setColour (curveColour);
+                g.fillEllipse (juce::Rectangle<float> (7.0f * s, 7.0f * s).withCentre (c));
+                g.setColour (colour::textSecondary);
+                g.setFont (font (juce::jmax (8.0f, 9.0f * s), true));
+                g.drawText (caps (name), juce::Rectangle<float> (120.0f * s, 12.0f * s).withCentre ({ c.x, area.getY() + 5.0f * s }), juce::Justification::centred, false);
+            };
+            const auto radius = area.getHeight() * 0.34f, y = area.getCentreY() + 5.0f * s;
+            spin ({ area.getX() + area.getWidth() * 0.27f, y }, radius, drumAt, false, tr ("Drum"));
+            spin ({ area.getX() + area.getWidth() * 0.67f, y }, radius, hornAt, true, tr ("Horn"));
+            // the speed now
+            g.setColour (colour::textPrimary);
+            g.setFont (font (juce::jmax (9.0f, 13.0f * s), true));
+            g.drawText (juce::String (liveMeter (5), 1) + " Hz", juce::Rectangle<float> (area.getRight() - 74.0f * s, area.getY() + area.getHeight() * 0.36f, 74.0f * s, 18.0f * s), juce::Justification::centred, false);
+            g.setColour (colour::textDisabled);
+            g.setFont (font (juce::jmax (7.5f, 8.5f * s)));
+            g.drawText (o::vibratoOf (p[(std::size_t) o::vibrato]) > 0 ? juce::String (o::vibratoNames[o::vibratoOf (p[(std::size_t) o::vibrato])]) : juce::String(),
+                        r.reduced (8.0f * s).removeFromRight (74.0f * s).removeFromBottom (14.0f * s), juce::Justification::centred, false);
+            return;
+        }
         else if (id == "diptychlines") // round 190vk (issue #398): Diptych's two lines, swept by one LFO in opposite phase
         {
             namespace d = diptych;
@@ -6774,7 +6874,7 @@ private:
                     pitchHistory.erase (pitchHistory.begin(), pitchHistory.begin() + (std::ptrdiff_t) (pitchHistory.size() - pitchHistoryLength));
                 repaint (rectOf (item).getSmallestIntegerContainer());
             }
-            if (item.type == Item::display && item.display != nullptr && (std::strcmp (item.display, "grmeter") == 0 || std::strcmp (item.display, "grleds") == 0 || std::strcmp (item.display, "vumeter") == 0 || std::strcmp (item.display, "iometer") == 0 || std::strcmp (item.display, "outmeter") == 0 || std::strcmp (item.display, "limitpill") == 0 || std::strcmp (item.display, "gcmeter") == 0 || std::strcmp (item.display, "pitchring") == 0 || std::strcmp (item.display, "diptychlines") == 0 || std::strcmp (item.display, "compander") == 0 || dynui::isLive (item.display)) && visible (item))
+            if (item.type == Item::display && item.display != nullptr && (std::strcmp (item.display, "grmeter") == 0 || std::strcmp (item.display, "grleds") == 0 || std::strcmp (item.display, "vumeter") == 0 || std::strcmp (item.display, "iometer") == 0 || std::strcmp (item.display, "outmeter") == 0 || std::strcmp (item.display, "limitpill") == 0 || std::strcmp (item.display, "gcmeter") == 0 || std::strcmp (item.display, "pitchring") == 0 || std::strcmp (item.display, "diptychlines") == 0 || std::strcmp (item.display, "compander") == 0 || std::strcmp (item.display, "beatslices") == 0 || std::strcmp (item.display, "rotarycabinet") == 0 || dynui::isLive (item.display)) && visible (item))
             {
                 history = history || std::strcmp (item.display, "grhistory") == 0;
                 repaint (rectOf (item).getSmallestIntegerContainer());

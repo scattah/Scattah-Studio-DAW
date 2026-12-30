@@ -14212,3 +14212,7 @@ countries: ru by kz
 "{0} uses LYNX SHARE {1}: update it so the Diptych effect stays in sync" = "{0} использует LYNX SHARE {1}: обновите его, чтобы эффект Diptych оставался синхронным"
 "The host uses LYNX SHARE {0}: ask the host to update it so the Diptych effect stays in sync" = "Хост использует LYNX SHARE {0}: попросите хоста обновить его, чтобы эффект Diptych оставался синхронным"
 "The Diptych effect is missing there too." = "Эффекта Diptych там тоже нет."
+
+# --- Scattah 0.8: the Tools guide's Beat Repeat and Rotary Speaker
+"Catches a slice of the beat and repeats it in time: rolls, stutters, pitch dives, reversed chops and tape stops, by itself on a chosen bar or for as long as you hold it." = "Захватывает фрагмент бита и повторяет его в такт: дроби, заикания, падения высоты, перевёрнутые нарезки и остановки ленты — сам в выбранном такте или пока вы удерживаете."
+"A rotating organ speaker: a horn and a bass drum that spin up and down with their own weight, tube drive, two microphones and an organ vibrato." = "Вращающийся органный динамик: рупор и басовый барабан, которые разгоняются и замедляются под собственным весом, ламповый перегруз, два микрофона и органное вибрато."

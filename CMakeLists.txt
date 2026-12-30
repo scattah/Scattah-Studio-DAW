@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 # macOS: Big Sur or newer (universal builds pass -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"); set before project()
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
-project(LYNX VERSION 0.7.4 LANGUAGES C CXX)
+project(LYNX VERSION 0.8.0 LANGUAGES C CXX)
 
 # The release stage (round 190vr): 0.1.34 is the first beta ("LYNX SHARE 0.1.34 beta", tag v0.1.34-beta). The app's
 # own version stays the bare number above (savedBy stamps, crash reports, the update check, live sessions); the stage
@@ -211,6 +211,8 @@ add_library(lynx_core STATIC
     src/core/AlsDevicesWt.cpp
     src/core/Braid.cpp
     src/core/Sarangi.cpp
+    src/core/SessionDrummer.cpp
+    src/core/WorldInstrument.cpp
     src/core/BuiltinSounds.cpp
     src/core/VoxPaint.cpp
     src/core/BraidParams.cpp
@@ -782,6 +784,7 @@ if(LYNX_BUILD_APP)
         src/ui/FpcEditor.cpp
         src/ui/TetraEditor.cpp
         src/ui/LynxModelEditor.cpp
+        src/ui/ScattahEditors.cpp
         src/ui/DirectWaveEditor.cpp
         src/ui/HelixEditor.cpp
         src/ui/FruitySlicerEditor.cpp

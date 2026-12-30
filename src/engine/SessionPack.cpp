@@ -958,7 +958,7 @@ void confine (Song& song, const juce::File& folder, const juce::File& engineFile
     };
     std::map<std::string, std::string> outside;
     for (const auto& path : safety::referencedSamples (song))
-        if (! inside (path))
+        if (! inside (path) && ! nativedata::isOwn (path)) // (0.8: the built-in data sets are no files here either)
             outside[path] = missing (path);
     applyRelocations (song, outside);
     // every other path the engine reads, also inside Patcher graphs (not in the media list, never packed)

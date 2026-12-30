@@ -2382,6 +2382,62 @@ Layout diptychLayout()
     return l;
 }
 
+// Scattah 0.8: Beat Repeat. The bar across the top with the slices it will repeat; CATCH (when), REPEAT (how fine, how
+// long), SHAPE (what happens to each repeat) and OUTPUT
+Layout beatRepeatLayout()
+{
+    Layout l;
+    l.width = 660;
+    l.height = 320;
+    auto& v = l.items;
+    const auto stepped = [] (LayoutItem item, int steps) { item.steps = steps; return item; };
+    v.push_back (display (8, 8, 644, 92, "beatslices"));
+    v.push_back (section (8, 108, 170, 204, TR_NOOP ("Catch")));
+    v.push_back (tabs (18, 134, 150, 28, "Mode", TR_NOOP ("Auto|Hold"), { 0.0f, 1.0f }));
+    v.push_back (stepped (dial (50, 196, 38, "Interval", TR_NOOP ("Interval")), 6));
+    v.push_back (stepped (dial (134, 196, 38, "Offset", TR_NOOP ("Offset")), 16));
+    v.push_back (dial (92, 268, 38, "Chance", TR_NOOP ("Chance")));
+    v.push_back (section (182, 108, 170, 204, TR_NOOP ("Repeat")));
+    v.push_back (stepped (dial (267, 164, 56, "Grid", TR_NOOP ("Grid"), big), 8));
+    v.push_back (stepped (dial (224, 262, 38, "Length", TR_NOOP ("Length")), 7));
+    v.push_back (dial (310, 262, 38, "Variation", TR_NOOP ("Variation")));
+    v.push_back (section (356, 108, 178, 204, TR_NOOP ("Shape")));
+    v.push_back (dial (398, 160, 38, "Pitch", TR_NOOP ("Pitch")));
+    v.push_back (dial (490, 160, 38, "Decay", TR_NOOP ("Decay")));
+    v.push_back (dial (398, 232, 38, "Tone", TR_NOOP ("Tone")));
+    v.push_back (dial (490, 232, 38, "Gate", TR_NOOP ("Gate")));
+    v.push_back (toggle (372, 284, 146, 22, "Tape stop", TR_NOOP ("Tape stop")));
+    v.push_back (section (538, 108, 114, 204, TR_NOOP ("Output")));
+    v.push_back (dial (595, 160, 38, "Reverse", TR_NOOP ("Reverse")));
+    v.push_back (radio (550, 214, 90, 88, "Output", TR_NOOP ("Insert|Mix|Repeats"), { 0.0f, 0.5f, 1.0f }));
+    return l;
+}
+
+// Scattah 0.8: Rotary Speaker. The cabinet seen from above, its horn and drum turning as they sound, over the speed switch
+Layout rotaryLayout()
+{
+    Layout l;
+    l.width = 640;
+    l.height = 330;
+    auto& v = l.items;
+    v.push_back (display (8, 8, 624, 150, "rotarycabinet"));
+    v.push_back (section (8, 166, 210, 156, TR_NOOP ("Speed")));
+    v.push_back (tabs (20, 192, 186, 34, "Speed", TR_NOOP ("Slow|Stop|Fast"), { 0.0f, 0.5f, 1.0f }));
+    v.push_back (dial (48, 266, 34, "Slow rate", TR_NOOP ("Slow")));
+    v.push_back (dial (113, 266, 34, "Fast rate", TR_NOOP ("Fast")));
+    v.push_back (dial (178, 266, 34, "Acceleration", TR_NOOP ("Run-up")));
+    v.push_back (section (222, 166, 150, 156, TR_NOOP ("Amp")));
+    v.push_back (dial (262, 222, 44, "Drive", TR_NOOP ("Drive")));
+    v.push_back (dial (332, 222, 36, "Balance", TR_NOOP ("Horn"), bipolar));
+    v.push_back (section (376, 166, 130, 156, TR_NOOP ("Microphones")));
+    v.push_back (dial (412, 222, 38, "Distance", TR_NOOP ("Distance")));
+    v.push_back (dial (472, 222, 38, "Width", TR_NOOP ("Width")));
+    v.push_back (slider (Item::hslider, 388, 286, 106, 18, "Mix", TR_NOOP ("Mix")));
+    v.push_back (section (510, 166, 122, 156, TR_NOOP ("Vibrato")));
+    v.push_back (radio (522, 190, 98, 124, "Vibrato", "Off|V1|V2|V3|C1|C2|C3", { 0.0f, 1.0f / 6.0f, 2.0f / 6.0f, 0.5f, 4.0f / 6.0f, 5.0f / 6.0f, 1.0f }));
+    return l;
+}
+
 // round 190fk: Anvil Bus, LYNX's drum-bus processor (the editor draws the forged-steel look, ui/PluginArtEffects.inc).
 // Round 190gx: the controls in the reference's four columns, top to bottom [Live 12.4 Drum Buss panel shot,
 // /mnt/e/lynx-work/live190gu/drumbus/live-drumbuss-panel-type0-drive25.png]: Drive, the three types stacked, Trim, Comp |
@@ -4103,7 +4159,7 @@ const std::vector<EffectKind>& flLayoutKinds()
 const std::vector<EffectKind>& ownLayoutKinds()
 {
     static const std::vector<EffectKind> kinds { EffectKind::ridgeStrip, EffectKind::glowLeveler, EffectKind::hushDeEsser,
-                                                 EffectKind::aether, EffectKind::ember, EffectKind::kilnChannel, EffectKind::fretChannel, EffectKind::shellChannel, EffectKind::strikeShaper, EffectKind::anvilBus, EffectKind::diptych, EffectKind::epochVerb, EffectKind::atrium,
+                                                 EffectKind::aether, EffectKind::ember, EffectKind::kilnChannel, EffectKind::fretChannel, EffectKind::shellChannel, EffectKind::strikeShaper, EffectKind::anvilBus, EffectKind::diptych, EffectKind::beatRepeat, EffectKind::rotary, EffectKind::epochVerb, EffectKind::atrium,
                                                  EffectKind::foilPlate, EffectKind::nebula, EffectKind::halo, EffectKind::horizon,
                                                  EffectKind::echoform, EffectKind::spiralEcho, EffectKind::orbit, EffectKind::latticeMod,
                                                  EffectKind::crestCompressor, EffectKind::prismMultiband, EffectKind::sentryGate,
@@ -4193,6 +4249,8 @@ const Layout& layoutFor (EffectKind kind)
         case EffectKind::strikeShaper: l = strikeLayout(); break;
         case EffectKind::anvilBus: l = anvilLayout(); break;
         case EffectKind::diptych: l = diptychLayout(); break; // round 190vk
+        case EffectKind::beatRepeat: l = beatRepeatLayout(); break; // Scattah 0.8
+        case EffectKind::rotary: l = rotaryLayout(); break;
         case EffectKind::epochVerb: l = captionsAbove (epochVerbLayout()); break;
         case EffectKind::atrium: l = captionsAbove (atriumLayout()); break;
         case EffectKind::foilPlate: l = captionsAbove (foilPlateLayout()); break;

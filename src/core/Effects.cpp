@@ -3954,6 +3954,8 @@ const EffectInfo& effectInfoOf (EffectKind kind)
         case EffectKind::timeprism: return mixsuite::timeprismInfo();
         case EffectKind::harmonia: return mixsuite::harmoniaInfo();
         case EffectKind::diptych: return mixsuite::diptychInfo(); // round 190vk
+        case EffectKind::beatRepeat: return mixsuite::beatRepeatInfo(); // Scattah 0.8
+        case EffectKind::rotary: return mixsuite::rotaryInfo();
         case EffectKind::pocketAutoduck:
         {
             static const EffectInfo info { "Pocket Autoduck", { { "Ducking", 0.501f }, { "Attack", 0.1f }, { "Curve", 0.501f }, { "Time", 1.0f },
@@ -4895,6 +4897,8 @@ std::string formatEffectParam (EffectKind kind, int param, float v, double bpm)
         case EffectKind::timeprism:
         case EffectKind::harmonia:
         case EffectKind::diptych:
+        case EffectKind::beatRepeat:
+        case EffectKind::rotary:
             return mixsuite::paramText (kind, param, v);
         case EffectKind::lynxTune:
             return lynxtune::paramText (param, v);
@@ -5646,6 +5650,8 @@ std::unique_ptr<Effect> makeEffect (EffectKind kind)
         case EffectKind::platter:
         case EffectKind::timeprism:
         case EffectKind::harmonia:
+        case EffectKind::beatRepeat:
+        case EffectKind::rotary:
         case EffectKind::diptych: return mixsuite::make (kind); // LYNX's own mixing suite (REA_rodada96)
         case EffectKind::rackMixer: return rack::makeChainMixer(); // a rack chain's mixer (round 183c)
         case EffectKind::edison: return std::make_unique<edisonfx::Processor>(); // without its slot: nothing to play (round 190cd)

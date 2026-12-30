@@ -37,9 +37,9 @@
                     || fx[1]["kind"].toString() != "utility" || (bool) fx[1]["on"] || copy.lost.size() != 1)
                     return "ERROR the copy for 0.1.33 does not handle the effect kind " + own + " (slots " + juce::String (fx.size()) + ", lines " + juce::String ((int) copy.lost.size()) + ")";
             }
-            if (newer != 1)
+            if (newer != 3) // (Scattah 0.8: Beat Repeat and Rotary Speaker)
                 return "ERROR the effect kinds after Harmonia: " + juce::String (newer) + " (Diptych only; a new kind needs a line in toRelease0133 and in this check)";
-            log << "new effect kinds since 0.1.33: " << newer << " (Diptych), each flattened in its slot\n";
+            log << "new effect kinds since 0.1.33: " << newer << " (Diptych, Beat Repeat, Rotary Speaker), each flattened in its slot\n";
         }
 
         auto song = Song::makeDefault(); // Kick 0, Clap 1, Hat 2, Snare 3, Synth 4

@@ -8,6 +8,8 @@
 #include "core/BeepMap.h"
 #include "core/Granulizer.h"
 #include "core/Kepler.h"
+#include "core/SessionDrummer.h"
+#include "core/WorldInstrument.h"
 #include "core/LynxDrums.h"
 #include "core/ModelParamsSynths.h"
 #include "core/PocketSuperSaw.h"

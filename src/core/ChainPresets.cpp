@@ -155,6 +155,42 @@ const std::vector<Preset>& factory()
           { knob (warm, 0.30f), plain (K::compressor, 1.0f, { { "Threshold", 0.75f }, { "Ratio", 1.0f / 19.0f } }),
             plain (K::apexLimiter, 1.0f, { { "Gain", 6.0f / 30.0f }, { "Ceiling", 1.0f - 0.3f / 30.0f } }) } },
 
+        // Scattah Studio 0.8: the one-press chains from SPS, Scattah's portable studio
+        { "Lo-Fi Tape", "One press", TR_NOOP ("Old sampler, worn tape, soft top"), 1.0f,
+          { plain (K::lofi, 0.45f, { { "Rate", 0.35f }, { "Bits", 0.30f } }), knob (warm, 0.65f), plain (K::pocketWowFlutter, 0.60f) } },
+        { "808 Grit", "One press", TR_NOOP ("More sub, more teeth, still controlled"), 1.0f,
+          { knob (bass, 0.45f), knob (dirty, 0.40f), plain (K::apexLimiter, 1.0f, { { "Gain", 2.0f / 30.0f }, { "Ceiling", 1.0f - 0.5f / 30.0f } }) } },
+        { "Drum Punch", "One press", TR_NOOP ("Harder hits, tight ends"), 1.0f,
+          { knob (punch, 0.60f), knob (brighter, 0.15f), plain (K::apexLimiter, 1.0f, { { "Gain", 2.0f / 30.0f }, { "Ceiling", 1.0f - 0.5f / 30.0f } }) } },
+        { "Big Hall", "One press", TR_NOOP ("A huge, soft hall behind the sound"), 1.0f,
+          { knob (room, 0.85f), plain (K::diptych, 0.30f) } },
+        { "Dub Echo", "One press", TR_NOOP ("Dark echoes that melt into a room"), 1.0f,
+          { knob (echo, 0.70f), knob (warm, 0.30f), knob (room, 0.30f) } },
+        { "Dream Pad", "One press", TR_NOOP ("Wide, slow and far away"), 1.0f,
+          { plain (K::diptych, 0.80f, { { "Mode", 1.0f } }), knob (room, 0.65f) } },
+        { "Club Pump", "One press", TR_NOOP ("Breathes on every beat"), 1.0f,
+          { plain (K::pocketAutoduck, 0.88f), knob (bass, 0.25f), knob (brighter, 0.15f) } },
+        { "Trance Chop", "One press", TR_NOOP ("Chopped into sixteenths, with an echo"), 1.0f,
+          { plain (K::beatRepeat, 1.0f, { { "Mode", 0.0f }, { "Interval", 0.0f }, { "Offset", 0.0f }, { "Grid", 3.0f / 7.0f }, { "Length", 2.0f / 6.0f }, { "Gate", 0.45f } }),
+            knob (echo, 0.30f) } },
+        { "Phonk", "One press", TR_NOOP ("Blown out and crushed, the drift sound"), 1.0f,
+          { knob (dirty, 0.75f), plain (K::lofi, 0.40f, { { "Rate", 0.35f }, { "Bits", 0.40f } }), plain (K::apexLimiter, 1.0f, { { "Gain", 3.0f / 30.0f }, { "Ceiling", 1.0f - 0.5f / 30.0f } }) } },
+        { "Phone Call", "One press", TR_NOOP ("Small and far, down a phone line"), 1.0f,
+          { plain (K::eq, 1.0f, { { "Low", 0.0f }, { "High", 0.0f }, { "Mid", 0.75f } }), knob (dirty, 0.45f), knob (level, 0.50f) } },
+        { "Underwater", "One press", TR_NOOP ("Muffled and moving, below the surface"), 1.0f,
+          { plain (K::filter, 1.0f, { { "Cutoff", 0.45f } }), plain (K::orbit, 0.50f), knob (room, 0.50f) } },
+        { "Robot", "One press", TR_NOOP ("A metal voice on one note"), 1.0f,
+          { plain (K::voiceShift, 1.0f, { { "Mode", 1.0f }, { "Mix", 0.75f } }), plain (K::harmonia, 0.25f), knob (level, 0.45f), plain (K::apexLimiter, 1.0f, { { "Gain", 2.0f / 30.0f }, { "Ceiling", 1.0f - 0.5f / 30.0f } }) } },
+        { "Spinning Organ", "One press", TR_NOOP ("A rotating speaker with tube growl"), 1.0f,
+          { plain (K::rotary, 1.0f, { { "Speed", 1.0f }, { "Drive", 0.35f }, { "Vibrato", 1.0f } }), knob (room, 0.20f), plain (K::apexLimiter, 1.0f, { { "Gain", 0.0f }, { "Ceiling", 1.0f - 3.0f / 30.0f } }) } },
+        { "Ghost", "One press", TR_NOOP ("Backwards slices dissolving in reverb"), 1.0f,
+          { plain (K::beatRepeat, 1.0f, { { "Interval", 0.0f }, { "Offset", 0.0f }, { "Grid", 1.0f / 7.0f }, { "Length", 2.0f / 6.0f }, { "Reverse", 1.0f }, { "Output", 0.5f } }),
+            knob (room, 0.75f) } },
+        { "Glitch Drops", "One press", TR_NOOP ("Rolls and dives at the end of the bar"), 1.0f,
+          { plain (K::beatRepeat, 1.0f, { { "Offset", 12.0f / 15.0f }, { "Grid", 5.0f / 7.0f }, { "Pitch", 1.0f / 12.0f }, { "Variation", 0.4f } }) } },
+        { "Bright Vocal", "One press", TR_NOOP ("Clean, close and shining"), 1.0f,
+          { plain (K::sentryGate, 1.0f), knob (level, 0.50f), plain (K::hushDeEsser, 1.0f), knob (brighter, 0.45f) } },
+
         { "Canyon", "Space", TR_NOOP ("Long echoes in a big room"), 1.0f,
           { knob (echo, 0.60f), knob (room, 0.60f) } },
         { "Night Hall", "Space", TR_NOOP ("A large, bright hall"), 1.0f,
@@ -169,7 +205,7 @@ const std::vector<Preset>& factory()
 const std::vector<const char*>& categories()
 {
     static const std::vector<const char*> list { TR_NOOP ("Voice"), TR_NOOP ("AutoPitch"), TR_NOOP ("Master"), TR_NOOP ("Guitar"), "Bass", TR_NOOP ("Drums"), "Keys",
-                                                 TR_NOOP ("Lo-fi"), "Space" };
+                                                 TR_NOOP ("Lo-fi"), "Space", TR_NOOP ("One press") };
     return list;
 }
 

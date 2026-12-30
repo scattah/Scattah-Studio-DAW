@@ -1790,6 +1790,48 @@ void LocalBrain::handle (const juce::String& message)
         return;
     }
 
+    // the Session Drummer and the World instruments (0.8): "add a drummer", "phonk drummer, busier", "add a santoor"
+    if (! hasAny (n, { "how do i", "how to", "how can i", "where is", "where do i", "what is" }))
+    {
+        if (hasAny (n, { "drummer", "another take", "new take" }))
+        {
+            juce::var args = obj ({});
+            auto* a = args.getDynamicObject();
+            static const std::pair<const char*, const char*> kits[] { { "phonk", "Phonk" }, { "drift", "Phonk" }, { "plugg", "Plugg" }, { "rage", "Rage" }, { "garage", "UK Garage" }, { "amapiano", "Amapiano" },
+                { "afro", "Amapiano" }, { "reggaeton", "Reggaeton" }, { "dembow", "Reggaeton" }, { "drum and bass", "Drum & Bass" }, { "dnb", "Drum & Bass" }, { "jungle", "Drum & Bass" }, { "hyperpop", "Hyperpop" },
+                { "dhol", "Dhol & Tabla" }, { "tabla", "Dhol & Tabla" }, { "bhangra", "Dhol & Tabla" }, { "daf", "Daf & Tombak" }, { "tombak", "Daf & Tombak" }, { "persian", "Daf & Tombak" }, { "toronto", "Toronto Dark" },
+                { "dark", "Toronto Dark" }, { "trap", "Rage" } };
+            for (const auto& [word, kit] : kits)
+                if (hasAny (n, { word }) && ! a->hasProperty ("kit"))
+                    a->setProperty ("kit", kit);
+            if (hasAny (n, { "busy", "busier", "complex", "crazy", "more hits" })) a->setProperty ("complexity", 0.85);
+            if (hasAny (n, { "simple", "simpler", "minimal", "less" })) a->setProperty ("complexity", 0.2);
+            if (hasAny (n, { "hard", "harder", "loud", "heavy" })) a->setProperty ("intensity", 0.95);
+            if (hasAny (n, { "soft", "softer", "gentle", "quiet" })) a->setProperty ("intensity", 0.35);
+            if (hasAny (n, { "swing", "swung", "bounce" })) a->setProperty ("swing", 0.5);
+            if (hasAny (n, { "fills", "more fills", "with fills" })) a->setProperty ("fills", 0.9);
+            if (hasAny (n, { "no fills", "without fills" })) a->setProperty ("fills", 0.0);
+            if (hasAny (n, { "take", "again", "different" })) a->setProperty ("new_take", true);
+            const auto r = tool ("session_drummer", args);
+            if (r.hasProperty ("error")) say ("I couldn't get the drummer in: " + r["error"].toString());
+            else say ("The Session Drummer is on channel " + r["channel"].toString() + ": " + r["kit"].toString() + ", " + r["bars"].toString() + " bars. "
+                      "Say \"busier drummer\", \"softer drummer\" or \"another take\", or open the channel to pick a kit.");
+            return;
+        }
+        static const std::pair<const char*, const char*> worlds[] { { "santoor", "Santoor" }, { "santur", "Santoor" }, { "setar", "Setar" }, { "oud", "Oud" }, { "rubab", "Rubab" }, { "rabab", "Rubab" }, { "saz", "Saz" },
+            { "baglama", "Saz" }, { "tumbi", "Tumbi" }, { "kora", "Kora" }, { "koto", "Koto" }, { "kamancheh", "Kamancheh" }, { "ney", "Ney" }, { "duduk", "Duduk" }, { "bansuri", "Bansuri" }, { "harmonium", "Harmonium" },
+            { "tanpura", "Tanpura" }, { "tambura", "Tanpura" }, { "throat singing", "Throat Drone" }, { "erhu", "Erhu" } };
+        if (hasAny (n, { "add", "give me", "put", "bring", "load", "use", "want" }) && ! hasAny (n, { "beat", "song" }))
+            for (const auto& [word, instrument] : worlds)
+                if (hasAny (n, { word }))
+                {
+                    const auto r = tool ("world_instrument", obj ({ { "instrument", instrument } }));
+                    if (r.hasProperty ("error")) say ("I couldn't add it: " + r["error"].toString());
+                    else say (juce::String ("Your ") + instrument + " is on channel " + r["channel"].toString() + ". It sounds best around " + r["good_note"].toString() + ". Play it from your keyboard, or open the Piano Roll (F7).");
+                    return;
+                }
+    }
+
     // vocals, mastering and the key (Sk@H AutoPitch, vocal chains, Master it)
     {
         const bool howQ = hasAny (n, { "how do i", "how to", "how can i", "where is", "where do i" });

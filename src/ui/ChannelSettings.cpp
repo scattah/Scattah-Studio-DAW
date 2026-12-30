@@ -102,6 +102,7 @@
 #include "ui/FpcEditor.h"
 #include "ui/TetraEditor.h"
 #include "ui/LynxModelEditor.h"
+#include "ui/ScattahEditors.h"
 #include "ui/HelixEditor.h"
 #include "ui/FruitySlicerEditor.h"
 #include "ui/FlVoicePanel.h"
@@ -7599,6 +7600,10 @@ std::unique_ptr<juce::Component> makeInstrumentPage (AudioEngine& engine, const 
         return makeTetraEditor (engine, ref.locate, ref.index); // round 190hs
     if (kind == InstrumentKind::lynxModel)
         return makeLynxModelEditor (engine, ref.locate, ref.index); // round 190ni
+    if (kind == InstrumentKind::drummer)
+        return makeDrummerEditor (engine, ref.locate, ref.index); // Scattah 0.8
+    if (kind == InstrumentKind::world)
+        return makeWorldEditor (engine, ref.locate, ref.index); // Scattah 0.8
     if (kind == InstrumentKind::directwave)
         return makeDirectWaveEditor (engine, ref.locate, ref.index); // round 190hz
     if (kind == InstrumentKind::helix)
@@ -8233,6 +8238,8 @@ bool hasChannelSettings (InstrumentKind kind) noexcept
         case InstrumentKind::helix:
         case InstrumentKind::braid:
         case InstrumentKind::lynxModel:
+        case InstrumentKind::drummer: // (Scattah 0.8)
+        case InstrumentKind::world:
         case InstrumentKind::kick: // (round 190sy: their editor)
         case InstrumentKind::snare:
         case InstrumentKind::clap:
@@ -8425,6 +8432,11 @@ std::unique_ptr<juce::Component> makeChannelSettingsPanel (AudioEngine& engine, 
         return makeLynxModelEditor (engine, [channel] (Song& s) -> ChannelDef* {
             return channel >= 0 && channel < (int) s.channels.size() ? &s.channels[(std::size_t) channel] : nullptr;
         }, channel); // round 190ni
+    if (const auto own = engine.getSong().channels[(std::size_t) channel].instrument; own == InstrumentKind::drummer || own == InstrumentKind::world) // Scattah 0.8
+    {
+        const auto locate = [channel] (Song& s) -> ChannelDef* { return channel >= 0 && channel < (int) s.channels.size() ? &s.channels[(std::size_t) channel] : nullptr; };
+        return own == InstrumentKind::drummer ? makeDrummerEditor (engine, locate, channel) : makeWorldEditor (engine, locate, channel);
+    }
     if (engine.getSong().channels[(std::size_t) channel].instrument == InstrumentKind::directwave)
         return makeDirectWaveEditor (engine, [channel] (Song& s) -> ChannelDef* {
             return channel >= 0 && channel < (int) s.channels.size() ? &s.channels[(std::size_t) channel] : nullptr;
@@ -8445,7 +8457,8 @@ bool hasNodeEditor (const ChannelDef& channel) noexcept
 {
     return channel.instrument == InstrumentKind::synth || channel.instrument == InstrumentKind::sampler || isModelKind (channel.instrument)
            || channel.instrument == InstrumentKind::tetra || channel.instrument == InstrumentKind::helix // rounds 190hs, 190ja
-           || channel.instrument == InstrumentKind::lynxModel; // round 190ni
+           || channel.instrument == InstrumentKind::lynxModel // round 190ni
+           || channel.instrument == InstrumentKind::drummer || channel.instrument == InstrumentKind::world; // Scattah 0.8
 }
 
 std::unique_ptr<juce::Component> makeNodeChannelFrame (AudioEngine& engine, std::function<ChannelDef* (Song&)> locate)

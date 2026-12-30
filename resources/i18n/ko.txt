@@ -14212,3 +14212,7 @@ countries: kr
 "{0} uses LYNX SHARE {1}: update it so the Diptych effect stays in sync" = "{0}님이 LYNX SHARE {1}을(를) 사용 중입니다. Diptych 이펙트가 맞춰지도록 업데이트하세요"
 "The host uses LYNX SHARE {0}: ask the host to update it so the Diptych effect stays in sync" = "호스트가 LYNX SHARE {0}을(를) 사용 중입니다. Diptych 이펙트가 맞춰지도록 호스트에게 업데이트를 요청하세요"
 "The Diptych effect is missing there too." = "그쪽에는 Diptych 이펙트도 없습니다."
+
+# --- Scattah 0.8: the Tools guide's Beat Repeat and Rotary Speaker
+"Catches a slice of the beat and repeats it in time: rolls, stutters, pitch dives, reversed chops and tape stops, by itself on a chosen bar or for as long as you hold it." = "비트의 한 조각을 잡아 박자에 맞춰 반복합니다. 롤, 스터터, 피치 하강, 역재생 조각, 테이프 스톱을 선택한 마디에서 자동으로, 또는 누르고 있는 동안 들려줍니다."
+"A rotating organ speaker: a horn and a bass drum that spin up and down with their own weight, tube drive, two microphones and an organ vibrato." = "회전하는 오르간 스피커입니다. 자체 무게에 따라 빨라지고 느려지는 혼과 저음 드럼, 진공관 드라이브, 마이크 두 개, 오르간 비브라토를 갖추었습니다."

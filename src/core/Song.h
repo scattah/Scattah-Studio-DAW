@@ -196,6 +196,10 @@ enum class InstrumentKind : std::uint8_t
                     // modelParams (lm::stateSize, the units of lm::p), the instrument's fitted tables compiled in
     , sarangi       // Scattah Sarangi (0.7.3, core/Sarangi.h): Scattah's own bowed sarangi (bowed waveguide, skin body,
                     // sympathetic strings, meend glides and gamak vibrato); plays from its defaults
+    , drummer       // Session Drummer (Scattah Studio 0.8, core/SessionDrummer.h): Scattah's own drum kits (synthesized) and the
+                    // player that writes its parts; its values in modelParams (drummer::paramCount)
+    , world         // Scattah World (0.8, core/WorldInstrument.h): plucked, struck, bowed and blown instruments of the world,
+                    // modelled; its values in modelParams (world::paramCount)
 };
 
 // External plugin: format identifier (the app knows how to find the file) + saved state.
@@ -1350,9 +1354,11 @@ enum class EffectKind : std::uint8_t
     timeprism,       // LYNX's spectral freezer and delay (round 190ko, core/Timeprism.h); Live's Spectral Time imports onto it
     harmonia,        // LYNX's spectral resonator (round 190ko, core/Harmonia.h): a bank of partials the input's spectrum excites; Live's Spectral Resonator imports onto it
     diptych          // LYNX's stereo dimension chorus (round 190vk, issue #398, core/Diptych.h): two companded BBD lines swept in opposite phase, 7 controls
+    , beatRepeat     // Scattah's Beat Repeat (0.8, core/BeatRepeat.h): catches a slice of the beat and repeats it, 14 controls
+    , rotary         // Scattah's Rotary Speaker (0.8, core/Rotary.h): horn and drum rotors, scanner vibrato, tube drive, 10 controls
 };
 // the last EffectKind (loops over every kind; update when one is appended)
-constexpr EffectKind lastEffectKind = EffectKind::diptych;
+constexpr EffectKind lastEffectKind = EffectKind::rotary;
 
 // round 165x: 160 → 192 (Ember had reached 160; a slot's parameters are 768 bytes, project files store only an engine's
 // own count, so older projects load unchanged). Round 150: 128 → 160 (Prism Multiband 155, Ember 133).

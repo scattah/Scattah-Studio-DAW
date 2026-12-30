@@ -806,6 +806,8 @@ const EffectInfo& platterInfo(); // round 190kk: Platter (core/Platter.h)
 const EffectInfo& timeprismInfo(); // round 190ko: Timeprism (core/Timeprism.h)
 const EffectInfo& harmoniaInfo(); // round 190ko: Harmonia (core/Harmonia.h)
 const EffectInfo& diptychInfo(); // round 190vk: Diptych (core/Diptych.h)
+const EffectInfo& beatRepeatInfo(); // Scattah 0.8: Beat Repeat (core/BeatRepeat.h)
+const EffectInfo& rotaryInfo();     // Scattah 0.8: Rotary Speaker (core/Rotary.h)
 
 std::string paramText (EffectKind kind, int param, float v);
 std::unique_ptr<Effect> make (EffectKind kind);

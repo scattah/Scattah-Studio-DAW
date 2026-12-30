@@ -65,7 +65,7 @@ Wide chorus        | V1 delay = 20 ms; V2 delay = 27 ms; V1 detune = +10 c; V2 d
 Stereo slap        | V1 delay = 78 ms; V2 delay = 100 ms; V1 detune = 0 c; V2 detune = 0 c; V1 feedback = 39 %; V2 feedback = 39 %
 Octave under       | V1 octave = on; V2 on = off; V1 pan = 0°; V1 gain = -12 dB; V1 delay = 10 ms; V1 detune = 0 c
 
-[LYNX Tune]
+[Scattah Tune]
 keep = Key; Scale; Reference; Range; MIDI; C; C#; D; D#; E; F; F#; G; G#; A; A#; B
 Natural            | Retune = 50 ms; Humanize = 50 %; Flex-Tune = 20 %
 Pop vocal          | Retune = 20 ms; Humanize = 25 %
@@ -99,6 +99,24 @@ Jet flange       | Mode = Through-zero +; Rate = 0.2 Hz; Depth = 10 ms; Feedback
 Lush chorus      | Mode = Tri chorus; Rate = 0.5 Hz; Depth = 10 ms; Feedback = 0 %
 Doubler          | Mode = Doubler; Rate = 0.3 Hz; Depth = 5 ms; Mix = 40 %
 Ensemble strings | Mode = Ensemble; Rate = 0.6 Hz; Depth = 16.8 ms
+
+[Beat Repeat]
+Bar-end roll       | Interval = 1 bar; Offset = 12/16; Grid = 1/16; Length = 1/4
+Trap stutter       | Interval = 1 bar; Offset = 14/16; Grid = 1/32; Length = 1/8; Decay = 20 %
+Triplet spill      | Interval = 2 bars; Offset = 12/16; Grid = 1/16T; Length = 1/4; Tone = 30 %
+Pitch dive         | Interval = 2 bars; Offset = 8/16; Grid = 1/16; Length = 1/2; Pitch = -1.0 st; Decay = 10 %
+Tape stop          | Interval = 4 bars; Offset = 0/16; Grid = 1/8; Length = 1 bar; Tape stop = on
+Random glitch      | Interval = 1/2; Offset = 0/16; Grid = 1/16; Length = 1/4; Chance = 40 %; Variation = 70 %; Reverse = 30 %; Gate = 80 %
+Backwards bar      | Interval = 2 bars; Offset = 8/16; Grid = 1/4; Length = 1/2; Reverse = 100 %
+Chopped gate       | Interval = 1 bar; Offset = 8/16; Grid = 1/16; Length = 1/2; Gate = 45 %
+
+[Rotary Speaker]
+Church organ       | Speed = Slow; Drive = 4.0 dB; Vibrato = C3; Distance = 0.90 m
+Gospel fast        | Speed = Fast; Drive = 9.0 dB; Vibrato = C2; Distance = 0.55 m
+Dirty rock organ   | Speed = Fast; Drive = 22.0 dB; Vibrato = Off; Distance = 0.40 m
+Vocal swirl        | Speed = Slow; Drive = 0.0 dB; Balance = 65 %; Mix = 55 %
+Guitar shimmer     | Speed = Slow; Drive = 6.0 dB; Balance = 60 %; Mix = 70 %; Width = 100 %
+Underwater keys    | Speed = Fast; Drive = 0.0 dB; Balance = 30 %; Distance = 0.30 m
 
 [Diptych]
 Mode 1         | Mode = 1

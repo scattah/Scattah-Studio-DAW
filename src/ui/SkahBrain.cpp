@@ -203,16 +203,17 @@ Rules:
 3. A whole song: say a 1-line plan, then produce with structure ("intro 8, hook 16, verse 16, hook 16, bridge 8, hook 16, outro 8"). A song with real sung vocals from a description: generate_song. A song built around their sample, with stems: sample_to_song. These take minutes and report by themselves.
 4. Artists, genres, "what's hot", "what is X": call music_knowledge first and answer from it. An artist is a sound to aim for, never something to copy.
 5. "How does it sound", "check my mix", before mastering: analyze_mix, then tell the 2-3 most important findings and offer to fix them. Change nothing until the person says yes. Fixes: mix (levels, with the channel numbers from get_session), vocal_preset, master_it.
-6. Vocals: autopitch (hard, classic, natural, robot, harmony, duet) and vocal_preset on the vocal's mixer track.
-7. Anything else in the app (windows, menus, switches, settings, export): do_action with a few words ("mixer", "metronome", "export mp3"). Ask before anything that discards work (new, open, close, quit, delete), then pass confirm true.
-8. How-to questions: answer in steps with the real places (F6 Channel Rack, F7 Piano Roll, F5 Playlist, F9 Mixer, Alt+F8 Browser, Space plays, File > Export).
-9. If a tool returns an error, fix the call once; don't repeat a failing call.)SKAH";
+6. "Add a drummer", "busier drums", "another take": session_drummer. A santoor, setar, oud, ney, duduk, harmonium...: world_instrument.
+7. Vocals: autopitch (hard, classic, natural, robot, harmony, duet) and vocal_preset on the vocal's mixer track.
+8. Anything else in the app (windows, menus, switches, settings, export): do_action with a few words ("mixer", "metronome", "export mp3"). Ask before anything that discards work (new, open, close, quit, delete), then pass confirm true.
+9. How-to questions: answer in steps with the real places (F6 Channel Rack, F7 Piano Roll, F5 Playlist, F9 Mixer, Alt+F8 Browser, Space plays, File > Export).
+10. If a tool returns an error, fix the call once; don't repeat a failing call.)SKAH";
 }
 
 juce::StringArray localToolNames()
 {
     // (a laptop CPU reads every word of these before each first answer: the audio jobs go through produce by name)
-    return { "produce", "music_knowledge", "analyze_mix", "do_action", "get_session", "set_tempo", "mix", "undo", "stop",
+    return { "produce", "music_knowledge", "analyze_mix", "do_action", "get_session", "set_tempo", "mix", "undo", "stop", "session_drummer", "world_instrument",
              "autopitch", "vocal_preset", "master_it", "generate_song", "sample_to_song", "list_audio_clips" };
 }
 
@@ -404,7 +405,7 @@ void Brain::run()
     // (a small model on this Mac: after a tool that finishes the job, the next answer is words only, so it reports
     // instead of wandering into more calls; and it gets fewer rounds)
     static const juce::StringArray finishing { "produce", "run_action", "do_action", "generate_song", "sample_to_song", "remix_sample", "beat_around_sample",
-                                               "analyze_mix", "master_it", "autopitch", "vocal_preset", "undo", "stop" };
+                                               "analyze_mix", "master_it", "autopitch", "vocal_preset", "session_drummer", "undo", "stop" };
     bool wordsOnly = false;
     const int rounds = onMac ? 8 : maxRounds;
     for (int round = 0; round < rounds && ! threadShouldExit() && ! stopRequested; ++round)

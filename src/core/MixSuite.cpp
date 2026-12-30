@@ -27,7 +27,9 @@
 #include "core/Platter.h"
 #include "core/Timeprism.h"
 #include "core/Harmonia.h"
+#include "core/BeatRepeat.h"
 #include "core/Diptych.h"
+#include "core/Rotary.h"
 #include "core/VoiceMatch.h"
 #include "core/VoxStrip.h"
 
@@ -4889,6 +4891,8 @@ std::unique_ptr<Effect> makePlatter();
 std::unique_ptr<Effect> makeTimeprism(); // round 190ko (core/LiveFxSuite.inc)
 std::unique_ptr<Effect> makeHarmonia();
 std::unique_ptr<Effect> makeDiptych(); // round 190vk (core/DiptychSuite.inc)
+std::unique_ptr<Effect> makeBeatRepeat(); // Scattah 0.8 (core/ScattahSuite.inc)
+std::unique_ptr<Effect> makeRotary();
 bool isSuiteKind (EffectKind kind) noexcept
 {
     return kind == EffectKind::ridgeStrip || kind == EffectKind::glowLeveler || kind == EffectKind::hushDeEsser
@@ -4896,7 +4900,7 @@ bool isSuiteKind (EffectKind kind) noexcept
            || kind == EffectKind::fretChannel || kind == EffectKind::shellChannel || kind == EffectKind::strikeShaper
            || kind == EffectKind::anvilBus || kind == EffectKind::corrode || kind == EffectKind::soundboard
            || kind == EffectKind::platter || kind == EffectKind::timeprism || kind == EffectKind::harmonia
-           || kind == EffectKind::diptych;
+           || kind == EffectKind::diptych || kind == EffectKind::beatRepeat || kind == EffectKind::rotary;
 }
 
 std::unique_ptr<Effect> make (EffectKind kind)
@@ -4919,6 +4923,8 @@ std::unique_ptr<Effect> make (EffectKind kind)
         case EffectKind::timeprism: return makeTimeprism();
         case EffectKind::harmonia: return makeHarmonia();
         case EffectKind::diptych: return makeDiptych();
+        case EffectKind::beatRepeat: return makeBeatRepeat();
+        case EffectKind::rotary: return makeRotary();
         default: return nullptr;
     }
 }
@@ -4954,6 +4960,7 @@ std::string onOff (float v) { return on (v) ? "on" : "off"; }
 #include "core/AnvilSuite.inc" // round 190fk: Anvil Bus
 #include "core/LiveFxSuite.inc" // round 190kk: Corrode, Soundboard, Platter
 #include "core/DiptychSuite.inc" // round 190vk: Diptych
+#include "core/ScattahSuite.inc" // Scattah 0.8: Beat Repeat, Rotary Speaker
 
 namespace glow
 {
@@ -5119,6 +5126,10 @@ std::string paramText (EffectKind kind, int param, float v)
         return harmoniaParamText (param, v);
     if (kind == EffectKind::diptych)
         return diptychParamText (param, v);
+    if (kind == EffectKind::beatRepeat)
+        return beatRepeatParamText (param, v);
+    if (kind == EffectKind::rotary)
+        return rotaryParamText (param, v);
     if (kind == EffectKind::kilnChannel)
     {
         namespace k = kiln;

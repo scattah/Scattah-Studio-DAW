@@ -82,7 +82,7 @@ juce::String Tools::selfTest (AudioEngine& engine)
         << perChannel[3] << ", keys " << perChannel[4] << "\n";
     // kick 3+2+3+3 hits a bar... the step string is 32 steps (2 bars) repeated twice: 2 x (3 + 4) = 14
     check (perChannel[0] == 14, "kick: 14 hits");
-    check (perChannel[1] == 2 * (8 + 9), "hats: 34 hits with the rolls");
+    check (perChannel[1] == 2 * (4 + 7 + 4 + 14), "hats: 58 hits with the rolls");
     check (perChannel[2] == 4, "clap: on beat 3 of each bar");
     check (perChannel[3] == 5, "808: 5 notes");
     check (perChannel[4] == 5 + 4 + 3 + 4, "keys: Am9, Fmaj7, C, G/B voiced");

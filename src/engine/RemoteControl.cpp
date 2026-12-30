@@ -658,9 +658,9 @@ juce::var LocalControl::call (const juce::String& op, const juce::var& argsIn)
     auto& state = *holder->state;
     auto& engine = state.engine;
     static const juce::StringArray reads { "api.describe", "status", "changes", "session.inspect", "device.state", "project.read",
-        "pattern.notes", "plugin.inspect", "effect.catalog", "instrument.catalog", "playlist.inspect", "transport.play", "transport.stop" };
+        "pattern.notes", "plugin.inspect", "effect.catalog", "instrument.catalog", "playlist.inspect", "transport.stop" };
     // (these edits may run during playback, as in Remote Control; every other edit needs the transport stopped)
-    static const juce::StringArray whilePlaying { "tempo.set", "mixer.set", "channel.set" };
+    static const juce::StringArray whilePlaying { "tempo.set", "mixer.set", "channel.set", "transport.play" }; // (0.8: play names the project too, as the dispatch asks)
     try
     {
         auto args = argsIn.getDynamicObject() != nullptr ? argsIn.clone() : juce::var (new juce::DynamicObject());

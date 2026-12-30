@@ -79,6 +79,8 @@ constexpr std::pair<InstrumentKind, const char*> ids[] = {
     { InstrumentKind::braid, "braid" },
     { InstrumentKind::lynxModel, "lynxmodel" },
     { InstrumentKind::sarangi, "sarangi" },
+    { InstrumentKind::drummer, "drummer" },
+    { InstrumentKind::world, "world" },
 };
 
 constexpr const char* b64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

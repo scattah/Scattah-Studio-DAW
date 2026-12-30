@@ -35,6 +35,8 @@
 #include "core/WavetableSynth.h"
 #include "core/Braid.h"
 #include "core/Sarangi.h"
+#include "core/SessionDrummer.h"
+#include "core/WorldInstrument.h"
 #include "core/SimSynth.h"
 #include "core/Wasp.h"
 #include "core/Plucked.h"
@@ -373,6 +375,8 @@ private:
             case InstrumentKind::braid:
             case InstrumentKind::lynxModel:
             case InstrumentKind::sarangi:
+            case InstrumentKind::drummer:
+            case InstrumentKind::world:
             case InstrumentKind::drumaxx:
             case InstrumentKind::slayer:
             case InstrumentKind::fruitydance:
@@ -4761,6 +4765,10 @@ std::unique_ptr<Instrument> makeInstrument (InstrumentKind kind, std::shared_ptr
         return makeLynxModelInstrument();
     if (kind == InstrumentKind::sarangi) // 0.7.3
         return makeSarangiInstrument();
+    if (kind == InstrumentKind::drummer) // 0.8
+        return makeDrummerInstrument();
+    if (kind == InstrumentKind::world)
+        return makeWorldInstrument();
     if (kind == InstrumentKind::drumaxx)
         return makeDrumaxxInstrument();
     if (kind == InstrumentKind::slayer)
