@@ -470,6 +470,187 @@ const std::array<Kit, kitCount>& kits()
             { "Siren", R::fx, 50, false, S { return s.siren(); } }, { "Air Horn", R::fx, 51, false, S { return s.airHorn(); } },
             { "Laser", R::fx, 44, false, S { return s.laser(); } }, { "Heartbeat", R::fx, 52, false, S { return s.heart(); } } } },
           { { 0, "x-------------------------------" }, { 4, "--------x-------------------x---" }, { 6, "------------------------x-------" }, { 8, "----------------x---------------" } } },
+        // Scattah Studio 0.9
+        { "Boom Bap", "Hip-hop", 90, 0.3, { {
+            { "Dusty Kick", R::kick, 36, false, S { return s.crush (s.kick (58, 150, 28, 11, .6, .3, 2.2), 1.6, 8); } },
+            { "Upright Low", R::bass, 35, false, S { return s.norm (s.lp (s.eight08 (.9, 3.2, .15, 1.6), 700)); } },
+            { "SP Snare", R::snare, 38, true, S { return s.crush (s.room (s.snare (205, .28, 17, 24, 900, 7500, .65, .4), .16, .35), 1.6, 8); } },
+            { "Crate Clap", R::clap, 39, true, S { return s.crush (s.clap (.3, { 0, .012, .022 }, 18, 900, 5000), 1.8, 8); } },
+            { "Dusty Hat", R::hat, 42, false, S { return s.norm (s.lp (s.hat (.06, 70, 5500), 9000)); } },
+            { "Loose Hat", R::open, 46, true, S { return s.norm (s.lp (s.openhat (.35, 9, 5500), 9000)); } },
+            { "Shaker", R::perc, 47, true, S { return s.norm (s.lp (s.shaker (.14), 9000)); } },
+            { "Ride", R::crash, 49, true, S { return s.lp (s.crash (1.4, 3), 8000); } },
+            { "Knock Kick", R::kick, 41, false, S { return s.norm (s.drive (s.kick (64, 200, 40, 14, .7, .24, 3), 2)); } },
+            { "Ghost Kick", R::fx, 43, false, S { return s.norm (s.lp (s.kick (58, 140, 28, 13, .2, .22, 1.5), 900)); } },
+            { "Rim", R::ghost, 45, false, S { return s.crush (s.rim(), 1.6, 8); } },
+            { "Scratch", R::voice, 48, false, S { return s.crush (s.sweep (.18, 900, 260, false, 3), 2, 6); } },
+            { "Vinyl", R::fx, 44, true, S { return s.norm (s.lp (s.rain (2.4), 5000)); } },
+            { "Horn Hit", R::fx, 50, false, S { return s.crush (s.airHorn (.5), 2, 7); } },
+            { "Tom", R::tom, 51, false, S { return s.crush (s.tom (110, .4, 9), 1.6, 8); } },
+            { "Tape Stop", R::fx, 52, false, S { return s.tapeStop(); } } } },
+          { { 0, "x------x--x-----x-----x---x-----" }, { 2, "----x-------x-------x-------x---" }, { 4, "x-x-x-x-x-x-x-x-x-x-x-x-x-x-x-xx" }, { 1, "x------x--x-----x-----x---x-----" }, { 10, "-------x-----------x-----------x" } } },
+        { "West Coast", "Hip-hop", 96, 0.12, { {
+            { "Slap Kick", R::kick, 36, false, S { return s.kick (54, 210, 42, 10, .5, .32, 2.4); } },
+            { "Moog Low", R::bass, 35, false, S { return s.norm (s.lp (s.eight08 (1.2, 2.2, .1, 3.5), 1200)); } },
+            { "Slap Snare", R::snare, 38, false, S { return s.snare (220, .26, 20, 26, 1600, 9000, .62, .6); } },
+            { "Party Clap", R::clap, 39, true, S { return s.room (s.clap (.35, { 0, .01, .02, .031 }, 15), .3, .3); } },
+            { "Hat", R::hat, 42, false, S { return s.hat (.045, 95, 7500); } },
+            { "Open Hat", R::open, 46, true, S { return s.openhat (.4, 8, 7000); } },
+            { "Cabasa", R::perc, 47, true, S { return s.guira (.1); } },
+            { "Crash", R::crash, 49, true, S { return s.crash (1.8, 2); } },
+            { "Low Kick", R::kick, 41, false, S { return s.kick (44, 150, 26, 6, .3, .5, 2); } },
+            { "Snap", R::perc, 43, true, S { return s.room (s.snap(), .25, .25); } },
+            { "Cowbell", R::perc, 45, false, S { return s.cowbell(); } },
+            { "Hey", R::voice, 48, false, S { return s.room (s.vox (hey, 170, .28, -.1), .3, .3); } },
+            { "Tick", R::ghost, 44, false, S { return s.hat (.02, 190, 9000); } },
+            { "Whistle", R::fx, 50, false, S { return s.norm (s.shape (s.sweep (.7, 1300, 1560, false), [] (double t) { return 1 + .25 * std::sin (2 * pi * 6 * t); })); } },
+            { "Tom", R::tom, 51, false, S { return s.tom (120, .5, 7); } },
+            { "Impact", R::fx, 52, true, S { return s.impact (1.3); } } } },
+          { { 0, "x-----x---x-----x--x--x---x-----" }, { 3, "----x-------x-------x-------x---" }, { 4, "x-x-x-x-x-x-x-x-x-x-x-x-x-xxx-x-" }, { 1, "x-----x---x-----x--x--x---x-----" }, { 6, "--x---x---x---x---x---x---x---x-" }, { 10, "--------------x---------------x-" } } },
+        { "Melodic Trap", "Hip-hop", 144, 0.0, { {
+            { "Clean Kick", R::kick, 36, false, S { return s.kick (50, 210, 38, 9, .4, .36, 2.2); } },
+            { "Warm 808", R::bass, 35, false, S { return s.eight08 (2.4, 1.0, .45, 1.9); } },
+            { "Crisp Snare", R::snare, 38, false, S { return s.snare (230, .2, 26, 34, 2200, 10000, .66, .5); } },
+            { "Studio Clap", R::clap, 39, true, S { return s.room (s.clap (.32, { 0, .008, .017 }, 17, 1100, 8000), .3, .18); } },
+            { "Hat", R::hat, 42, false, S { return s.hat (.04, 110, 8200); } },
+            { "Open Hat", R::open, 46, true, S { return s.openhat (.38, 8, 7600); } },
+            { "Perc Tap", R::perc, 47, false, S { return s.woodblock (1450, .1); } },
+            { "Crash", R::crash, 49, true, S { return s.crash (1.8, 1.9); } },
+            { "Deep Kick", R::kick, 41, false, S { return s.kick (45, 170, 30, 6, .3, .5, 2); } },
+            { "Punch 808", R::fx, 43, false, S { return s.eight08 (1.6, 1.6, 1.1, 2.8); } },
+            { "Rim", R::ghost, 45, false, S { return s.rim(); } },
+            { "Ooh", R::voice, 48, true, S { return s.room (s.vox (oh, 250, .45, 0), .6, .5); } },
+            { "Tight Hat", R::ghost, 44, false, S { return s.hat (.022, 170, 9000); } },
+            { "Riser", R::fx, 50, true, S { return s.riser (1.6); } },
+            { "Reverse Clap", R::fx, 51, true, S { return s.reverse (s.room (s.clap(), .5, .5)); } },
+            { "Impact", R::fx, 52, true, S { return s.impact (1.4); } } } },
+          { { 0, "x-------x-x-----x-----x-x-------" }, { 1, "x-------x-x-----x-----x-x-------" }, { 3, "--------x---------------x-------" }, { 4, "x-x-x-x-x-xxx-x-x-x-xxxxx-x-x-xx" }, { 6, "------x-------x-------x--x------" } } },
+        { "Mad World", "Hip-hop", 140, 0.0, { {
+            { "Earth Kick", R::kick, 36, true, S { return s.room (s.norm (s.drive (s.kick (44, 200, 28, 6, .5, .5, 4), 2)), .25, .25, 80, 3000); } },
+            { "Broken 808", R::bass, 35, false, S { return s.norm (s.lp (s.dist808 (2.4, .9, 16, 3000), 2600)); } },
+            { "Cave Snare", R::snare, 38, true, S { return s.room (s.norm (s.drive (s.snare (185, .3, 15, 22, 900, 8500, .7, .5), 2.5)), .7, .45, 300, 5000); } },
+            { "Crowd Clap", R::clap, 39, true, S { return s.room (s.clap (.5, { 0, .013, .024, .041, .055 }, 12, 800, 7000), .6, .45); } },
+            { "Metal Hat", R::hat, 42, false, S { return s.crush (s.hat (.05, 80, 6500, .9), 1.4, 7); } },
+            { "Open Metal", R::open, 46, true, S { return s.crush (s.openhat (.6, 5, 6000), 1.4, 7); } },
+            { "Clay Drum", R::perc, 47, true, S { return s.room (s.conga (210, .35), .4, .35); } },
+            { "Dust Crash", R::crash, 49, true, S { return s.norm (s.drive (s.crash (2.2, 1.4), 3)); } },
+            { "March Tom", R::tom, 41, true, S { return s.room (s.tom (78, .7, 5), .6, .4, 80, 3000); } },
+            { "Alarm", R::fx, 43, false, S { return s.norm (s.lp (s.siren (1.6), 2500)); } },
+            { "Ghost Snare", R::ghost, 45, false, S { return s.norm (s.lp (s.snare (170, .3, 14, 20, 700, 5000, .7), 2000)); } },
+            { "Chant", R::voice, 48, true, S { return s.room (s.norm (s.add (s.vox (hey, 130, .4, -.15), s.vox (oh, 98, .4, -.1), .8)), .8, .5); } },
+            { "Glitch", R::ghost, 44, true, S { return s.glitch (.25); } },
+            { "Warp", R::fx, 50, true, S { return s.room (s.sweep (1.6, 90, 1400, true, 4), .6, .4); } },
+            { "Tape Drop", R::fx, 51, false, S { return s.tapeStop (1.3); } },
+            { "Quake", R::fx, 52, true, S { return s.room (s.norm (s.drive (s.impact (2), 2.5)), 1.0, .5, 40, 2500); } } } },
+          { { 0, "x-----x-----x---x---------x-x---" }, { 1, "x-----x-----x---x---------x-----" }, { 2, "--------x---------------x-------" }, { 4, "x---x-x-x---x-xxx---x-x-x-x-x---" }, { 6, "---x------x--x-----x------x--x--" }, { 8, "----------------------------x-x-" } } },
+        { "Space R&B", "R&B", 128, 0.08, { {
+            { "Velvet Kick", R::kick, 36, false, S { return s.norm (s.lp (s.kick (49, 160, 28, 8, .3, .42, 2), 4000)); } },
+            { "Glow 808", R::bass, 35, false, S { return s.norm (s.lp (s.eight08 (2.6, .85, .3, 2.4), 1100)); } },
+            { "Plate Snare", R::snare, 38, true, S { return s.room (s.snare (200, .25, 18, 26, 1200, 9000, .62, .35), .6, .35); } },
+            { "Wide Snap", R::clap, 39, true, S { return s.room (s.norm (s.add (s.snap (.16), s.clap (.3, { 0, .009 }, 20, 1200, 7000), .5)), .45, .35); } },
+            { "Silk Hat", R::hat, 42, false, S { return s.norm (s.lp (s.hat (.05, 90, 7500), 11000)); } },
+            { "Air Hat", R::open, 46, true, S { return s.norm (s.lp (s.openhat (.55, 5.5, 7500), 11000)); } },
+            { "Bubble Perc", R::perc, 47, true, S { return s.room (s.sweep (.1, 420, 1100, false), .35, .35); } },
+            { "Shimmer", R::crash, 49, true, S { return s.reverse (s.crash (1.2, 2.4)); } },
+            { "Soft Tom", R::tom, 41, true, S { return s.room (s.tom (96, .5, 6), .4, .3); } },
+            { "Slide 808", R::fx, 43, false, S { return s.eight08 (2.2, 1.0, .9, 2.2); } },
+            { "Far Rim", R::ghost, 45, true, S { return s.room (s.rim(), .5, .45); } },
+            { "Mmm", R::voice, 48, true, S { return s.room (s.vox (oh, 196, .5, .05), .8, .6, 200, 3000); } },
+            { "Shaker", R::ghost, 44, true, S { return s.norm (s.lp (s.shaker (.13), 10000)); } },
+            { "Orbit", R::fx, 50, true, S { return s.room (s.sweep (1.4, 1600, 200, false, 1.2), .8, .6); } },
+            { "Heartbeat", R::fx, 51, false, S { return s.heart(); } },
+            { "Deep Impact", R::fx, 52, true, S { return s.norm (s.lp (s.impact (1.8), 2000)); } } } },
+          { { 0, "x-------x---x---x-----x---------" }, { 1, "x-------x---x---x-----x---------" }, { 3, "--------x---------------x-------" }, { 4, "x-x-xxx-x-x-x-xxx-x-x-x-xxx-x-x-" }, { 6, "-----x----x----------x-----x----" }, { 12, "--x---x---x---x---x---x---x---x-" } } },
+        { "Midnight 80s", "Pop", 112, 0.0, { {
+            { "Linn Kick", R::kick, 36, false, S { return s.kick (60, 170, 36, 13, .55, .24, 1.8); } },
+            { "Synth Low", R::bass, 35, false, S { return s.norm (s.lp (s.reese (.6), 900)); } },
+            { "Gated Snare", R::snare, 38, true, S { return s.fade (s.norm (s.shape (s.room (s.snare (190, .3, 14, 20, 900, 9000, .65, .4), 1.0, .9), [] (double t) { return t < .26 ? 1.0 : std::exp (-(t - .26) * 60); }))); } },
+            { "Neon Clap", R::clap, 39, true, S { return s.room (s.clap (.35, { 0, .011, .021 }, 14, 1000, 7000), .5, .45); } },
+            { "Machine Hat", R::hat, 42, false, S { return s.hat (.045, 85, 7800, .3); } },
+            { "Machine Open", R::open, 46, false, S { return s.hat (.34, 9, 7200, .3); } },
+            { "Tambourine", R::perc, 47, true, S { return s.norm (s.add (s.dafRing (.22, 18), s.shaker (.1), .5)); } },
+            { "Big Crash", R::crash, 49, true, S { return s.crash (2.2, 1.6); } },
+            { "Gated Tom", R::tom, 41, true, S { return s.fade (s.norm (s.shape (s.room (s.tom (150, .5, 6), .8, .7), [] (double t) { return t < .32 ? 1.0 : std::exp (-(t - .32) * 50); }))); } },
+            { "Low Gated Tom", R::tom, 43, true, S { return s.fade (s.norm (s.shape (s.room (s.tom (92, .6, 5), .8, .7), [] (double t) { return t < .36 ? 1.0 : std::exp (-(t - .36) * 50); }))); } },
+            { "Cowbell", R::perc, 45, false, S { return s.cowbell (.3); } },
+            { "Ah", R::voice, 48, true, S { return s.room (s.vox (ah, 262, .6, 0), 1.0, .7); } },
+            { "Rim", R::ghost, 44, false, S { return s.rim(); } },
+            { "Laser Tom", R::fx, 50, false, S { return s.laser (.4); } },
+            { "Riser", R::fx, 51, true, S { return s.riser (1.8); } },
+            { "Impact", R::fx, 52, true, S { return s.room (s.impact (1.4), .8, .5, 80, 4000); } } } },
+          { { 0, "x---x---x---x---x---x---x---x---" }, { 2, "----x-------x-------x-------x---" }, { 4, "x-x-x-x-x-x-x-x-x-x-x-x-x-x-x-x-" }, { 1, "x-x-x-x-x-x-x-x-x-x-x-x-x-x-x-x-" }, { 6, "--x---x---x---x---x---x---x---x-" }, { 8, "----------------------------xx-x" } } },
+        { "Deep House", "Dance", 122, 0.1, { {
+            { "Round Kick", R::kick, 36, false, S { return s.kick (50, 150, 30, 9, .25, .34, 1.6); } },
+            { "Warm Sub", R::bass, 35, false, S { return s.norm (s.lp (s.eight08 (.7, 3.2, .05, 1.8), 800)); } },
+            { "Soft Snare", R::snare, 38, true, S { return s.room (s.snare (230, .2, 24, 32, 1500, 8000, .55, .2), .35, .3); } },
+            { "Deep Clap", R::clap, 39, true, S { return s.room (s.clap (.3, { 0, .01, .02 }, 18, 900, 6000), .45, .35); } },
+            { "Silk Hat", R::hat, 42, false, S { return s.norm (s.lp (s.hat (.045, 95, 7500), 11000)); } },
+            { "Off Hat", R::open, 46, true, S { return s.norm (s.lp (s.openhat (.28, 11, 7500), 11000)); } },
+            { "Conga", R::perc, 47, false, S { return s.conga (300); } },
+            { "Ride", R::crash, 49, true, S { return s.lp (s.crash (1.1, 3.4), 9000); } },
+            { "Low Conga", R::tom, 41, false, S { return s.conga (205); } },
+            { "Organ Stab", R::fx, 43, false, S { return s.norm (s.lp (s.raveStab (130.81, .45), 1800)); } },
+            { "Rim", R::ghost, 45, true, S { return s.room (s.rim(), .3, .3); } },
+            { "Deep Ah", R::voice, 48, true, S { return s.room (s.vox (ah, 196, .4, -.05), .7, .55); } },
+            { "Shaker", R::perc, 44, true, S { return s.shaker (.12); } },
+            { "Sweep", R::fx, 50, true, S { return s.noiseFall (2); } },
+            { "Riser", R::fx, 51, true, S { return s.riser (2); } },
+            { "Impact", R::fx, 52, true, S { return s.room (s.impact (1.2), .8, .5, 80, 3000); } } } },
+          { { 0, "x---x---x---x---x---x---x---x---" }, { 3, "----x-------x-------x-------x---" }, { 5, "--x---x---x---x---x---x---x---x-" }, { 12, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }, { 6, "---x--x----x--x----x--x---xx--x-" }, { 1, "--x---x---x--x----x---x---x--x-x" }, { 10, "-------x--x------------x--x-----" } } },
+        { "Tech House", "Dance", 127, 0.06, { {
+            { "Club Kick", R::kick, 36, false, S { return s.norm (s.drive (s.kick (52, 260, 48, 10, .6, .3, 2.6), 1.6)); } },
+            { "Rubber Bass", R::bass, 35, false, S { return s.norm (s.lp (s.dist808 (.5, 5, 4, 1800), 1500)); } },
+            { "Snap Snare", R::snare, 38, false, S { return s.snare (270, .16, 32, 42, 2200, 10000, .6, .5); } },
+            { "Club Clap", R::clap, 39, true, S { return s.room (s.clap (.25, { 0, .008, .016 }, 22, 1200, 9000), .2, .25); } },
+            { "Tight Hat", R::hat, 42, false, S { return s.hat (.035, 120, 8500); } },
+            { "Off Hat", R::open, 46, true, S { return s.openhat (.22, 14, 8000); } },
+            { "Bongo", R::perc, 47, false, S { return s.conga (560, .16); } },
+            { "Ride", R::crash, 49, true, S { return s.crash (.9, 4.5); } },
+            { "Low Tom", R::tom, 41, false, S { return s.tom (98, .3, 11); } },
+            { "Bleep", R::fx, 43, false, S { return s.sweep (.14, 880, 820, false, 2); } },
+            { "Block", R::ghost, 45, false, S { return s.woodblock (980, .1); } },
+            { "Chop", R::voice, 48, false, S { return s.vox (hey, 210, .14, .1); } },
+            { "Shaker", R::perc, 44, true, S { return s.shaker (.09); } },
+            { "Zap", R::fx, 50, false, S { return s.laser (.22); } },
+            { "Riser", R::fx, 51, true, S { return s.riser (2); } },
+            { "Impact", R::fx, 52, true, S { return s.impact (1.1); } } } },
+          { { 0, "x---x---x---x---x---x---x---x---" }, { 3, "----x-------x-------x-------x---" }, { 5, "--x---x---x---x---x---x---x---x-" }, { 4, "x-xxx-xxx-xxx-xxx-xxx-xxx-xxxxxx" }, { 1, "--x--x----x--x----x--x----x-xx--" }, { 6, "------x--x----x-------x--x---x--" }, { 11, "----------x---------------x-----" } } },
+        { "Afro House", "Afro", 121, 0.12, { {
+            { "Skin Kick", R::kick, 36, false, S { return s.kick (50, 140, 26, 9, .2, .36, 1.5); } },
+            { "Log Low", R::bass, 35, false, S { return s.norm (s.lp (s.logdrum (1.1), 900)); } },
+            { "Djembe Slap", R::snare, 38, false, S { return s.skin ({ { 380, 1, 18 }, { 690, .6, 24 }, { 1150, .4, 30 } }, .25, 0, .7); } },
+            { "Village Clap", R::clap, 39, true, S { return s.room (s.clap (.4, { 0, .014, .027, .04 }, 14, 900, 6000), .4, .3); } },
+            { "Shaker", R::hat, 42, true, S { return s.shaker (.12); } },
+            { "Open Hat", R::open, 46, true, S { return s.openhat (.26, 11, 7200); } },
+            { "Djembe Tone", R::perc, 47, false, S { return s.skin ({ { 210, 1, 9 }, { 372, .4, 14 } }, .4, .1, .25); } },
+            { "Ride", R::crash, 49, true, S { return s.crash (1.2, 3); } },
+            { "Djembe Bass", R::tom, 41, false, S { return s.skin ({ { 78, 1, 6 }, { 130, .3, 10 } }, .6, .25, .12, 600); } },
+            { "Talking Drum", R::tom, 43, false, S { return s.skin ({ { 180, 1, 7 }, { 330, .3, 12 } }, .5, .55, .15); } },
+            { "Woodblock", R::ghost, 45, false, S { return s.woodblock (780); } },
+            { "Call", R::voice, 48, true, S { return s.room (s.vox (oh, 165, .45, .25), .7, .5); } },
+            { "Kalimba Hit", R::perc, 44, false, S { return s.bells ({ { 523.25, 1, 5 }, { 1412, .35, 9 }, { 2830, .15, 14 } }, .8); } },
+            { "Rain Stick", R::fx, 50, true, S { return s.rain (2.2); } },
+            { "Riser", R::fx, 51, true, S { return s.riser (2); } },
+            { "Impact", R::fx, 52, true, S { return s.room (s.impact (1.3), .8, .5, 80, 3000); } } } },
+          { { 0, "x---x---x---x---x---x---x---x---" }, { 4, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }, { 6, "x--x--x---x--x--x--x--x---x-xx--" }, { 2, "------x------x--------x------x-x" }, { 8, "x---------x-----x---------x-----" }, { 1, "--x---x--x--x-----x---x--x--x---" }, { 3, "------------x---------------x---" } } },
+        { "Drill", "Hip-hop", 142, 0.0, { {
+            { "Drill Kick", R::kick, 36, false, S { return s.kick (50, 260, 46, 9, .55, .34, 3); } },
+            { "Slide 808", R::bass, 35, false, S { return s.eight08 (2.2, 1.1, .5, 3.2); } },
+            { "Cold Snare", R::snare, 38, false, S { return s.snare (245, .2, 26, 36, 2200, 10000, .7, .7); } },
+            { "Clap", R::clap, 39, true, S { return s.clap (.3, { 0, .008, .017 }, 18, 1200, 8000); } },
+            { "Triplet Hat", R::hat, 42, false, S { return s.hat (.035, 120, 8400); } },
+            { "Open Hat", R::open, 46, true, S { return s.openhat (.32, 10, 7600); } },
+            { "Rim", R::perc, 47, false, S { return s.rim(); } },
+            { "Crash", R::crash, 49, true, S { return s.crash (1.8, 2); } },
+            { "Stomp", R::kick, 41, false, S { return s.kick (44, 190, 26, 6, .4, .48, 3); } },
+            { "Gun Cock", R::fx, 43, false, S { return s.norm (s.add (s.rim(), s.snare (500, .08, 60, 80, 3000, 11000, .6, .8), .8, (std::size_t) (.07 * s.sr))); } },
+            { "Ghost Snare", R::ghost, 45, false, S { return s.norm (s.lp (s.snare (220, .16, 30, 40, 1500, 8000, .6), 3500)); } },
+            { "Grr", R::voice, 48, false, S { return s.norm (s.shape (s.vox (hey, 95, .45, -.1), [] (double t) { return .55 + .45 * std::sin (2 * pi * 24 * t); })); } },
+            { "Tick", R::ghost, 44, false, S { return s.hat (.02, 200, 9200); } },
+            { "Bell", R::fx, 50, false, S { return s.bells ({ { 1046.5, 1, 4 }, { 2890, .4, 7 }, { 5650, .2, 10 } }, 1.0); } },
+            { "Reverse", R::fx, 51, true, S { return s.reverse (s.crash (1.4, 2)); } },
+            { "Impact", R::fx, 52, true, S { return s.impact (1.4); } } } },
+          { { 0, "x-----x---------x--x------x-----" }, { 1, "x-----x---------x--x------x-----" }, { 2, "------x-------x-------x---x-----" }, { 4, "x--x--x-x--x--x-x--x--x-x--x-xxx" }, { 6, "---x------x--------x------x--x--" } } },
     } };
     // clang-format on
     return list;
@@ -808,7 +989,7 @@ namespace
 namespace dp = drummer::p;
 
 // How loud each kit plays, so that changing the kit keeps the song's level (measured: each kit's own part at its tempo)
-constexpr std::array<float, drummer::kitCount> kitTrim { 0.75f, 1.05f, 0.80f, 1.20f, 1.20f, 1.0f, 1.90f, 0.57f, 1.0f, 1.05f, 0.97f, 1.80f };
+constexpr std::array<float, drummer::kitCount> kitTrim { 0.75f, 1.05f, 0.80f, 1.20f, 1.20f, 1.0f, 1.90f, 0.57f, 1.0f, 1.05f, 0.97f, 1.80f, 1.35f, 1.0f, 0.85f, 0.63f, 0.86f, 0.88f, 1.1f, 0.9f, 1.03f, 0.86f };
 class DrummerInstrument final : public Instrument
 {
 public:
@@ -889,6 +1070,19 @@ public:
             if (v.kit != nullptr && v.pitched && endsVoice (v.key, v.id, key))
                 v.releasing = true;
     }
+    // 808 slides: the 808 that sounds glides to the note, as a producer draws them
+    bool followsSlides() const noexcept override { return true; }
+    void slideTo (int key, float cents, float samples) noexcept override
+    {
+        for (auto& v : voices)
+            if (v.kit != nullptr && v.pitched && ! v.stopping)
+            {
+                v.goal = cents + (key - drummer::bassKey) * 100.0;
+                v.glide = std::max (1.0, (double) samples);
+                v.key = key;
+                v.releasing = false;
+            }
+    }
     void allNotesOff() noexcept override
     {
         for (auto& v : voices) v.stopping = true;
@@ -926,6 +1120,11 @@ public:
                 any = true;
                 const auto& snd = v.kit->pads[(std::size_t) v.pad];
                 const auto size = (double) snd.left.size();
+                if (v.glide > 0.0)
+                {
+                    v.cents += (v.goal - v.cents) * std::min (1.0, c / v.glide);
+                    v.glide -= c;
+                }
                 const auto step = std::exp2 ((channelCents + v.cents + tune * 100.0) / 1200.0) * v.kit->rate / rate;
                 for (int i = 0; i < c; ++i)
                 {
@@ -983,7 +1182,7 @@ private:
     {
         const drummer::KitSounds* kit = nullptr;
         int pad = 0, role = 0, key = 60;
-        double at = 0.0, age = 0.0, cents = 0.0;
+        double at = 0.0, age = 0.0, cents = 0.0, goal = 0.0, glide = 0.0;
         float env = 1.0f, gainL = 1.0f, gainR = 1.0f;
         bool stopping = false, releasing = false, pitched = false;
         std::uint32_t id = 0;
@@ -1007,7 +1206,7 @@ private:
         sounds.store (kit);
     }
 
-    static constexpr int chunk = 256;
+    static constexpr int chunk = 64;
     std::array<std::atomic<float>, drummer::paramCount> values {};
     std::array<std::atomic<float>, drummer::padCount> levels {};
     std::array<std::atomic<int>, drummer::padCount> roles {};
@@ -1049,7 +1248,7 @@ std::vector<Preset> drummerBank()
                        } };
     };
     std::vector<Preset> out;
-    for (int k = 0; k < drummer::kitCount; ++k)
+    for (int k = 0; k < 12; ++k)
         out.push_back (make (drummer::kitName (k), k));
     // a kit with a sound and a way of playing of its own
     out.push_back (make ("Phonk Blown Out", 0, { { dp::drive, 60.0f }, { dp::punch, 35.0f }, { dp::intensity, 90.0f }, { dp::volume, -1.0f } }));
@@ -1066,6 +1265,19 @@ std::vector<Preset> drummerBank()
     out.push_back (make ("Persian Wedding", 9, { { dp::complexity, 85.0f }, { dp::intensity, 85.0f }, { dp::fills, 80.0f }, { dp::room, 20.0f }, { dp::volume, -2.5f } }));
     out.push_back (make ("Daf Meditation", 9, { { dp::complexity, 15.0f }, { dp::intensity, 40.0f }, { dp::room, 55.0f }, { dp::fills, 10.0f } }));
     out.push_back (make ("Toronto Slow Jam", 10, { { dp::complexity, 25.0f }, { dp::room, 28.0f }, { dp::intensity, 45.0f }, { dp::feel, 55.0f } }));
+    // Scattah Studio 0.9 (after the ones above: a preset's place in the list stays)
+    for (int k = 12; k < drummer::kitCount; ++k)
+        out.push_back (make (drummer::kitName (k), k));
+    out.push_back (make ("Boom Bap Basement", 12, { { dp::drive, 25.0f }, { dp::swing, 55.0f }, { dp::feel, 60.0f }, { dp::tune, -2.0f } }));
+    out.push_back (make ("West Coast Lowrider", 13, { { dp::swing, 30.0f }, { dp::feel, 45.0f }, { dp::intensity, 55.0f } }));
+    out.push_back (make ("Melodic Trap Radio", 14, { { dp::intensity, 85.0f }, { dp::complexity, 65.0f }, { dp::punch, 25.0f } }));
+    out.push_back (make ("Mad World Arena", 15, { { dp::room, 50.0f }, { dp::drive, 25.0f }, { dp::intensity, 95.0f }, { dp::fills, 80.0f }, { dp::volume, -2.0f } }));
+    out.push_back (make ("Space R&B After Hours", 16, { { dp::room, 40.0f }, { dp::complexity, 30.0f }, { dp::intensity, 45.0f }, { dp::tune, -2.0f } }));
+    out.push_back (make ("Midnight 80s Drive", 17, { { dp::intensity, 90.0f }, { dp::room, 25.0f }, { dp::fills, 70.0f } }));
+    out.push_back (make ("Deep House Sunrise", 18, { { dp::complexity, 35.0f }, { dp::intensity, 45.0f }, { dp::room, 30.0f } }));
+    out.push_back (make ("Tech House Warehouse", 19, { { dp::drive, 30.0f }, { dp::intensity, 90.0f }, { dp::complexity, 70.0f }, { dp::volume, -1.0f } }));
+    out.push_back (make ("Afro House Ceremony", 20, { { dp::complexity, 80.0f }, { dp::feel, 55.0f }, { dp::room, 28.0f } }));
+    out.push_back (make ("Drill Night Shift", 21, { { dp::complexity, 70.0f }, { dp::intensity, 85.0f }, { dp::tune, -1.0f } }));
     return out;
 }
 } // namespace banks

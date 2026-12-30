@@ -72,6 +72,18 @@ Pop vocal          | Retune = 20 ms; Humanize = 25 %
 Tight              | Retune = 6 ms; Humanize = 10 %
 Hard tune (robot)  | Retune = 0 ms; Humanize = 0 %; Flex-Tune = 0 %
 Gentle touch       | Retune = 100 ms; Humanize = 75 %; Flex-Tune = 40 %
+Icy melodic        | Retune = 0 ms; Humanize = 10 %; Formant shift = +0.5 st; Harmony = Doubles; Harmony level = 45 %; Harmony width = 100 %
+Low haze           | Retune = 8 ms; Humanize = 15 %; Formant shift = -1 st; Harmony = Octave down; Harmony level = 30 %; Harmony width = 40 %
+Night falsetto     | Retune = 25 ms; Humanize = 40 %; Breathiness = 25 %; Harmony = Third up; Harmony level = 40 %; Harmony width = 80 %
+Silk runs          | Retune = 35 ms; Humanize = 55 %; Flex-Tune = 25 %; Harmony = Thirds; Harmony level = 35 %; Harmony width = 90 %
+Psychedelic rap    | Retune = 0 ms; Humanize = 0 %; Formant shift = -0.5 st; Harmony = Octaves; Harmony level = 40 %; Harmony width = 100 %
+Space croon        | Retune = 12 ms; Humanize = 25 %; Vibrato shape = Sine; Vibrato depth = 22 c; Harmony = Fifth up; Harmony level = 30 %; Harmony width = 80 %
+Gospel stack       | Retune = 20 ms; Humanize = 30 %; Harmony = Three-part; Harmony level = 75 %; Harmony width = 100 %
+One-person choir   | Retune = 20 ms; Humanize = 30 %; Harmony = Choir; Harmony level = 80 %; Harmony width = 100 %
+Wide hook doubles  | Retune = 10 ms; Humanize = 15 %; Harmony = Doubles; Harmony level = 80 %; Harmony width = 100 %
+Deep voice         | Retune = 15 ms; Transpose = -5 st; Formant shift = -2 st
+Pitched-up sample  | Retune = 10 ms; Transpose = +7 st; Formant preserve = off
+Slowed and low     | Retune = 25 ms; Transpose = -4 st; Formant preserve = off
 
 [Echoform]
 folder Tape

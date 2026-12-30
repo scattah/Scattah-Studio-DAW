@@ -248,7 +248,9 @@ void LocalMind::whenReady (std::function<void (bool, juce::String)> then)
     juce::String secret;
     for (int i = 0; i < 4; ++i) secret << juce::String::toHexString (juce::Random::getSystemRandom().nextInt64());
     const auto keyFile = folder.getChildFile ("key");
-    keyFile.replaceWithText (secret + "\n");
+    // (0.9: exactly the key. JUCE's replaceWithText writes Windows line ends unless told not to, and the server read the key
+    // with a carriage return at its end: every question was refused with "Invalid API Key")
+    keyFile.replaceWithText (secret, false, false, "\n");
    #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
     ::chmod (keyFile.getFullPathName().toRawUTF8(), 0600);
    #endif

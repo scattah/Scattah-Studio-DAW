@@ -290,6 +290,80 @@ std::vector<Preset> poizoneBank()
             t.delay (0.29f, 0.43f, 0.45f, 0.3f);
             t.gain (0.55f);
         }),
+        // --- Scattah Studio 0.9: house, 80s night, rap
+        make ("Garage Organ", "Keys", { "organ", "house", "garage" }, [] (Poi& t) {
+            t.oscA (true, 0.5f), t.oscB (true, 12, 0.03f, 0.5f), t.balance (0.4f);
+            t.filter (0, 0.42f, 0.1f, 0.5f);
+            t.modEnv (0, 0.25f, 5, 140, 0.2f, 80);
+            t.amp (1, 300, 0.45f, 90);
+            t.chorus (0.3f, 0.3f, 0.25f);
+            t.gain (0.6f);
+        }),
+        make ("Chicago Stab", "Stab", { "house", "stab", "chord" }, [] (Poi& t) {
+            t.oscA (false), t.oscB (false, 7, 0.06f), t.balance (0.45f);
+            t.filter (0, 0.5f, 0.3f, 0.4f);
+            t.modEnv (0, 0.45f, 5, 190, 0.0f, 90);
+            t.amp (1, 260, 0.0f, 120);
+            t.delay (0.43f, 0.5f, 0.4f, 0.25f);
+            t.gain (0.7f);
+        }),
+        make ("Jackin Bass", "Bass", { "house", "tech house", "bass" }, [] (Poi& t) {
+            t.mono (0.02f), t.oscA (true, 0.55f), t.oscB (false, -12, 0.04f), t.balance (0.5f);
+            t.filter (0, 0.28f, 0.45f, 0.3f);
+            t.modEnv (0, 0.4f, 5, 120, 0.0f, 60);
+            t.amp (1, 180, 0.3f, 40);
+            t.gain (0.85f);
+        }),
+        make ("Acid Warehouse", "Bass", { "acid", "techno", "house" }, [] (Poi& t) {
+            t.mono (0.07f), t.oscA (true, 0.5f);
+            t.filter (0, 0.22f, 0.85f, 0.3f);
+            t.modEnv (0, 0.65f, 5, 180, 0.0f, 90);
+            t.amp (1, 350, 0.5f, 40);
+            t.delay (0.43f, 0.43f, 0.3f, 0.15f);
+            t.gain (0.58f);
+        }),
+        make ("After Dark Arp", "Arp", { "80s", "synthwave", "weeknd" }, [] (Poi& t) {
+            t.oscA (false), t.oscB (true, 12, 0.08f, 0.4f), t.balance (0.4f);
+            t.arp (0, 2, 4);
+            t.filter (0, 0.5f, 0.25f);
+            t.modEnv (0, 0.3f, 5, 160, 0.1f, 90);
+            t.amp (1, 220, 0.2f, 120);
+            t.delay (0.43f, 0.5f, 0.45f, 0.3f), t.chorus (0.3f, 0.4f, 0.3f);
+            t.gain (0.6f);
+        }),
+        make ("Blind Lead", "Lead", { "80s", "bright", "weeknd" }, [] (Poi& t) {
+            t.mono (0.03f), t.oscA (false), t.oscB (true, 0, 0.1f, 0.4f), t.balance (0.45f);
+            t.unison (1, 0.15f, 0.5f);
+            t.filter (0, 0.72f, 0.2f);
+            t.amp (2, 500, 0.8f, 160);
+            t.delay (0.43f, 0.5f, 0.3f, 0.22f), t.chorus (0.3f, 0.5f, 0.35f);
+            t.gain (0.5f);
+        }),
+        make ("Festival Pluck", "Pluck", { "house", "edm", "progressive" }, [] (Poi& t) {
+            t.oscA (false), t.oscB (false, 12, 0.08f), t.balance (0.4f);
+            t.unison (3, 0.25f, 0.8f);
+            t.filter (0, 0.4f, 0.15f, 0.5f);
+            t.modEnv (0, 0.45f, 5, 150, 0.0f, 100);
+            t.amp (1, 320, 0.0f, 200);
+            t.delay (0.43f, 0.5f, 0.4f, 0.28f);
+            t.gain (0.55f);
+        }),
+        make ("Cactus Wobble", "Lead", { "psychedelic", "travis", "detuned" }, [] (Poi& t) {
+            t.mono (0.1f), t.oscA (true, 0.4f), t.oscB (false, 0, 0.3f), t.balance (0.5f);
+            t.lfo (2, 3, 0.05f, 3.4f);
+            t.filter (0, 0.45f, 0.35f);
+            t.amp (4, 700, 0.9f, 250);
+            t.chorus (0.5f, 0.8f, 0.6f), t.delay (0.43f, 0.5f, 0.4f, 0.3f);
+            t.gain (0.55f);
+        }),
+        make ("Purple Rap Lead", "Lead", { "rap", "trap", "square" }, [] (Poi& t) {
+            t.mono (0.06f), t.oscA (true, 0.5f), t.oscB (true, -12, 0.05f, 0.3f), t.balance (0.35f);
+            t.filter (0, 0.55f, 0.25f);
+            t.modEnv (0, 0.2f, 5, 250, 0.4f, 120);
+            t.amp (2, 500, 0.8f, 120);
+            t.delay (0.43f, 0.5f, 0.35f, 0.25f);
+            t.gain (0.55f);
+        }),
     };
 }
 } // namespace lynx::banks

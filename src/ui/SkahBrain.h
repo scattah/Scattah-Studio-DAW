@@ -73,6 +73,8 @@ public:
     void send (const juce::String& message, const juce::String& context, const Settings&);
     void stop();         // ends the running turn after the current request
     void newChat();      // forgets the conversation
+    // What the quick rules did for a message, so the AI brain knows it when it is asked next
+    void remember (const juce::String& asked, const juce::String& answered);
     bool busy() const noexcept { return isThreadRunning(); }
 
 private:

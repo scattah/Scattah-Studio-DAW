@@ -146,6 +146,52 @@ std::vector<Preset> dx10Bank()
         d.m1vel = 0.3f, d.vib = 0.6f, d.lfo = 0.75f;
         b.push_back (make ("Laser Drop", "FX", { "fx", "metallic" }, d));
     }
+    // Scattah Studio 0.9
+    {
+        Dx d;
+        d.dec = 0.6f, d.rel = 0.35f, d.m1coarse = coarseFor (1), d.m1init = 0.5f, d.m1time = 0.5f, d.m1sus = 0.15f, d.m1vel = 0.7f, d.m2coarse = coarseFor (3), d.m2init = 0.2f, d.m2time = 0.35f, d.vib = 0.08f;
+        b.push_back (make ("House Bell Piano", "Keys", { "house", "piano", "bright" }, d));
+    }
+    {
+        Dx d;
+        d.dec = 0.5f, d.rel = 0.2f, d.m1coarse = coarseFor (1), d.m1init = 0.55f, d.m1time = 0.4f, d.m1sus = 0.15f, d.m2coarse = coarseFor (2), d.m2init = 0.25f, d.m2time = 0.3f, d.octave = -1;
+        b.push_back (make ("Lately Bass", "Bass", { "house", "garage", "fm" }, d));
+    }
+    {
+        Dx d;
+        d.dec = 0.82f, d.rel = 0.7f, d.m1coarse = coarseFor (5), d.m1fine = third, d.m1init = 0.45f, d.m1time = 0.7f, d.m1sus = 0.05f, d.vib = 0.4f, d.lfo = 0.45f, d.m2coarse = coarseFor (2), d.m2init = 0.2f;
+        b.push_back (make ("Utopia Bell", "Pluck", { "travis", "psychedelic", "bell" }, d));
+    }
+    {
+        Dx d;
+        d.dec = 0.85f, d.rel = 0.75f, d.m1coarse = coarseFor (4), d.m1init = 0.35f, d.m1time = 0.72f, d.m1sus = 0.03f, d.m2coarse = coarseFor (9), d.m2init = 0.14f, d.m2time = 0.5f, d.vib = 0.1f;
+        b.push_back (make ("Frozen Bell", "Pluck", { "nav", "trapwave", "icy" }, d));
+    }
+    {
+        Dx d;
+        d.att = 0.04f, d.dec = 0.78f, d.rel = 0.55f, d.m1coarse = coarseFor (1), d.m1init = 0.36f, d.m1time = 0.6f, d.m1sus = 0.15f, d.m1vel = 0.8f, d.m2coarse = coarseFor (7), d.m2init = 0.1f, d.m2time = 0.35f, d.vib = 0.22f, d.lfo = 0.42f;
+        b.push_back (make ("Late Night Keys", "Keys", { "rnb", "toliver", "weeknd", "epiano" }, d));
+    }
+    {
+        Dx d;
+        d.dec = 0.8f, d.rel = 0.6f, d.m1coarse = coarseFor (2), d.m1init = 0.42f, d.m1time = 0.6f, d.m1sus = 0.1f, d.m2coarse = coarseFor (11), d.m2init = 0.2f, d.m2time = 0.45f, d.vib = 0.25f, d.lfo = 0.5f;
+        b.push_back (make ("80s Glass Keys", "Keys", { "80s", "synthwave", "bright" }, d));
+    }
+    {
+        Dx d;
+        d.dec = 0.5f, d.rel = 0.45f, d.m1coarse = coarseFor (6), d.m1init = 0.28f, d.m1time = 0.32f, d.m2coarse = coarseFor (1), d.m2init = 0.1f, d.m2time = 0.4f;
+        b.push_back (make ("Trap Kalimba", "Pluck", { "trap", "kalimba", "melodic" }, d));
+    }
+    {
+        Dx d;
+        d.dec = 0.7f, d.rel = 0.6f, d.m1coarse = coarseFor (1), d.m1fine = 0.06f, d.m1init = 0.45f, d.m1time = 0.55f, d.m1sus = 0.1f, d.m1vel = 0.7f, d.m2coarse = coarseFor (5), d.m2init = 0.16f, d.m2time = 0.4f, d.vib = 0.3f, d.lfo = 0.3f;
+        b.push_back (make ("Haunted Piano", "Keys", { "trap", "dark", "eerie", "piano" }, d));
+    }
+    {
+        Dx d;
+        d.dec = 0.55f, d.rel = 0.22f, d.m1coarse = coarseFor (1), d.m1init = 0.3f, d.m1time = 0.35f, d.m1sus = 0.1f, d.octave = -1;
+        b.push_back (make ("Deep Rubber", "Bass", { "deep house", "bass", "round" }, d));
+    }
     return b;
 }
 } // namespace lynx::banks

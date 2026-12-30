@@ -2,7 +2,7 @@
 
 // Session Drummer (Scattah Studio 0.8): Scattah's drum kits and the player behind them.
 //
-// The sounds: twelve kits of sixteen pads, all synthesized here (no samples from anywhere) at the project's own sample
+// The sounds: twenty-two kits of sixteen pads, all synthesized here (no samples from anywhere) at the project's own sample
 // rate, in stereo. Every sound is rendered once when a kit is chosen, off the audio thread.
 //
 // The keys: the pads sit where General MIDI has them (kick C2 = 36, snare D2 = 38, clap 39, closed hat 42, open hat 46,
@@ -38,7 +38,7 @@ enum Index
 };
 }
 constexpr int paramCount = p::count;
-constexpr int kitCount = 12, padCount = 16;
+constexpr int kitCount = 22, padCount = 16;
 constexpr int bassKey = 60; // from here up, the kit's 808 in tune
 
 const char* kitName (int kit) noexcept;     // "Phonk"

@@ -151,7 +151,7 @@ TEST (parity190mg_voc_lynx_tune_waves_law_is_hidden_and_keeps_the_lows_dry)
 {
     using namespace lynx;
     namespace t = lynxtune;
-    CHECK ((int) effectInfo (EffectKind::lynxTune).params.size() == t::count && t::wavesLaw == t::count);
+    CHECK ((int) effectInfo (EffectKind::lynxTune).params.size() == t::count && t::wavesLaw == t::breathiness + 1); // (Scattah 0.9: harmonies after it)
     auto s = makeEffectSlot (EffectKind::lynxTune);
     CHECK (s.params[t::wavesLaw] == 0.0f && savedEffectParamCount (s) == (std::size_t) t::count);
     PluginIdentity id;

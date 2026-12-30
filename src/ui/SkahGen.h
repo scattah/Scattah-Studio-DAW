@@ -31,6 +31,7 @@ public:
         std::function<void (const juce::String&)> activity; // a step ("Composing the song")
         std::function<void (const juce::String&)> status;   // the status line ("Composing the song... 34%")
         std::function<void (bool ok)> done;                 // finished, failed or cancelled (the reason was said)
+        std::function<void (const juce::File&)> made = {};  // 0.9: a song landed in the library only (Sk@H Studio)
     };
 
     MusicGen (AudioEngine&, Callbacks);
@@ -49,7 +50,17 @@ public:
     // at the sample's tempo and key, on a new track from bar 1 (the sample's own clip is muted). With `stems` the song
     // is then split into stems on their own tracks (vocals, drums, bass, other), ready to mix.
     void sampleToSong (int clipIndex, acegen::SampleSongRequest, bool stems);
-    // Stops the running job (the child process is ended at once).
+    // --- Scattah Studio 0.9, Sk@H Studio: songs that go to the library, not into the project. One is made at a time;
+    // asked for more, they wait their turn (`waiting`). `made` tells of each as it is ready.
+    void create (acegen::SongRequest);                                    // 1 to 4 takes; no tempo given: the engine picks
+    void edit (const juce::File& song, acegen::EditRequest, bool extend, const juce::String& wholeLyrics); // a part made again, or the song goes on
+    void remix (const juce::File& song, acegen::RemixRequest);            // the whole song in another style
+    // Words for a description, in about a minute. `ready` gets the lyrics, or what went wrong.
+    void writeLyrics (acegen::SongRequest, std::function<void (const juce::String& lyrics, const juce::String& error)> ready);
+    int waiting() const;
+    double progress() const;      // 0..1 of the running job
+    juce::String doing() const;   // "Composing the song", "" when idle
+    // Stops the running job (the child process is ended at once) and forgets those waiting.
     void cancel();
 
     // Where the programs are, and whether the engine can run here

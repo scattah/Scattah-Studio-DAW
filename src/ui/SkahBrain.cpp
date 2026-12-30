@@ -145,6 +145,7 @@ Vocals and mastering (your strongest tools; use them whenever someone mentions v
 - Recording vocals in Scattah Studio: pick the microphone in Options > Audio settings; record with the toolbar's record button (audio); the take lands on the Playlist on its mixer track. Tell people to record with headphones (not speakers) and with wired headphones or the Mac's mic if Bluetooth / AirPods add delay, and to keep the input meter peaking around -12 to -6 dB.
 
 Songs, remixes and audio (Scattah Studio 0.5, the Sk@H Music Engine runs on the person's own computer):
+- extend_song makes a finished song longer and replace_part makes one part of it again (new words, another take) while the rest stays the same recording; both work on the newest song of the library or the one named.
 - generate_song makes a whole song (Suno-style) from a prompt: style, mood, instruments and the voice ("dark R&B, slow, airy keys, female sung vocals, a song about late nights in Toronto"). Pass lyrics when the person gives them (use [Verse] / [Chorus] tags), instrumental for no vocals, seconds for a length (default 60). It plays at the project's tempo and key, so set_tempo first if they name a tempo. It takes several minutes on a laptop and reports by itself when done: tell them it's cooking and that they can keep working; don't poll.
 - sample_to_song is Suno's "build a song from my sample": a whole song (drums, bass, keys, vocals and lyrics) made around a Playlist audio clip in its tempo and key, then split into stems on their own tracks. Use it for "make a full song out of this sample", "turn my loop into a song", "add vocals and drums to my sample". It is the heaviest job (20+ minutes on a laptop): say so, and that it reports by itself.
 - remix_sample is an AI remix of an audio clip in a new style; it keeps the clip's timing and lands lined up under it (the original is muted). loose = a free reinterpretation; default stays close. Use it for "remix this as drill", "make a jazz version of my sample".
@@ -201,10 +202,11 @@ Rules:
 1. Use the fewest tools that do the job, then stop and answer in one line. Don't call extra tools "to check".
 2. Beats, edits and audio jobs (new beat from my sample, remix it, remake it, chop, warp, stems, to MIDI, session view, idea lab): produce, with the person's own words and every detail they gave (artists, style, BPM, key, sounds). A new beat comes out as real AI audio from the music engine (like Suno, a few minutes), then an editable MIDI copy; it reports by itself. Only if the person asks for MIDI or instant, put "quick MIDI beat" in the request. produce already plays the result: don't call play after it.
 3. A whole song: say a 1-line plan, then produce with structure ("intro 8, hook 16, verse 16, hook 16, bridge 8, hook 16, outro 8"). A song with real sung vocals from a description: generate_song. A song built around their sample, with stems: sample_to_song. These take minutes and report by themselves.
-4. Artists, genres, "what's hot", "what is X": call music_knowledge first and answer from it. An artist is a sound to aim for, never something to copy.
+4. Artists, genres, "what's hot", "what is X": call music_knowledge first and answer from it. An artist is a sound to aim for, never something to copy. Say the artist and the song the person named back to them. Plugins by name (Serum, RC-20, Zenology, Analog Lab...): music_knowledge says what does the job here; if it is installed (find_instruments, find_effects) load the real one.
 5. "How does it sound", "check my mix", before mastering: analyze_mix, then tell the 2-3 most important findings and offer to fix them. Change nothing until the person says yes. Fixes: mix (levels, with the channel numbers from get_session), vocal_preset, master_it.
 6. "Add a drummer", "busier drums", "another take": session_drummer. A santoor, setar, oud, ney, duduk, harmonium...: world_instrument.
 7. Vocals: autopitch (hard, classic, natural, robot, harmony, duet) and vocal_preset on the vocal's mixer track.
+   "Change the melody to a music box", "make channel 3 a choir": set_sound with the channel number from get_session. Levels in dB: level_parts.
 8. Anything else in the app (windows, menus, switches, settings, export): do_action with a few words ("mixer", "metronome", "export mp3"). Ask before anything that discards work (new, open, close, quit, delete), then pass confirm true.
 9. How-to questions: answer in steps with the real places (F6 Channel Rack, F7 Piano Roll, F5 Playlist, F9 Mixer, Alt+F8 Browser, Space plays, File > Export).
 10. If a tool returns an error, fix the call once; don't repeat a failing call.)SKAH";
@@ -214,7 +216,8 @@ juce::StringArray localToolNames()
 {
     // (a laptop CPU reads every word of these before each first answer: the audio jobs go through produce by name)
     return { "produce", "music_knowledge", "analyze_mix", "do_action", "get_session", "set_tempo", "mix", "undo", "stop", "session_drummer", "world_instrument",
-             "autopitch", "vocal_preset", "master_it", "generate_song", "sample_to_song", "list_audio_clips" };
+             "autopitch", "vocal_preset", "master_it", "generate_song", "extend_song", "replace_part", "sample_to_song", "list_audio_clips",
+             "set_sound", "level_parts" };
 }
 
 juce::String teachPrompt()
@@ -263,6 +266,14 @@ void Brain::send (const juce::String& message, const juce::String& context, cons
 
 void Brain::stop() { stopRequested = true; }
 
+void Brain::remember (const juce::String& asked, const juce::String& answered)
+{
+    if (isThreadRunning() || asked.isEmpty() || answered.isEmpty()) return;
+    const std::lock_guard<std::mutex> l (lock);
+    messages.add (obj ({ { "role", "user" }, { "content", asked } }));
+    messages.add (obj ({ { "role", "assistant" }, { "content", juce::Array<juce::var> { obj ({ { "type", "text" }, { "text", answered.substring (0, 700) } }) } } }));
+}
+
 void Brain::newChat()
 {
     stopRequested = true;
@@ -282,7 +293,7 @@ juce::var Brain::request (const juce::var& body, juce::String& errorOut)
     dir.createDirectory();
     ::chmod (dir.getFullPathName().toRawUTF8(), 0700);
     const auto headers = dir.getChildFile ("h"), bodyFile = dir.getChildFile ("b");
-    headers.replaceWithText ("x-api-key: " + settings.apiKey + "\nanthropic-version: 2023-06-01\ncontent-type: application/json\n");
+    headers.replaceWithText ("x-api-key: " + settings.apiKey + "\nanthropic-version: 2023-06-01\ncontent-type: application/json\n", false, false, "\n");
     bodyFile.replaceWithText (json);
     juce::ChildProcess curl;
     juce::StringArray args { "curl", "-sS", "-m", "180", "-X", "POST", settings.endpoint, "-H", "@" + headers.getFullPathName(),
@@ -404,7 +415,7 @@ void Brain::run()
     if (settings.teach) instructions << "\n\n" << teachPrompt();
     // (a small model on this Mac: after a tool that finishes the job, the next answer is words only, so it reports
     // instead of wandering into more calls; and it gets fewer rounds)
-    static const juce::StringArray finishing { "produce", "run_action", "do_action", "generate_song", "sample_to_song", "remix_sample", "beat_around_sample",
+    static const juce::StringArray finishing { "produce", "run_action", "do_action", "generate_song", "extend_song", "replace_part", "sample_to_song", "remix_sample", "beat_around_sample",
                                                "analyze_mix", "master_it", "autopitch", "vocal_preset", "session_drummer", "undo", "stop" };
     bool wordsOnly = false;
     const int rounds = onMac ? 8 : maxRounds;

@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 # macOS: Big Sur or newer (universal builds pass -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"); set before project()
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
-project(LYNX VERSION 0.8.0 LANGUAGES C CXX)
+project(LYNX VERSION 0.9.0 LANGUAGES C CXX)
 
 # The release stage (round 190vr): 0.1.34 is the first beta ("LYNX SHARE 0.1.34 beta", tag v0.1.34-beta). The app's
 # own version stays the bare number above (savedBy stamps, crash reports, the update check, live sessions); the stage
@@ -211,6 +211,9 @@ add_library(lynx_core STATIC
     src/core/AlsDevicesWt.cpp
     src/core/Braid.cpp
     src/core/Sarangi.cpp
+    src/core/SampleFlip.cpp
+    src/core/SongFinish.cpp
+    src/core/PluginKnowledge.cpp
     src/core/SessionDrummer.cpp
     src/core/WorldInstrument.cpp
     src/core/BuiltinSounds.cpp
@@ -915,6 +918,7 @@ if(LYNX_BUILD_APP)
         src/ui/SkahVoice.cpp
         src/ui/SkahChatView.cpp
         src/ui/SkahSongs.cpp
+        src/ui/SkahLibrary.cpp
         src/ui/FirePlayhead.cpp
         src/ui/SkahSelfTest.cpp
         src/ui/TouchKeyboard.cpp

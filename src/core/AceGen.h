@@ -56,6 +56,12 @@ struct SongRequest
     std::string language;          // "en"...; empty: detected
     std::int64_t seed = -1;        // -1: random
     Quality quality = Quality::high;
+    // Scattah Studio 0.9, Sk@H Studio
+    std::string exclude;           // styles and sounds to keep out ("autotune, guitar"): the songwriter steers away from them
+    double weirdness = 0.5;        // 0 safe .. 1 wild: how freely the songwriter picks (0.5: the engine's own setting)
+    double styleInfluence = 0.5;   // 0 loose .. 1 strict: how closely it follows the style (0.5: the engine's own setting)
+    std::string title;             // its name in the library; empty: from its words
+    int takes = 1;                 // how many different songs from this one request (1..4)
 };
 
 struct RemixRequest
@@ -65,9 +71,47 @@ struct RemixRequest
                                    // false: a free reinterpretation (cover)
     double strength = 0.5;         // how much of the source the model follows (0..1)
     bool keepVocals = false;       // false: "[Instrumental]"
+    std::string lyrics;            // with keepVocals: the words to sing (0.9)
     std::int64_t seed = -1;
     Quality quality = Quality::high;
 };
+
+// Scattah Studio 0.9, editing a song that is already there: a part of it is made again (new words, another sound) or it
+// goes on past its end. ACE-Step's "repaint" task: the engine hears the whole song and writes only the region.
+struct EditRequest
+{
+    std::string caption;           // the song's style (or a new one for this part)
+    std::string lyrics;            // the words of this part; empty: no words given, instrumental: "[Instrumental]"
+    bool instrumental = false;
+    double start = 0.0;            // seconds into the song
+    double end = 0.0;              // past the song's length: it is extended to there
+    double songSeconds = 0.0;      // the song's length
+    double bpm = 0.0;
+    std::string key;
+    std::int64_t seed = -1;
+    Quality quality = Quality::high;
+};
+std::string editJson (const EditRequest&);
+// Seconds snapped to the nearest bar (bpm 0: unchanged)
+double toBar (double seconds, double bpm, int beatsPerBar = 4);
+// A region that is fit to be made again: inside the song (or going on past its end when `extend`), 2 s at least, on bars
+// when the tempo is known, and never longer than the engine's 600 s in all
+void fitRegion (EditRequest&, bool extend, int beatsPerBar = 4);
+// The song outside the region stays the original recording, sample for sample; the engine's audio comes in and goes out
+// over `fade` frames at the region's edges. `original` and `made` are one channel each at the same rate.
+std::vector<float> splice (const std::vector<float>& original, const std::vector<float>& made, std::int64_t from, std::int64_t to, std::int64_t fade);
+
+// Words only, quickly: the songwriter writes lyrics (and picks a tempo and key) for a description, no audio
+std::string lyricsJson (const SongRequest&);
+
+// The parts of a song's lyrics by their [Verse] / [Chorus] tags, spread over its length by their number of lines
+struct Section
+{
+    std::string name;              // "Verse 1", "Chorus"
+    std::string words;             // without the tag
+    double start = 0.0, end = 0.0; // seconds (an estimate)
+};
+std::vector<Section> sections (const std::string& lyrics, double seconds, double bpm = 0.0);
 
 // Scattah Studio 0.6, sample to song (Suno's "add instrumental / add vocals"): the sample is looped to the song's
 // length and ACE-Step's "complete" task writes the whole song around it (the sample stays in it), with the songwriter
@@ -110,7 +154,7 @@ std::string keyText (int root, bool minor);
 // --- the programs' output ----------------------------------------------------------------------------------------------
 
 // The file a program writes: ace-lm request.json -> request0.json; ace-synth requestN.json -> requestN0.wav
-std::string lmOutput (const std::string& requestPath);
+std::string lmOutput (const std::string& requestPath, int take = 0);
 std::string synthOutput (const std::string& requestPath, bool wav = true);
 
 // Progress over a whole job read from the programs' stderr lines. A song runs the language model (writing lyrics, then
@@ -136,6 +180,9 @@ private:
     std::string error;
     void set (double v, const std::string& l);
 };
+
+// A title for a song: the first short line of its chorus (or its first line) in title case; no words: from the caption's own words
+std::string songTitle (const std::string& lyrics, const std::string& caption);
 
 // A friendly caption for a request ("dark trap at 140 BPM"), for clip names
 std::string clipName (const std::string& caption, std::size_t maxChars = 28);

@@ -1228,7 +1228,7 @@ Layout lynxTune()
     Layout l;
     l.width = 800;
     l.height = 622;
-    l.pages = { TR_NOOP ("Pitch graph"), TR_NOOP ("Advanced"), TR_NOOP ("Real-time") }; // round 135w: + Real-time
+    l.pages = { TR_NOOP ("Pitch graph"), TR_NOOP ("Advanced"), TR_NOOP ("Real-time"), TR_NOOP ("Harmonies") }; // round 135w: + Real-time; Scattah 0.9: + Harmonies
     auto& v = l.items;
     auto menu = [&v] (float x, float y, float w, const char* param, const char* caption, const char* options, int steps = 0) {
         LayoutItem m;
@@ -1280,8 +1280,24 @@ Layout lynxTune()
     v.push_back (toggle (690, 116, 104, 18, "Learn MIDI", TR_NOOP ("Learn scale")));
     // --- pitch graph / advanced (pages)
     v.push_back (section (0, 336, 800, 142, nullptr, boxed));
-    v.push_back (pageTabs (8, 340, 330, 20, TR_NOOP ("Pitch graph|Advanced|Real-time")));
+    v.push_back (pageTabs (8, 340, 420, 20, TR_NOOP ("Pitch graph|Advanced|Real-time|Harmonies")));
     v.push_back (onPage (display (6, 366, 788, 106, "pitchtrace"), 0));
+    // Scattah Studio 0.9: more voices from yours, in the song's key
+    auto sing = [&v] (LayoutItem i) { v.push_back (onPage (std::move (i), 3)); };
+    {
+        LayoutItem m;
+        m.type = Item::menu;
+        m.x = 14, m.y = 396, m.w = 170, m.h = 26;
+        m.param = "Harmony";
+        m.label = TR_NOOP ("Voices");
+        m.options = TR_NOOP ("Off|Third up|Third down|Thirds|Fifth up|Octave down|Octaves|Three-part|Choir|Doubles");
+        sing (m);
+        sing (label (14, 376, 170, 14, TR_NOOP ("Voices"), alignLeft));
+    }
+    sing (knob (250, 412, 40, "Harmony level", TR_NOOP ("LEVEL"), 450, showValue));
+    sing (knob (340, 412, 40, "Harmony width", TR_NOOP ("WIDTH"), 450, showValue));
+    sing (label (420, 384, 370, 14, TR_NOOP ("Sung by your own voice, on the notes of Key and Scale"), alignLeft | dim));
+    sing (label (420, 404, 370, 14, TR_NOOP ("Choir: a third up and an octave down. Doubles: two more takes"), alignLeft | dim));
     auto adv = [&v] (LayoutItem i) { v.push_back (onPage (std::move (i), 1)); };
     adv (label (14, 368, 300, 16, TR_NOOP ("Create vibrato"), alignLeft));
     {

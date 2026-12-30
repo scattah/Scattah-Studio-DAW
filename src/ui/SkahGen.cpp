@@ -1,17 +1,20 @@
 #include "ui/SkahGen.h"
 #include "ui/SkahHooks.h"
+#include "ui/SkahLibrary.h"
 #include "ui/StemExtract.h"
 
 #include "core/KeyFollow.h"
 #include "core/Offline.h"
 #include "core/ProjectKey.h"
 #include "core/Sha256.h"
+#include "core/SongFinish.h"
 #include "core/TempoDetect.h"
 #include "engine/AudioEngine.h"
 #include "engine/SampleLibrary.h"
 #include "platform/Paths.h"
 
 #include <atomic>
+#include <deque>
 #include <mutex>
 
 namespace lynx::skah
@@ -208,6 +211,14 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
         ~Job() override { if (deleteSource) source.deleteFile(); }
         double seconds = 60.0;
         acegen::Quality quality = acegen::Quality::high;
+        // 0.9, Sk@H Studio
+        bool toLibrary = false;    // the audio is only kept in the library
+        bool isEdit = false, extend = false, isLyrics = false;
+        acegen::EditRequest editReq;
+        juce::File song;           // the library song it is made from
+        std::function<void (const juce::String&, const juce::String&)> lyricsReady;
+        juce::String words;        // isLyrics: what was written
+        std::vector<juce::File> landed; // (under `lock`) takes that are ready, not told yet
         // what came out
         juce::File output, lmJson;
         juce::String error;
@@ -257,6 +268,31 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
             // 2. the programs
             const auto request = work.getChildFile ("request.json");
             juce::String synthRequest;
+            if (isLyrics)
+            {
+                request.replaceWithText (acegen::lyricsJson (songReq));
+                acegen::Progress p (true, seconds);
+                if (! runProgram ("ace-lm", { "--request", request.getFullPathName() }, p)) return;
+                const auto plan = juce::JSON::parse (juce::File (acegen::lmOutput (request.getFullPathName().toStdString())));
+                words = plan["lyrics"].toString().trim();
+                if (words.isEmpty() || words.equalsIgnoreCase ("[instrumental]")) { error = "the songwriter wrote no words"; return; }
+                ok = true;
+                return;
+            }
+            if (isEdit)
+            {
+                if (! editSong (work, request)) return;
+                setPhase ("Done", 1.0);
+                ok = true;
+                return;
+            }
+            if (toLibrary && ! isRemix)
+            {
+                if (! makeTakes (request)) return;
+                setPhase ("Done", 1.0);
+                ok = true;
+                return;
+            }
             if (isSampleSong)
             {
                 // the songwriter plans the song (lyrics, structure, codes), then the base DiT completes the sample into it
@@ -308,6 +344,9 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
             // 3. kept in Music/Scattah Studio/Sk@H (the project refers to it like any sample)
             const auto folder = musicFolder();
             folder.createDirectory();
+            if (threadShouldExit()) return;
+            setPhase ("Mastering", 0.98);
+            finishFile (made);
             const auto name = safeName (juce::String (acegen::clipName (isSampleSong ? sampleReq.caption : isRemix ? remixReq.caption : songReq.caption, 40)))
                               + (isSampleSong ? " (Sk@H sample song)" : isRemix ? " (Sk@H remix)" : " (Sk@H)") + " " + juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S");
             output = folder.getNonexistentChildFile (name, ".wav", false);
@@ -323,9 +362,202 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
                 lmJson.copyFileTo (saved);
                 lmJson = saved;
             }
+            if (toLibrary)
+            {
+                auto s = library::read (output);
+                const auto from = library::read (song);
+                s.title = from.title + " (Remix)";
+                s.styles = juce::String (remixReq.caption);
+                s.lyrics = remixReq.keepVocals ? juce::String (remixReq.lyrics) : juce::String ("[Instrumental]");
+                s.kind = "remix";
+                s.parent = song.getFileName();
+                s.bpm = from.bpm;
+                s.key = from.key;
+                s.made = juce::Time::getCurrentTime();
+                library::save (s);
+                land (output);
+            }
             setPhase ("Done", 1.0);
             ok = true;
         }
+
+        void land (const juce::File& f)
+        {
+            output = f;
+            const std::lock_guard<std::mutex> l (lock);
+            landed.push_back (f);
+        }
+
+        // where a new song of the library is written
+        static juce::File songFile (const juce::String& name, const char* what)
+        {
+            musicFolder().createDirectory();
+            return musicFolder().getNonexistentChildFile (safeName (name) + " (" + what + ") " + juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S"), ".wav", false);
+        }
+
+        // Sk@H Studio's Create: the songwriter writes each take, then each is played and lands as soon as it is ready
+        bool makeTakes (const juce::File& request)
+        {
+            const auto takes = juce::jlimit (1, 4, songReq.takes);
+            songReq.takes = takes;
+            request.replaceWithText (acegen::songJson (songReq));
+            acegen::Progress p (true, seconds);
+            if (! runProgram ("ace-lm", { "--request", request.getFullPathName() }, p)) return false;
+            int made = 0;
+            for (int i = 0; i < takes; ++i)
+            {
+                const juce::File plan (acegen::lmOutput (request.getFullPathName().toStdString(), i));
+                if (! plan.existsAsFile()) continue;
+                acegen::Progress q (true, seconds);
+                q.line ("[LM-Phase2] Step 1, 1 active, 100000 total codes");
+                take = takes > 1 ? i + 1 : 0;
+                if (! runProgram ("ace-synth", { "--request", plan.getFullPathName() }, q)) return made > 0 && ! threadShouldExit();
+                const juce::File audio (acegen::synthOutput (plan.getFullPathName().toStdString()));
+                if (! audio.existsAsFile() || audio.getSize() < 1000) continue;
+                const auto written = juce::JSON::parse (plan);
+                const auto lyrics = written["lyrics"].toString();
+                auto title = juce::String (songReq.title).trim();
+                if (title.isEmpty()) title = juce::String (acegen::songTitle (songReq.instrumental ? std::string() : lyrics.toStdString(), songReq.caption));
+                if (title.isEmpty()) title = "Untitled";
+                if (threadShouldExit()) return made > 0;
+                setPhase ("Mastering", 0.98);
+                finishFile (audio);
+                const auto to = songFile (title, "Sk@H");
+                if (! audio.copyFileTo (to)) { error = "can't write " + to.getFullPathName(); return made > 0; }
+                plan.copyFileTo (to.withFileExtension (".json"));
+                auto s = library::read (to);
+                s.title = title;
+                s.styles = juce::String (songReq.caption); // (what the person asked for, not the engine's longer text)
+                s.kind = "song";
+                s.take = take;
+                s.made = juce::Time::getCurrentTime();
+                library::save (s);
+                land (to);
+                ++made;
+            }
+            if (made == 0) error = "the engine finished without writing the audio";
+            return made > 0;
+        }
+
+        static bool readAudio (const juce::File& f, juce::AudioBuffer<float>& out, double& rate)
+        {
+            juce::AudioFormatManager formats;
+            formats.registerBasicFormats();
+            const std::unique_ptr<juce::AudioFormatReader> r (formats.createReaderFor (f));
+            if (r == nullptr || r->lengthInSamples < 2 || r->lengthInSamples > 48000 * 700) return false;
+            rate = r->sampleRate;
+            out.setSize (2, (int) r->lengthInSamples);
+            return r->read (&out, 0, (int) r->lengthInSamples, 0, true, true);
+        }
+
+        static bool writeAudio (const juce::File& f, const juce::AudioBuffer<float>& b, double rate, int bits)
+        {
+            juce::WavAudioFormat wav;
+            auto stream = std::make_unique<juce::FileOutputStream> (f);
+            if (! stream->openedOk()) return false;
+            stream->setPosition (0);
+            stream->truncate();
+            std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (stream.get(), rate, 2u, bits, {}, 0));
+            if (w == nullptr) return false;
+            stream.release();
+            return w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+        }
+
+        // 0.9: what the engine made, finished like a release (core/SongFinish). When anything goes wrong the file stays as it was.
+        static void finishFile (const juce::File& f)
+        {
+            juce::AudioBuffer<float> b;
+            double rate = 48000.0;
+            if (! readAudio (f, b, rate)) return;
+            const auto n = b.getNumSamples();
+            std::vector<float> l (b.getReadPointer (0), b.getReadPointer (0) + n), r (b.getReadPointer (1), b.getReadPointer (1) + n);
+            songfinish::finish (l, r, rate);
+            if ((int) l.size() != n || (int) r.size() != n) return;
+            b.copyFrom (0, 0, l.data(), n);
+            b.copyFrom (1, 0, r.data(), n);
+            const auto to = f.getSiblingFile (f.getFileNameWithoutExtension() + "-finished.wav");
+            if (writeAudio (to, b, rate, 24)) to.moveFileTo (f);
+            else to.deleteFile();
+        }
+
+        // A part made again, or the song going on. Outside the region the result is the original recording.
+        bool editSong (const juce::File& work, const juce::File& request)
+        {
+            juce::AudioBuffer<float> original;
+            double rate = 48000.0;
+            if (! readAudio (song, original, rate)) { error = "can't read " + song.getFileName(); return false; }
+            if (extend && editReq.start * rate < original.getNumSamples() - 1) // goes on from an earlier point: what follows is dropped
+                original.setSize (2, juce::jmax (2, (int) std::llround (editReq.start * rate)), true);
+            const auto src = work.getChildFile ("song.wav");
+            if (! writeAudio (src, original, rate, 24)) { error = "can't write " + src.getFullPathName(); return false; }
+            request.replaceWithText (acegen::editJson (editReq));
+            acegen::Progress p (false, juce::jmax (editReq.end, editReq.songSeconds));
+            if (! runProgram ("ace-synth", { "--request", request.getFullPathName(), "--src-audio", src.getFullPathName() }, p)) return false;
+            juce::AudioBuffer<float> made;
+            double madeRate = 0.0;
+            if (! readAudio (juce::File (acegen::synthOutput (request.getFullPathName().toStdString())), made, madeRate))
+            {
+                error = "the engine finished without writing the audio";
+                return false;
+            }
+            if (std::abs (madeRate - rate) > 0.5) // (songs that came from elsewhere: brought to the engine's rate)
+            {
+                const auto ratio = rate / madeRate;
+                juce::AudioBuffer<float> at (2, (int) std::floor (original.getNumSamples() / ratio));
+                for (int ch = 0; ch < 2; ++ch)
+                {
+                    juce::LagrangeInterpolator in;
+                    in.process (ratio, original.getReadPointer (ch), at.getWritePointer (ch), at.getNumSamples(), original.getNumSamples(), 0);
+                }
+                original = std::move (at);
+                rate = madeRate;
+            }
+            // the engine evens out its level over the whole song: the part comes back at the level of what stays around it
+            const auto from = (juce::int64) std::llround (editReq.start * rate), to = (juce::int64) std::llround (editReq.end * rate);
+            const auto common = juce::jmin (original.getNumSamples(), made.getNumSamples());
+            double a = 0.0, b = 0.0;
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < common; i += 3)
+                    if (i < from || i >= to)
+                    {
+                        a += juce::square ((double) original.getSample (ch, i));
+                        b += juce::square ((double) made.getSample (ch, i));
+                    }
+            if (a > 1.0e-3 && b > 1.0e-3) made.applyGain ((float) juce::jlimit (0.5, 2.0, std::sqrt (a / b)));
+            juce::AudioBuffer<float> out;
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                const std::vector<float> o (original.getReadPointer (ch), original.getReadPointer (ch) + original.getNumSamples()),
+                    m (made.getReadPointer (ch), made.getReadPointer (ch) + made.getNumSamples());
+                const auto x = acegen::splice (o, m, from, to, (std::int64_t) (0.045 * rate));
+                if (ch == 0) out.setSize (2, (int) x.size());
+                out.copyFrom (ch, 0, x.data(), (int) x.size());
+            }
+            const auto peak = out.getMagnitude (0, out.getNumSamples());
+            if (peak > 1.0f) // (only the new part can be over: it is held, the original isn't touched)
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < out.getNumSamples(); ++i) out.setSample (ch, i, juce::jlimit (-1.0f, 1.0f, out.getSample (ch, i)));
+            const auto was = library::read (song);
+            const auto to2 = songFile (was.title, extend ? "Sk@H extended" : "Sk@H edit");
+            if (! writeAudio (to2, out, rate, 24)) { error = "can't write " + to2.getFullPathName(); return false; }
+            auto s = was;
+            s.file = to2;
+            s.title = was.title;
+            for (const auto* tail : { " (Extended)", " (Edit)" })
+                if (s.title.endsWith (tail)) s.title = s.title.dropLastCharacters ((int) juce::String (tail).length());
+            s.title << (extend ? " (Extended)" : " (Edit)");
+            s.kind = extend ? "extended" : "edit";
+            s.parent = song.getFileName();
+            s.favourite = false;
+            s.take = 0;
+            s.lyrics = songLyrics;
+            s.made = juce::Time::getCurrentTime();
+            library::save (s);
+            land (to2);
+            return true;
+        }
+        int take = 0;
+        juce::String songLyrics; // the whole song's words after the edit
 
         bool runProgram (const char* name, juce::StringArray args, acegen::Progress& p)
         {
@@ -456,6 +688,8 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
     };
 
     std::unique_ptr<Job> job;
+    std::deque<std::function<void()>> queue; // 0.9: Sk@H Studio's songs that wait
+    bool asking = false;   // the download question is open
     int sourceClip = -1;   // remix: the clip it replaces
     juce::String lastPhase;
     int lastPercent = -1;
@@ -514,10 +748,13 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
                           + (q == acegen::Quality::fast ? "a few minutes" : q == acegen::Quality::high ? "around 5 to 15 minutes" : "15 minutes or more")
                           + "; you can keep working while it cooks. (Change the quality in Sk@H's Settings, or say \"fast quality\" / \"best quality\".)";
         std::weak_ptr<Impl> weak = shared_from_this();
+        asking = true;
         juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "Sk@H music engine", text, "Download", "Not now", nullptr,
                                             juce::ModalCallbackFunction::create ([weak, go] (int result) {
                                                 auto self = weak.lock();
                                                 if (self == nullptr) return;
+                                                self->asking = false;
+                                                if (result != 1) self->queue.clear();
                                                 if (result == 1) go();
                                                 else
                                                 {
@@ -737,9 +974,27 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
             lastPercent = percent;
             if (cb.status) cb.status (phase + "... " + juce::String (percent) + "%");
         }
+        tellLanded();
         if (job->isThreadRunning()) return;
+        tellLanded(); // (one that landed between)
         stopTimer();
         auto finished = std::move (job);
+        // the next one that waits starts once this one has been told of
+        struct Next { Impl& self; ~Next() { self.startNext(); } } next { *this };
+        if (finished->isLyrics)
+        {
+            if (cb.status) cb.status ({});
+            if (finished->lyricsReady) finished->lyricsReady (finished->words, finished->threadShouldExit() ? juce::String ("Stopped") : finished->error);
+            return;
+        }
+        if (finished->toLibrary && finished->ok)
+        {
+            if (cb.status) cb.status ({});
+            say (finished->isEdit ? juce::String (finished->extend ? "Your song goes on now" : "That part is new") + ". The version is in your library; the one before is still there."
+                                  : juce::String ("Your song is in the library (Songs). \"Add to project\" puts it on the Playlist."));
+            if (cb.done) cb.done (true);
+            return;
+        }
         if (finished->threadShouldExit())
         {
             if (cb.status) cb.status ({});
@@ -754,6 +1009,116 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
             return;
         }
         land (*finished);
+    }
+
+    void tellLanded()
+    {
+        std::vector<juce::File> files;
+        {
+            const std::lock_guard<std::mutex> l (job->lock);
+            files.swap (job->landed);
+        }
+        for (const auto& f : files)
+            if (cb.made) cb.made (f);
+    }
+
+    void startNext()
+    {
+        if (queue.empty() || job != nullptr || asking) return;
+        auto go = std::move (queue.front());
+        queue.pop_front();
+        std::weak_ptr<Impl> weak = shared_from_this();
+        juce::MessageManager::callAsync ([weak, go] { if (const auto self = weak.lock()) go(); });
+    }
+
+    // Sk@H Studio's jobs: started now, or when the ones before are done
+    void studio (std::function<void()> go)
+    {
+        if (job != nullptr || asking) queue.push_back (std::move (go));
+        else go();
+    }
+
+    void create (acegen::SongRequest r)
+    {
+        studio ([this, r]() mutable {
+            if (! preflight()) { if (cb.done) cb.done (false); return; }
+            if (r.seconds > 0.0 && r.bpm > 0.0) r.seconds = acegen::wholeBars (r.seconds, r.bpm, 4);
+            withConsent ([this, r] {
+                auto j = std::make_unique<Job>();
+                j->quality = quality();
+                j->songReq = r;
+                j->songReq.quality = j->quality;
+                j->seconds = r.seconds > 0.0 ? r.seconds : 150.0;
+                j->toLibrary = true;
+                start (std::move (j));
+            });
+        });
+    }
+
+    void edit (const juce::File& f, acegen::EditRequest r, bool extend, juce::String wholeLyrics)
+    {
+        studio ([this, f, r, extend, wholeLyrics]() mutable {
+            if (! preflight()) { if (cb.done) cb.done (false); return; }
+            const auto s = library::read (f);
+            if (s.seconds < 1.0) { say ("I can't read that song's file (" + f.getFullPathName() + ")."); if (cb.done) cb.done (false); return; }
+            r.songSeconds = s.seconds;
+            if (r.bpm <= 0.0) r.bpm = s.bpm;
+            if (r.key.empty()) r.key = s.key.toStdString();
+            acegen::fitRegion (r, extend);
+            withConsent ([this, f, r, extend, wholeLyrics] {
+                auto j = std::make_unique<Job>();
+                j->quality = quality();
+                j->isEdit = true;
+                j->extend = extend;
+                j->editReq = r;
+                j->editReq.quality = j->quality;
+                j->song = f;
+                j->songLyrics = wholeLyrics;
+                j->toLibrary = true;
+                j->seconds = juce::jmax (r.end, r.songSeconds);
+                start (std::move (j));
+            });
+        });
+    }
+
+    void remixSong (const juce::File& f, acegen::RemixRequest r)
+    {
+        studio ([this, f, r] {
+            if (! preflight()) { if (cb.done) cb.done (false); return; }
+            const auto s = library::read (f);
+            if (s.seconds < 1.0) { say ("I can't read that song's file (" + f.getFullPathName() + ")."); if (cb.done) cb.done (false); return; }
+            withConsent ([this, f, r, s] {
+                auto j = std::make_unique<Job>();
+                j->quality = quality();
+                j->isRemix = true;
+                j->remixReq = r;
+                j->remixReq.quality = j->quality;
+                j->source = f;
+                j->song = f;
+                j->toLibrary = true;
+                j->seconds = s.seconds;
+                start (std::move (j));
+            });
+        });
+    }
+
+    void writeLyrics (acegen::SongRequest r, std::function<void (const juce::String&, const juce::String&)> ready)
+    {
+        if (job != nullptr || asking)
+        {
+            ready ({}, "Sk@H is making a song right now; it writes one thing at a time");
+            return;
+        }
+        if (! preflight()) { ready ({}, "Sk@H's music engine isn't ready"); return; }
+        withConsent ([this, r, ready] {
+            auto j = std::make_unique<Job>();
+            j->quality = quality();
+            j->isLyrics = true;
+            j->songReq = r;
+            j->songReq.quality = j->quality;
+            j->lyricsReady = ready;
+            start (std::move (j));
+        });
     }
 
     // the audio on the Playlist (message thread)
@@ -877,6 +1242,7 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
 
     void cancel()
     {
+        queue.clear();
         if (job == nullptr) return;
         job->stopNow();
         say ("Stopped. Nothing was added.");
@@ -901,6 +1267,18 @@ void MusicGen::remixFile (const juce::File& f, acegen::RemixRequest r)
     impl->remixClip (clip, std::move (r));
 }
 void MusicGen::cancel() { impl->cancel(); }
+void MusicGen::create (acegen::SongRequest r) { impl->create (std::move (r)); }
+void MusicGen::edit (const juce::File& f, acegen::EditRequest r, bool extend, const juce::String& lyrics) { impl->edit (f, std::move (r), extend, lyrics); }
+void MusicGen::remix (const juce::File& f, acegen::RemixRequest r) { impl->remixSong (f, std::move (r)); }
+void MusicGen::writeLyrics (acegen::SongRequest r, std::function<void (const juce::String&, const juce::String&)> ready) { impl->writeLyrics (std::move (r), std::move (ready)); }
+int MusicGen::waiting() const { return (int) impl->queue.size(); }
+double MusicGen::progress() const { return impl->job != nullptr ? impl->job->progress.load() : 0.0; }
+juce::String MusicGen::doing() const
+{
+    if (impl->job == nullptr) return {};
+    const std::lock_guard<std::mutex> l (impl->job->lock);
+    return impl->job->phase;
+}
 void MusicGen::sampleToSong (int clipIndex, acegen::SampleSongRequest r, bool stems) { impl->sampleToSong (clipIndex, std::move (r), stems); }
 } // namespace lynx::skah
 

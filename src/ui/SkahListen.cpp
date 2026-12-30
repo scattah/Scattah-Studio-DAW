@@ -53,12 +53,26 @@ bool readFile (const juce::File& f, Audio& out, double& rate)
 
 bool listening() { return busy.load(); }
 
-void listenToMix (AudioEngine& engine, bool pattern, std::function<void (juce::var, juce::String)> done)
+void listenToMix (AudioEngine& engine, bool pattern, std::function<void (juce::var, juce::String)> done, int bars)
 {
     auto fail = [&done] (const juce::String& why) { if (done) done (obj ({ { "error", why } }), "I couldn't listen to the mix: " + why + "."); };
     if (busy.exchange (true)) return fail ("I'm already listening to it");
 
-    const auto& song = engine.getSong();
+    auto song = engine.getSong();
+    if (bars > 0 && ! song.playlist.empty())
+    {
+        // the first bars alone (an intro, a hook and the start of a verse say what a beat needs): a third of the time
+        auto from = song.playlist.front().start;
+        for (const auto& c : song.playlist)
+            if (! c.muted) from = std::min (from, c.start);
+        const auto to = from + (std::int64_t) bars * std::max<std::int64_t> (1, song.barTicks());
+        for (auto i = (int) song.playlist.size() - 1; i >= 0; --i)
+        {
+            auto& c = song.playlist[(std::size_t) i];
+            if (c.start >= to) song.playlist.erase (song.playlist.begin() + i);
+            else if (c.start + c.length > to) c.length = to - c.start;
+        }
+    }
     bool anyClip = false;
     for (const auto& c : song.playlist) anyClip = anyClip || c.kind == ClipKind::pattern || c.kind == ClipKind::audio;
     exportopts::Options o;
@@ -86,7 +100,7 @@ void listenToMix (AudioEngine& engine, bool pattern, std::function<void (juce::v
     }
     const bool usedPattern = o.range == exportopts::Range::pattern;
 
-    juce::Thread::launch ([plan, folder, done, usedPattern] {
+    juce::Thread::launch (juce::Thread::Priority::low, [plan, folder, done, usedPattern] {
         std::vector<char> made (plan->items.size(), 0);
         runStemExport (
             *plan, [] (std::function<void()> f) { juce::MessageManager::callAsync (std::move (f)); }, [] { return false; }, [] (double) {},

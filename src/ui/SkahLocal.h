@@ -13,6 +13,8 @@
 #include <map>
 #include <memory>
 
+namespace lynx::plugins { struct Known; }
+
 namespace lynx::skah
 {
 // What a flip of a sample left in the session (ui/SkahFlip.h), for the chat's remix commands
@@ -58,6 +60,8 @@ public:
     // Scattah Studio 0.6: listen to the mix (ui/SkahListen: the tool result and a report for the chat, later), and teach
     // mode (after each build, how to do it by hand and why it works; `teachChanged` saves the switch)
     std::function<void (std::function<void (juce::var result, juce::String text)>)> listenMix;
+    // 0.9: the same, of the beat's first bars only: how Sk@H balances what it just made
+    std::function<void (std::function<void (juce::var result, juce::String text)>)> hearBeat;
     bool teach = false;
     std::function<void (bool)> teachChanged;
 
@@ -72,6 +76,9 @@ public:
     ~LocalBrain() override;
 
     void send (const juce::String& message);
+    // 0.9: does it at once when it is a plain request these rules know well (a beat in a named style, a sound, an effect, a level,
+    // play, undo...); false: nothing was done or said, the AI brain should think about it
+    bool sendIfSure (const juce::String& message);
     void stop();
     void newChat();
     bool busy() const noexcept { return ! steps.empty() || waitingAsync; }
@@ -89,6 +96,8 @@ public:
     // the audio clip "it" means from now on (a song or remix the music engine just made)
     void setFocusClip (int clip);
 
+    int flipSeed = 0; // the next flip of a sample (another number: another flip)
+
     // (tests) every queued step runs at once instead of one per timer tick
     bool runImmediately = false;
 
@@ -105,6 +114,7 @@ private:
     };
     std::deque<Step> steps;
     bool stopRequested = false;
+    bool trying = false, notSure = false; // (sendIfSure)
     bool handling = false; // inside send(): send() starts the queued steps itself
     bool planThisTurn = false;
     bool midiOnlyThisTurn = false; // "midi beat", "quick beat": the instant builder, not the music engine
@@ -113,6 +123,10 @@ private:
     bool waitingAsync = false; // a turn waiting for a long job (listening to the mix): it ends when the job reports
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);
     bool handleProducerTools (const juce::String& message, const juce::String& n); // 0.6: plans, listening, teach, app actions
+    bool handleDesk (const juce::String& message, const juce::String& n); // 0.9: sounds, effects, levels, pan on any channel by name
+    int channelNamed (const juce::String& n, const juce::var& session, juce::String& called);
+    bool handlePlugin (const plugins::Known&, const juce::String& n); // a plugin asked for by name
+    void balance();                                                       // 0.9: hears the beat it made and sets its levels
     bool runAppAction (const juce::String& n);
     juce::String lesson() const;
 

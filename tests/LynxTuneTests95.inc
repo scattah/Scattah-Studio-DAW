@@ -573,6 +573,7 @@ TEST (lynx_tune_editor_layout_round95)
         if (item.type == lynx::plugui::Item::menu && item.param != nullptr && std::string (item.param) == "Scale")
             placed[(std::size_t) lynx::lynxtune::moreScales] = true;
     }
+    placed[(std::size_t) lynx::lynxtune::wavesLaw] = true; // (Scattah 0.9: in the list, never on the panel: only the Waves translator sets it)
     CHECK (inside);
     CHECK (std::all_of (placed.begin(), placed.end(), [] (bool b) { return b; }));
 }

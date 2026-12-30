@@ -144,6 +144,21 @@ std::pair<int, int> twoInts (const std::string& s, const char* marker)
 }
 } // namespace
 
+namespace
+{
+// Sk@H Studio's three controls over the songwriter; in the middle they are the engine's own settings, so nothing is written
+void songwriterSettings (std::ostringstream& o, const SongRequest& r)
+{
+    const auto w = std::clamp (r.weirdness, 0.0, 1.0), s = std::clamp (r.styleInfluence, 0.0, 1.0);
+    if (std::abs (w - 0.5) > 0.01)
+        o << ",\n  \"lm_temperature\": " << number (w < 0.5 ? 0.6 + 0.5 * w : 0.85 + 0.6 * (w - 0.5)) // 0.60 .. 0.85 .. 1.15
+          << ",\n  \"lm_top_p\": " << number (w < 0.5 ? 0.8 + 0.2 * w : 0.9 + 0.16 * (w - 0.5));      // 0.80 .. 0.90 .. 0.98
+    if (std::abs (s - 0.5) > 0.01)
+        o << ",\n  \"lm_cfg_scale\": " << number (s < 0.5 ? 1.2 + 1.6 * s : 2.0 + 3.0 * (s - 0.5));    // 1.2 .. 2.0 .. 3.5
+    if (! trim (r.exclude).empty()) o << ",\n  \"lm_negative_prompt\": " << quote (trim (r.exclude));
+}
+} // namespace
+
 std::string songJson (const SongRequest& r)
 {
     std::ostringstream o;
@@ -155,12 +170,147 @@ std::string songJson (const SongRequest& r)
     if (! trim (r.key).empty()) o << ",\n  \"keyscale\": " << quote (trim (r.key));
     o << ",\n  \"timesignature\": \"4\"";
     if (! trim (r.language).empty()) o << ",\n  \"vocal_language\": " << quote (trim (r.language));
+    songwriterSettings (o, r);
+    if (r.takes > 1) o << ",\n  \"lm_batch_size\": " << std::clamp (r.takes, 1, 4);
     o << ",\n  \"seed\": " << r.seed;
     o << ",\n  \"output_format\": \"wav16\"";
     o << ",\n  \"lm_model\": " << quote (lmFile (r.quality));
     o << ",\n  \"synth_model\": " << quote (ditFile (r.quality));
     o << "\n}\n";
     return o.str();
+}
+
+std::string lyricsJson (const SongRequest& r)
+{
+    std::ostringstream o;
+    o << "{\n  \"lm_mode\": \"inspire\"";
+    o << ",\n  \"caption\": " << quote (trim (r.caption));
+    o << ",\n  \"lyrics\": \"\"";
+    if (r.bpm > 0.0) o << ",\n  \"bpm\": " << (int) std::lround (std::clamp (r.bpm, 30.0, 300.0));
+    if (r.seconds > 0.0) o << ",\n  \"duration\": " << number (std::clamp (r.seconds, 10.0, 600.0));
+    if (! trim (r.key).empty()) o << ",\n  \"keyscale\": " << quote (trim (r.key));
+    if (! trim (r.language).empty()) o << ",\n  \"vocal_language\": " << quote (trim (r.language));
+    songwriterSettings (o, r);
+    o << ",\n  \"lm_model\": " << quote (lmFile (r.quality));
+    o << "\n}\n";
+    return o.str();
+}
+
+double toBar (double seconds, double bpm, int beatsPerBar)
+{
+    if (! (bpm > 0.0)) return seconds;
+    const auto bar = 60.0 / bpm * std::max (1, beatsPerBar);
+    return std::round (seconds / bar) * bar;
+}
+
+void fitRegion (EditRequest& r, bool extend, int beatsPerBar)
+{
+    const auto length = std::clamp (r.songSeconds, 0.0, 600.0);
+    if (r.end < r.start) std::swap (r.start, r.end);
+    if (extend)
+    {
+        r.start = std::clamp (r.start, 0.0, length);
+        r.end = std::clamp (std::max (r.end, r.start + 5.0), r.start, 600.0);
+        return;
+    }
+    r.start = std::clamp (toBar (r.start, r.bpm, beatsPerBar), 0.0, length);
+    r.end = std::clamp (toBar (r.end, r.bpm, beatsPerBar), 0.0, length);
+    const auto least = std::min (length, std::max (2.0, r.bpm > 0.0 ? 60.0 / r.bpm * std::max (1, beatsPerBar) : 2.0));
+    if (r.end - r.start < least)
+    {
+        r.end = std::min (length, r.start + least);
+        r.start = std::max (0.0, r.end - least);
+    }
+}
+
+std::string editJson (const EditRequest& r)
+{
+    std::ostringstream o;
+    o << "{\n  \"task_type\": \"repaint\"";
+    o << ",\n  \"caption\": " << quote (trim (r.caption));
+    o << ",\n  \"lyrics\": " << quote (r.instrumental || trim (r.lyrics).empty() ? std::string ("[Instrumental]") : trim (r.lyrics));
+    if (r.bpm > 0.0) o << ",\n  \"bpm\": " << (int) std::lround (std::clamp (r.bpm, 30.0, 300.0));
+    if (! trim (r.key).empty()) o << ",\n  \"keyscale\": " << quote (trim (r.key));
+    o << ",\n  \"timesignature\": \"4\"";
+    o << ",\n  \"repainting_start\": " << number (r.start);
+    o << ",\n  \"repainting_end\": " << number (r.end);
+    o << ",\n  \"seed\": " << r.seed;
+    o << ",\n  \"output_format\": \"wav16\"";
+    o << ",\n  \"synth_model\": " << quote (ditFile (r.quality));
+    o << "\n}\n";
+    return o.str();
+}
+
+std::vector<float> splice (const std::vector<float>& original, const std::vector<float>& made, std::int64_t from, std::int64_t to, std::int64_t fade)
+{
+    const auto have = (std::int64_t) original.size(), length = (std::int64_t) made.size();
+    from = std::clamp<std::int64_t> (from, 0, std::min (have, length));
+    to = std::clamp<std::int64_t> (to, from, length);
+    // past the end of the original there is only the new audio; else the original's own length is kept
+    const auto total = to >= have ? to : have;
+    std::vector<float> out ((std::size_t) total, 0.0f);
+    fade = std::clamp<std::int64_t> (fade, 1, std::max<std::int64_t> (1, (to - from) / 2));
+    const bool goesOn = to >= have; // (past the original's end: its last moments, which the engine heard and wrote too, blend over)
+    for (std::int64_t i = 0; i < total; ++i)
+    {
+        const auto a = i < have ? original[(std::size_t) i] : 0.0f, b = i < length ? made[(std::size_t) i] : 0.0f;
+        double w = i < from || i >= to ? 0.0 : 1.0; // 0: the original, 1: the new part
+        if (goesOn && from > 0)
+        {
+            if (i >= from - fade && i < from) w = (double) (i - (from - fade)) / (double) fade;
+            out[(std::size_t) i] = w <= 0.0 ? a : w >= 1.0 ? b : (float) (a * (1.0 - w) + b * w);
+            continue;
+        }
+        // a region inside: the fades lie inside it, so nothing outside changes
+        if (w > 0.0)
+        {
+            if (from > 0) w = std::min (w, (double) (i - from) / (double) fade);
+            if (to < have) w = std::min (w, (double) (to - 1 - i) / (double) fade);
+        }
+        out[(std::size_t) i] = w <= 0.0 ? a : w >= 1.0 ? b : (float) (a * std::cos (w * 1.5707963267948966) + b * std::sin (w * 1.5707963267948966));
+    }
+    return out;
+}
+
+std::vector<Section> sections (const std::string& lyrics, double seconds, double bpm)
+{
+    std::vector<Section> out;
+    std::vector<double> weight;
+    std::istringstream in (lyrics);
+    std::string line;
+    while (std::getline (in, line))
+    {
+        line = trim (line);
+        if (line.empty()) continue;
+        if (line.front() == '[' && line.find (']') != std::string::npos)
+        {
+            Section s;
+            s.name = trim (line.substr (1, line.find (']') - 1));
+            if (const auto dash = s.name.find (" - "); dash != std::string::npos) s.name = trim (s.name.substr (0, dash));
+            if (! s.name.empty()) s.name.front() = (char) std::toupper ((unsigned char) s.name.front());
+            out.push_back (s);
+            weight.push_back (0.0);
+            continue;
+        }
+        if (out.empty())
+        {
+            out.push_back ({ "Song", {}, 0.0, 0.0 });
+            weight.push_back (0.0);
+        }
+        auto& words = out.back().words;
+        words += (words.empty() ? "" : "\n") + line;
+        weight.back() += 1.0;
+    }
+    double total = 0.0;
+    for (auto& w : weight) total += (w = std::max (w, 2.0)); // (a part without words, an intro or a break: as long as two lines)
+    double at = 0.0;
+    for (std::size_t i = 0; i < out.size(); ++i)
+    {
+        out[i].start = toBar (at / total * seconds, bpm);
+        at += weight[i];
+        out[i].end = i + 1 == out.size() ? seconds : toBar (at / total * seconds, bpm);
+    }
+    return out;
 }
 
 const char* stemDitFile (Quality q) { return q == Quality::fast ? baseQ4.file : q == Quality::best ? baseXL.file : baseQ8.file; }
@@ -236,7 +386,7 @@ std::string remixJson (const RemixRequest& r)
     std::ostringstream o;
     o << "{\n  \"task_type\": " << quote (r.close ? "cover-nofsq" : "cover");
     o << ",\n  \"caption\": " << quote (trim (r.caption));
-    o << ",\n  \"lyrics\": " << quote (r.keepVocals ? "" : "[Instrumental]");
+    o << ",\n  \"lyrics\": " << quote (r.keepVocals ? trim (r.lyrics) : std::string ("[Instrumental]"));
     // cover-nofsq stays close at 0.2..0.5 (acestep.cpp's notes); cover needs more of the source to keep the song
     const auto s = std::clamp (r.strength, 0.0, 1.0);
     const auto strength = r.close ? 0.2 + 0.3 * s : 0.35 + 0.6 * s;
@@ -264,11 +414,11 @@ std::string keyText (int root, bool minor)
     return std::string (names[((root % 12) + 12) % 12]) + (minor ? " minor" : " major");
 }
 
-std::string lmOutput (const std::string& requestPath)
+std::string lmOutput (const std::string& requestPath, int take)
 {
     const auto dot = requestPath.rfind (".json");
     const auto base = dot == std::string::npos ? requestPath : requestPath.substr (0, dot);
-    return base + "0.json";
+    return base + std::to_string (std::max (0, take)) + ".json";
 }
 
 std::string synthOutput (const std::string& requestPath, bool wav)
@@ -343,6 +493,51 @@ bool Progress::line (const std::string& raw)
     else if (startsWith (text, "[Ace-Synth] All done"))
         set (1.0, "Done");
     return value != before || label != beforeLabel;
+}
+
+std::string songTitle (const std::string& lyrics, const std::string& caption)
+{
+    auto title = [] (std::string s) {
+        while (! s.empty() && std::string (" ,.;:-!?\"").find (s.back()) != std::string::npos) s.pop_back();
+        bool start = true;
+        for (auto& c : s)
+        {
+            if (start && c >= 'a' && c <= 'z') c = (char) (c - 32);
+            start = c == ' ' || c == '(' || c == '-';
+        }
+        return s;
+    };
+    // the first good line of the chorus (or the hook), else of the first part with words
+    const auto parts = sections (lyrics, 60.0);
+    const Section* from = nullptr;
+    for (const auto& p : parts)
+    {
+        auto name = p.name;
+        for (auto& c : name) c = (char) std::tolower ((unsigned char) c);
+        if (! p.words.empty() && (name.find ("chorus") != std::string::npos || name.find ("hook") != std::string::npos)) { from = &p; break; }
+    }
+    for (const auto& p : parts)
+        if (from == nullptr && ! p.words.empty()) from = &p;
+    if (from != nullptr)
+    {
+        std::istringstream in (from->words);
+        std::string line, best;
+        while (std::getline (in, line))
+        {
+            if (const auto p = line.find ('('); p != std::string::npos && p > 0) line = line.substr (0, p);
+            if (const auto c = line.find (','); c != std::string::npos && c >= 6) line = line.substr (0, c);
+            line = trim (line);
+            if (line.size() >= 4 && line.size() <= 34) { best = line; break; }
+        }
+        if (! best.empty()) return title (best);
+    }
+    if (const auto c = clipName (caption, 30); ! trim (caption).empty())
+    {
+        auto s = c;
+        if (const auto comma = s.find (','); comma != std::string::npos && comma >= 4) s = s.substr (0, comma);
+        return title (s);
+    }
+    return {};
 }
 
 std::string clipName (const std::string& caption, std::size_t maxChars)

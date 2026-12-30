@@ -217,12 +217,47 @@ const EffectInfo& info()
         e.params.push_back ({ "Transpose in scale", 0.0f });
         e.params.push_back ({ "Scale transpose", 0.5f }); // 0 steps
         e.params.push_back ({ "Breathiness", 0.0f });     // round 190bb (issue #103)
+        e.params.push_back ({ "Pass through", 0.0f });    // (wavesLaw)
+        e.params.push_back ({ "Harmony", 0.0f });         // Scattah Studio 0.9
+        e.params.push_back ({ "Harmony level", 0.6f });
+        e.params.push_back ({ "Harmony width", 0.7f });
         return e;
     }();
     return i;
 }
 
 NoteDir noteDir (float v) noexcept { return (NoteDir) stepped (v, 3); }
+
+// ---- Scattah Studio 0.9: harmonies ----
+const char* harmonyName (int mode) noexcept
+{
+    static const char* const names[harmonyModes] { "Off", "Third up", "Third down", "Thirds", "Fifth up", "Octave down", "Octaves", "Three-part", "Choir", "Doubles" };
+    return names[std::clamp (mode, 0, harmonyModes - 1)];
+}
+int harmonyIndex (float v) noexcept { return stepped (v, harmonyModes); }
+std::pair<int, int> harmonyOffsets (int mode, int note, std::uint16_t mask) noexcept
+{
+    mask &= 0xfff;
+    int size = 0;
+    for (int k = 0; k < 12; ++k) size += (mask >> k) & 1;
+    const auto steps = [&] (int inScale, int plain) {
+        if (size != 7) return plain; // (five notes or twelve: a scale step isn't a third there)
+        return transposeInScaleNote (note, mask, inScale) - note;
+    };
+    switch (mode)
+    {
+        case 1: return { steps (2, 4), harmonyNone };
+        case 2: return { steps (-2, -3), harmonyNone };
+        case 3: return { steps (2, 4), steps (-2, -3) };
+        case 4: return { steps (4, 7), harmonyNone };
+        case 5: return { -12, harmonyNone };
+        case 6: return { 12, -12 };
+        case 7: return { steps (2, 4), steps (4, 7) };
+        case 8: return { steps (2, 4), -12 };
+        case 9: return { 0, 0 };
+        default: return { harmonyNone, harmonyNone };
+    }
+}
 
 // ---- round 152: Group Octaves off — the key map (8 keys per value, base 6, an exact integer / 2^24 in the float) ----
 namespace
@@ -417,6 +452,15 @@ std::string paramText (int param, float v)
         std::snprintf (t, sizeof t, "%.0f%%", 100.0 * (double) std::clamp (v, 0.0f, 1.0f));
         return t;
     }
+    if (param == harmony)
+        return harmonyName (harmonyIndex (v));
+    if (param == harmonyLevel || param == harmonyWidth)
+    {
+        std::snprintf (t, sizeof t, "%.0f%%", 100.0 * (double) std::clamp (v, 0.0f, 1.0f));
+        return t;
+    }
+    if (param == wavesLaw)
+        return onOff();
     if (param == transposeInScale)
         return v >= 0.5f ? "In scale" : "Ignoring scale";
     if (param == scaleTranspose)
@@ -472,6 +516,7 @@ public:
     {
         det.reset();
         psola.reset();
+        for (auto& v : others) v.reset();
         activity = 0.0;
         passGain = 1.0; // round 190mg
         passQuiet = 0.0;
@@ -620,6 +665,14 @@ public:
         const auto wet = std::clamp (p[mix], 0.0f, 1.0f);
         const bool waves = p[wavesLaw] >= 0.5f; // round 190mg (hidden, the Waves translator's)
         const auto passSmooth = waves ? 1.0 - std::exp (-1.0 / (0.005 * sr)) : 0.0;
+        // Scattah Studio 0.9, harmonies: more voices from the same grains, each on its own note of the key
+        const auto harm = harmonyIndex (p[harmony]);
+        const bool singing = harm > 0 && p[harmonyLevel] > 0.001f;
+        if (singing && ! othersOn)
+            for (auto& v : others) v.reset();
+        othersOn = singing;
+        const auto harmGain = 1.1 * (double) std::clamp (p[harmonyLevel], 0.0f, 1.0f);
+        const auto harmWide = (double) std::clamp (p[harmonyWidth], 0.0f, 1.0f);
         const auto dt = 1.0 / sr;
         const auto stereo = r != nullptr && r != l;
         float peakIn = 0.0f, peakOut = 0.0f; // round 135w: the input / output meters
@@ -645,6 +698,7 @@ public:
                 if (e.voiced && e.hz > 0.0)
                 {
                     psola.setPitch (e.period, true);
+                    if (singing) for (auto& v : others) v.psola.setPitch (e.period, true);
                     sung = vocal::hzToNote (e.hz, aRef);
                     const auto newPhrase = unvoicedFor > 0.06;
                     // steadiness (humanize): how long the sung pitch has stayed within a few cents of its own recent
@@ -751,6 +805,7 @@ public:
                 else
                 {
                     psola.setPitch (0.0, false);
+                    if (singing) for (auto& v : others) v.psola.setPitch (0.0, false);
                     extraWanted = 0.0;
                     unvoicedFor += hop;
                     if (unvoicedFor > 0.06)
@@ -824,6 +879,41 @@ public:
 
             float y[2];
             psola.process (xin, y, stereo ? 2 : 1);
+            double extraL = 0.0, extraR = 0.0;
+
+            if (singing)
+            {
+                const auto to = target >= 0 ? harmonyOffsets (harm, target, mask) : harmonyOffsets (harm, 60, 0xfff);
+                for (int k = 0; k < 2; ++k)
+                {
+                    auto& v = others[(std::size_t) k];
+                    const auto want = k == 0 ? to.first : to.second;
+                    const bool on = want != harmonyNone;
+                    // an entrance and an exit of 15 ms; it slides to its next note in about 25 ms, like a singer
+                    v.level += (1.0 - std::exp (-dt / 0.015)) * ((on ? (unvoicedFor > 0.0 ? 0.35 : 1.0) : 0.0) - v.level);
+                    if (on) v.offset += (v.level < 0.02 ? 1.0 : 1.0 - std::exp (-dt / 0.025)) * ((double) want - v.offset);
+                    // never quite the same take: a slow drift of a few cents, its own for each
+                    v.drift += dt * (k == 0 ? 0.31 : 0.23);
+                    v.drift -= std::floor (v.drift);
+                    const auto wander = (harm == 9 ? 0.11 : 0.05) * std::sin (2.0 * 3.14159265358979323846 * v.drift) + (harm == 9 ? (k == 0 ? 0.07 : -0.07) : 0.0);
+                    const auto vr = std::exp2 (std::clamp (semis + v.offset + wander, -24.0, 24.0) / 12.0);
+                    v.psola.setShift (vr, preserve ? fShift * throatRatio * (k == 0 ? 1.02 : 0.98) : vr * fShift);
+                    float one = 0.0f;
+                    v.psola.process (&mid, &one, 1);
+                    v.late[(std::size_t) (v.at & (lateRing - 1))] = one;
+                    const auto behind = (int) ((k == 0 ? 0.013 : 0.021) * sr);
+                    const auto s = v.late[(std::size_t) ((v.at - behind) & (lateRing - 1))];
+                    ++v.at;
+                    const auto pan = (k == 0 ? -1.0 : 1.0) * harmWide * (to.first != harmonyNone && to.second != harmonyNone ? 1.0 : 0.55);
+                    const auto g = harmGain * v.level;
+                    if (stereo)
+                    {
+                        extraL += s * g * std::sqrt (0.5 * (1.0 - pan));
+                        extraR += s * g * std::sqrt (0.5 * (1.0 + pan));
+                    }
+                    else extraL += s * g * 0.7071;
+                }
+            }
 
             // the dry signal, delayed like the wet one
             const auto w = (std::size_t) (dryPos & (dryRing - 1));
@@ -867,6 +957,11 @@ public:
             }
             if (waves) // round 190mg: the reference is the input itself while nothing is being corrected
                 passThrough (y, d0, d1, unvoicedFor > 0.0 ? -1.0 : std::abs (semis - trans), stereo, dt, passSmooth);
+            if (singing)
+            {
+                y[0] = (float) (y[0] + extraL);
+                y[1] = (float) (y[1] + extraR);
+            }
             if (vibLevel != 0.0) // round 166c: the created vibrato's level swing
                 for (auto& v : y)
                     v = (float) (v * (1.0 + vibLevel));
@@ -974,6 +1069,11 @@ private:
         latency = std::min (latencyFor (sr, rg, low), dryRing - 1);
         psola.prepare (sr, sr / rangeMinHz (rg), latency);
         psola.setMarkLag (det.windowCentre());
+        for (auto& v : others)
+        {
+            v.psola.prepare (sr, sr / rangeMinHz (rg), latency);
+            v.psola.setMarkLag (det.windowCentre());
+        }
         latencyNow.store (latency, std::memory_order_relaxed);
         reset();
     }
@@ -983,6 +1083,18 @@ private:
     bool curLow = false;
     vocal::PitchDetector det;
     vocal::Psola psola;
+    // Scattah Studio 0.9: the harmony voices
+    static constexpr int lateRing = 8192; // (21 ms at 192 kHz: 4032)
+    struct Other
+    {
+        vocal::Psola psola;
+        std::vector<float> late = std::vector<float> ((std::size_t) lateRing, 0.0f);
+        std::int64_t at = 0;
+        double level = 0.0, offset = 0.0, drift = 0.0;
+        void reset() noexcept { psola.reset(); std::fill (late.begin(), late.end(), 0.0f); at = 0; level = offset = 0.0; }
+    };
+    std::array<Other, 2> others;
+    bool othersOn = false;
     std::vector<float> dry;
     std::int64_t dryPos = 0;
     double shift = 0.0, wanted = 0.0, noteAge = 0.0, steadyRef = 0.0, sinceJump = 1.0, unvoicedFor = 1e9, sung = -1.0;

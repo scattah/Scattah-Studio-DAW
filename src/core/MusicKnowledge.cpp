@@ -1,6 +1,8 @@
 #include "core/MusicKnowledge.h"
 
 #include <algorithm>
+
+#include <algorithm>
 #include <cctype>
 #include <sstream>
 
@@ -42,6 +44,36 @@ const std::vector<Genre>& genres()
           "Metro Boomin, Southside, Wheezy, Future, 21 Savage, Young Thug; Metro Boomin's A Futuristic Summa (2025) went back to classic 2010s Atlanta",
           "still hip hop's backbone in 2026, but producers are moving past it: melodic, darker, more R&B and more genre blending",
           "trap, hard 808 bass, rolling hi-hats, dark piano and bells, half-time drums", "trap" },
+        { "hiphop", "Hip hop / rap", { "hip hop", "hiphop", "rap", "rap beat", "modern hip hop", "freestyle beat" }, 82, 100, "head-nod, a touch of swing",
+          "punchy kick, cracking snare on 2 and 4, swung hats, small fills every 4 or 8 bars", "round 808 or bass guitar under the kick, a few passing notes",
+          "minor and dorian loops, 7th chords, one strong sample-like phrase", "piano, soul keys, horns, strings, vocal chops, vinyl texture", "clear upfront rap, a doubled hook, ad-libs at the sides",
+          "drums and voice in front, the loop filtered to leave them room", "4 or 8 bar intro, 16 bar verses, 8 bar hooks, drop-outs before the punchlines",
+          "Kanye West, Jay-Z, J. Cole, Drake, Kendrick Lamar, Eminem; producers from DJ Premier to Hit-Boy", "the root of everything on the charts; sample flips and live drums are back in 2026",
+          "modern hip hop, punchy drums, piano and horns, round bass, head-nod groove, confident male rap", "hiphop" },
+        { "melodic_rap", "Melodic rap", { "melodic rap", "guitar trap", "emo rap", "pain rap", "melodic trap rap" }, 134, 158, "half-time trap",
+          "crisp clap on 3, bouncy kicks, hats with triplets and rolls", "warm gliding 808 that follows the kick", "natural minor, i-VI-III-VII and i-iv loops",
+          "plucked guitar, soft piano, bells, airy pads", "sung rap, tight tuning, doubles wide, melodic ad-libs", "voice loud and bright, guitar wide, 808 mono",
+          "the hook first, 12 to 16 bar verses, a stripped bridge", "Lil Baby, Gunna, Lil Durk, Rod Wave, Juice WRLD, Polo G", "still the most streamed kind of rap",
+          "melodic trap, plucked guitar loop, soft piano, crisp drums, warm 808s, melodic autotuned male rap", "melodic" },
+        { "psych_rap", "Psychedelic rap (Utopia-era sound)", { "psychedelic rap", "psychedelic trap", "utopia type", "psych rap" }, 118, 156, "half-time, switches tempo and beat",
+          "distorted drums in huge rooms, clay and tribal percussion, chants", "broken, overdriven 808s and Moog-like bass", "phrygian and minor, one or two chords held as a drone, chromatic turns",
+          "organ and choir drones, warped detuned leads, sirens, flutes, vocal textures, big synth solos", "hard-tuned rap with octave layers, echoing ad-libs", "loud, saturated, wide; long filtered transitions",
+          "two or three beats in one song, long intros and outros", "Travis Scott's Utopia and Astroworld, Mike Dean, WondaGurl, Kanye West's Yeezus", "producers still chase it: big, strange, cinematic",
+          "psychedelic trap, distorted drums, organ drone, warped synth lead, broken 808, cinematic, heavy autotune male rap", "utopia" },
+        { "space_rnb", "Spacey melodic R&B trap", { "space rnb", "spacey rnb", "trap rnb", "psychedelic rnb" }, 118, 152, "half-time with bounce",
+          "silky trap drums, bubbling percussion, wide snaps", "glowing 808 with long slides", "9th chords, ii-V colours in minor", "electric piano through a phaser, smooth gliding leads, plucks, soft choirs",
+          "high smooth sung rap with vibrato, medium-fast tuning, harmonies far back", "warm, wide and glossy", "hook-led, a beat switch late", "Don Toliver, Bryson Tiller, PartyNextDoor, Brent Faiyaz", "R&B and trap keep melting together in 2026",
+          "melodic trap R&B, phasey electric piano, smooth synth lead, silky drums, 808 slides, smooth autotuned male vocals", "spacernb" },
+        { "altrnb", "Alternative R&B", { "alternative rnb", "alternative r&b", "alt r&b", "alt-r&b", "mood rnb" }, 60, 90, "slow and heavy",
+          "big reverbed snare, sparse kick, soft hats", "long sub, distorted swells", "minor 9ths, few chords, long tension", "hazy pads, electric guitar, reversed textures, strings",
+          "tenor with runs and falsetto, stacked harmonies, long plates", "dark, wide, wet; the voice floats on top", "whispered verses, a hook that opens up, harmonies stacked at the end",
+          "The Weeknd's early records, Zayn, FKA twigs, 6LACK, Sevdaliza", "its darkness is in half of today's pop", "alternative R&B, slow heavy drums, distorted bass, hazy pads, electric guitar, silky male falsetto with harmonies", "altrnb" },
+        { "techhouse", "Tech house", { "tech house", "bass house", "minimal house" }, 124, 130, "four on the floor", "hard short kick, off-beat hats, claps, bongos, fills on the 8s", "rolling, rubbery off-beat bass",
+          "one note or two, minor", "vocal chops, bleeps, stabs", "short looped phrases", "kick and bass in front, everything else dry and tight", "32-bar builds, breakdown, drop", "Fisher, Chris Lake, John Summit, Dom Dolla",
+          "the festival main stage's house", "tech house, rolling bassline, punchy kick, percussion, vocal chops", "techhouse" },
+        { "deephouse", "Deep house", { "deep house", "soulful house", "organic house" }, 118, 126, "four on the floor, laid back", "round kick, shakers, congas, soft claps", "warm sub bass that answers the chords",
+          "minor 7th and 9th chords moved in parallel", "chord stabs through echo, electric piano, organ, soft pads", "soulful, breathy phrases", "warm, deep, wide echoes", "slow builds, long blends", "Larry Heard, Kerri Chandler, Disclosure, Kaytranada",
+          "back in lounges and on radio", "deep house, warm chord stabs, rubbery bass, congas, soulful", "deephouse" },
         { "dark_trap", "Dark / cinematic trap", { "dark trap", "cinematic trap", "horror trap", "eerie trap", "villain" }, 140, 160, "half-time, slow and heavy",
           "sparse hard drums, big claps, hats with long gaps then sudden rolls", "distorted 808, long slides, sometimes pitched down at the turnaround",
           "harmonic minor and phrygian, diminished passing chords, chromatic lines", "eerie piano, choirs, strings, music-box bells, reversed textures, risers",
@@ -72,7 +104,7 @@ const std::vector<Genre>& genres()
           "long atmospheric intros and outros, songs that bleed into each other, a big final chorus",
           "The Weeknd (House of Balloons, After Hours, Dawn FM), Don Toliver's darker songs, producers Illangelo, Doc McKinney, Metro Boomin, Max Martin",
           "a top-40 sound of 2026 (The Weeknd was among Billboard's top 25 artists of the year)",
-          "dark cinematic R&B, haunting reverb-soaked synths, airy falsetto male vocals, slow trap drums, deep 808, 80s synth textures", "wave" },
+          "dark cinematic R&B, haunting reverb-soaked synths, airy falsetto male vocals, slow trap drums, deep 808, 80s synth textures", "altrnb" },
         { "rage", "Rage", { "rage", "rage beat", "opium", "rage rap" }, 140, 165, "half-time but frantic",
           "punchy kick, clap on 3, fast hats, lots of crash and FX hits", "overdriven 808s or distorted bass, simple root notes",
           "minor, one or two chords, arpeggiated", "loud detuned supersaw synth leads and arps (the signature), bit-crushed and wide",
@@ -123,7 +155,7 @@ const std::vector<Genre>& genres()
           "motion is everything: automate filters, granular, reverse tails", "lush ambient start that transforms",
           "phritz, cli, Kihara Kenji, Suji", "the fastest-growing genre search on Splice (25x) going into 2026",
           "botanica, glitchy granular piano and strings, chopped vocals, nostalgic, ambient", "lofi" },
-        { "rnb", "R&B", { "rnb", "r&b", "r and b", "soul", "slow jam", "alt rnb", "alternative r&b" }, 60, 90, "laid back, often double-time hats over a slow groove",
+        { "rnb", "R&B", { "rnb", "r&b", "r and b", "soul", "slow jam", "alt rnb" }, 60, 90, "laid back, often double-time hats over a slow groove",
           "soft kicks, snaps or rims on 2 and 4, gentle hat rolls", "sub bass on the roots, slides", "lush maj7, min9, 11ths; ii-V movements, borrowed chords",
           "Rhodes, warm pads, guitars, strings, vocal chops", "smooth lead with stacked harmonies, gentle tuning, breathy doubles, ad-libs",
           "warm and intimate; the vocal on top; gentle compression", "verse, pre-chorus, chorus, verse, chorus, bridge, chorus",
@@ -153,15 +185,15 @@ const std::vector<Genre>& genres()
           "four on the floor, tribal percussion, congas, shakers, rolling toms", "deep rolling basslines", "minor, modal, hypnotic",
           "organic percussion, kalimba, flutes, choirs, warm pads", "soulful chants and vocal hooks", "warm, organic, wide percussion",
           "long DJ builds and breakdowns", "Black Coffee, Keinemusik, Shimza, Da Capo",
-          "Splice x MIDiA's Sound of the Year for 2026 (downloads up 778%)", "afro house, tribal percussion, four on the floor, deep bass, soulful chant vocals", "house" },
-        { "house", "House", { "house", "deep house", "dance", "club" }, 120, 128, "four on the floor", "kick on every beat, clap on 2 and 4, off-beat open hats",
+          "Splice x MIDiA's Sound of the Year for 2026 (downloads up 778%)", "afro house, tribal percussion, four on the floor, deep bass, soulful chant vocals", "afrohouse" },
+        { "house", "House", { "house", "house music", "dance", "club" }, 120, 128, "four on the floor", "kick on every beat, clap on 2 and 4, off-beat open hats",
           "bass on the off-beats", "minor 7ths, organ and piano stabs", "piano stabs, organ, filtered disco samples, pads", "soulful vocal hooks, chopped vocals",
           "kick and bass sidechained", "8-bar phrases, breakdowns", "Kaytranada, Fred again.., Disclosure, Chris Lake", "house became Splice's number 2 genre in 2025",
           "house music, four on the floor, off-beat hats, piano stabs, deep bass, vocal hook", "house" },
         { "melodic_house", "Melodic house / techno", { "melodic house", "melodic techno", "progressive house" }, 120, 128, "driving, emotional",
           "four on the floor, rolling hats", "arpeggiated bass", "minor, emotional progressions", "big pads, arps, plucks, atmospheric FX",
           "airy vocals", "wide and deep", "long builds and drops", "Anyma, Afterlife artists", "rising fast in 2026 alongside Afro house",
-          "melodic house, emotional pads, arpeggios, driving four on the floor", "house" },
+          "melodic house, emotional pads, arpeggios, driving four on the floor", "deephouse" },
         { "speed_garage", "UK / speed garage", { "speed garage", "uk garage", "ukg", "garage", "2 step", "2step" }, 130, 140, "swung, skippy 2-step",
           "2-step kicks, shuffled hats, skipping percussion", "big wobbling or rolling basslines", "minor, soulful", "chopped vocals, organ stabs, bass wobbles",
           "pitched vocal chops, R&B hooks", "bass loud and warm", "DJ-friendly", "Sammy Virji, Interplanetary Criminal ('Damager'), KETTAMA",
@@ -191,6 +223,22 @@ const std::vector<Genre>& genres()
           "major and minor folk progressions", "requinto and acoustic guitars, tuba, trumpets, accordion", "storytelling vocals in Spanish",
           "guitars up front", "verse, hook, guitar solo", "Peso Pluma, Fuerza Regida, Natanael Cano, Junior H", "one of the biggest regional sounds going global, mixing with trap and Jersey club",
           "corridos tumbados, requinto guitar, tuba, Spanish vocals, trap-infused", "pop" },
+        // Scattah Studio 0.9
+        { "persian", "Persian", { "persian", "iranian", "farsi", "dastgah", "bandari" }, 90, 130, "6/8 reng and bandari, or a slow free opening into a steady 4/4",
+          "tombak and daf, finger rolls and ring shakes; modern versions add claps, 808s and trap hats", "deep synth or 808 under the drone note",
+          "shur, homayoun and mahour: harmonic minor and phrygian colours, melody over a drone", "santoor, setar, tar, kamancheh, ney, orchestral strings",
+          "expressive singing with tahrir ornaments", "acoustic instruments up front, long halls", "a free intro (santoor or ney alone), then the groove, verses, a long outro",
+          "Googoosh, Hayedeh, Ebi, Shajarian, Mohsen Namjoo, Hichkas", "Persian samples keep turning up in rap and house",
+          "Persian music, santoor and setar melody, tombak and daf percussion, warm strings, deep bass", "trap" },
+        { "desi", "Desi (Bollywood, Punjabi, qawwali)", { "desi", "bollywood", "punjabi", "bhangra", "qawwali", "indian", "hindi" }, 85, 105, "dhol swing (chaal), keherwa",
+          "dhol and tabla with claps; modern Punjabi adds 808s and trap hats", "808 following the tumbi or the harmonium", "phrygian and harmonic minor ragas, drones",
+          "tumbi, harmonium, bansuri, sarangi, sitar, tabla, strings", "powerful Punjabi or Hindi vocals, call and response", "drums and voice loud, tumbi cutting through",
+          "hook first, verse, dhol break", "Diljit Dosanjh, AP Dhillon, Sidhu Moose Wala, A. R. Rahman, Nusrat Fateh Ali Khan, Arijit Singh", "Punjabi rap keeps growing worldwide",
+          "Punjabi desi hip hop, tumbi hook, dhol and tabla, hard 808s", "reggaeton" },
+        { "arabic", "Arabic", { "arabic", "arab", "middle eastern", "khaleeji", "dabke", "egyptian" }, 90, 125, "maqsoum, saidi and malfouf rhythms",
+          "darbuka and riq, claps; modern pop adds a dance kick", "warm sub or synth bass", "hijaz and bayati: phrygian dominant colours", "oud, qanun, ney, violins in unison",
+          "ornamented vocals", "strings wide, darbuka crisp", "instrumental opening, verses, a string answer after each line", "Umm Kulthum, Fairuz, Amr Diab, Nancy Ajram", "",
+          "Arabic music, oud and qanun, darbuka percussion, unison strings", "afrobeats" },
         { "dancehall", "Dancehall", { "dancehall", "bashment", "afroswing" }, 90, 110, "the riddim", "syncopated kicks and claps, rims", "deep bouncing bass",
           "simple, minor", "riddim synths, horns, percussion", "patois toasting and sung hooks", "low end and vocal", "riddim-based",
           "Vybz Kartel, Popcaan, Shenseea", "", "dancehall riddim, bouncy bass, Caribbean percussion", "reggaeton" },
@@ -221,7 +269,7 @@ const std::vector<Genre>& genres()
           "", "Detroit rap beat, bouncing piano riff, punchy off-grid drums", "trap" },
         { "westcoast", "West Coast / ratchet", { "west coast", "bay area", "ratchet", "g funk", "gfunk" }, 95, 105, "bouncy", "claps and snaps, hand claps on 2 and 4",
           "bouncing synth bass", "minor, synth riffs", "whistle leads, synth bass, G-funk talkbox", "melodic rap", "punchy", "hook-first", "Mustard, Kendrick Lamar, Dr. Dre",
-          "", "west coast hip hop, bouncy claps, synth bass, whistle lead", "trap" },
+          "", "west coast hip hop, bouncy claps, synth bass, whistle lead", "westcoast" },
         { "altrock", "Alt / pop-punk revival", { "rock", "pop punk", "punk", "emo", "alt rock", "grunge" }, 140, 180, "driving", "live drums", "bass guitar",
           "power chords", "distorted guitars", "sung or shouted", "loud guitars", "verse, chorus", "Olivia Rodrigo, Machine Gun Kelly",
           "rock and metal revival among young producers in 2026", "pop punk, distorted guitars, live drums, energetic", "pop" },
@@ -234,12 +282,13 @@ const std::vector<Artist>& artists()
     static const std::vector<Artist> list {
         { "Drake", { "drake", "drizzy", "champagne papi" }, "toronto", "moody Toronto R&B and rap, filtered pads, sparse half-time drums, long 808s, melodic male rap and singing" },
         { "PartyNextDoor", { "partynextdoor", "pnd" }, "toronto", "dark alternative R&B, ambient pads, slow drums, sultry male vocals" },
-        { "The Weeknd", { "the weeknd", "weeknd", "abel", "xo", "xo sound", "xo till", "house of balloons", "after hours", "dawn fm" }, "xo",
-          "dark cinematic R&B, haunting reverb-soaked synths and pads, slow trap drums or 80s synth-pop drums, deep 808, airy falsetto male vocals" },
+        { "The Weeknd", { "the weeknd", "weeknd", "abel", "abel tesfaye", "xo", "xo sound", "xo till", "house of balloons", "after hours", "dawn fm", "starboy album", "hurry up tomorrow" }, "xo",
+          "dark cinematic R&B, haunting reverb-soaked pads, 80s synths, slow heavy drums or driving gated snares, deep bass, airy falsetto male vocals with stacked harmonies" },
+        { "Zayn", { "zayn", "zayn malik", "mind of mine", "icarus falls", "nobody is listening", "room under the stairs" }, "altrnb", "sensual alternative R&B pop, slow heavy drums, distorted bass swells, hazy pads and electric guitar, silky high tenor male vocals with runs, falsetto and layered harmonies" },
         { "Metro Boomin", { "metro boomin", "metro" }, "dark_trap", "dark cinematic trap, eerie piano and choirs, hard 808s, sparse hard drums" },
         { "Future", { "future", "pluto" }, "trap", "dark melodic trap, heavy autotune male rap, hard 808s, rolling hats" },
         { "21 Savage", { "21 savage", "21" }, "dark_trap", "menacing dark trap, eerie piano, deep 808, low-voiced male rap" },
-        { "Travis Scott", { "travis scott", "travis", "la flame", "cactus jack" }, "trapwave", "psychedelic dark trap, distorted 808s, reverb-soaked synths, heavy autotune male vocals with ad-libs" },
+        { "Travis Scott", { "travis scott", "travis", "la flame", "cactus jack", "utopia", "astroworld", "rodeo" }, "psych_rap", "psychedelic rap, warped detuned synths, organ and choir drones, distorted 808s, huge cave-like drums, beat switches, heavy autotune male vocals with octave ad-libs" },
         { "Young Thug", { "young thug", "thug" }, "trap", "melodic trap, quirky melodic male vocals, bouncy 808s, bright plucks" },
         { "Lil Baby", { "lil baby" }, "trap", "melodic street trap, piano and guitar loops, hard 808s, fast male rap" },
         { "Gunna", { "gunna", "wunna" }, "trap", "smooth melodic trap, guitar and flute loops, bouncy 808s, laid back male rap" },
@@ -247,7 +296,7 @@ const std::vector<Artist>& artists()
         { "Ken Carson", { "ken carson" }, "rage", "rage, loud distorted synths, aggressive 808s, chaotic male vocals" },
         { "Yeat", { "yeat" }, "rage", "rage, bell synths, distorted 808s, autotuned male vocals" },
         { "Lil Uzi Vert", { "lil uzi vert", "lil uzi", "uzi" }, "rage", "energetic melodic trap, bright synth leads, bouncy 808s, high melodic male vocals" },
-        { "Don Toliver", { "don toliver", "don" }, "trapwave", "psychedelic melodic trap and R&B, smooth autotuned male vocals, spacey synths" },
+        { "Don Toliver", { "don toliver", "don", "toliver", "hardstone psycho", "life of a don", "love sick" }, "space_rnb", "spacey melodic trap and R&B, soulful electric piano, smooth gliding synth lead, silky drums, warm 808 slides, high smooth autotuned male vocals with vibrato" },
         { "Kendrick Lamar", { "kendrick lamar", "kendrick", "k dot" }, "westcoast", "west coast hip hop, bouncy minimal drums, deep synth bass, expressive male rap" },
         { "J. Cole", { "j cole", "cole" }, "boombap", "soulful boom bap, piano and soul samples, warm drums, lyrical male rap" },
         { "Central Cee", { "central cee", "cench" }, "drill", "melodic UK drill, sliding 808, guitar or vocal sample, laid back male rap" },
@@ -291,8 +340,8 @@ const std::vector<Artist>& artists()
         { "Black Coffee", { "black coffee" }, "afrohouse", "deep Afro house, tribal percussion, warm pads, soulful vocals" },
         { "Sammy Virji", { "sammy virji" }, "speed_garage", "speed garage, swung 2-step drums, rolling bass, pitched vocal chops" },
         { "Nettspend", { "nettspend" }, "jerk", "jerk, choppy drums, lo-fi synths, deadpan male rap" },
-        { "Nav", { "nav", "navraj" }, "trapwave", "dark melodic Toronto trap, airy detuned synth leads, ambient pads, gliding 808s, autotuned melodic male rap" },
-        { "M Huncho", { "m huncho", "huncho" }, "trapwave", "dark wavey UK trap, hazy ambient pads, slow melodic autotuned male vocals, deep 808s, cinematic" },
+        { "Nav", { "nav", "navraj" }, "trapwave", "dark melodic Toronto trapwave, icy airy detuned synth lead, ambient pads, frozen bells, sparse half-time drums, gliding 808s, detached autotuned melodic male rap with doubles" },
+        { "M Huncho", { "m huncho", "huncho", "huncholini", "chasing euphoria" }, "trapwave", "dark wavey UK trapwave, hazy low pads, slow melodies on guitar and piano, deep 808s, cinematic, low husky melodic autotuned male vocals" },
         { "Nafe Smallz", { "nafe smallz" }, "trapwave", "melodic UK trap, dreamy pads, smooth autotuned male vocals, bouncy 808s" },
         { "Lil Tecca", { "lil tecca", "tecca" }, "trapwave", "bright melodic trap, airy synth leads and bells, bouncy 808s, catchy male vocals" },
         { "Pvlace", { "pvlace" }, "trapwave", "cinematic melodic trap, guitars and pads, gliding 808s" },
@@ -305,6 +354,9 @@ const std::vector<Artist>& artists()
         { "Pierre Bourne", { "pierre bourne", "pi erre" }, "trap", "plugg trap, bright synth melodies, bouncy 808s" },
         { "Southside", { "southside", "808 mafia" }, "dark_trap", "hard dark trap, distorted 808s, aggressive hats" },
         { "Wheezy", { "wheezy" }, "trapwave", "melodic trap, guitar and flute loops, bouncy 808s" },
+#define SCATTAH_ARTISTS
+#include "core/ArtistCatalog.inc"
+#undef SCATTAH_ARTISTS
     };
     return list;
 }
@@ -334,7 +386,8 @@ const Artist* findArtist (const std::string& text)
     const auto* a = bestMatch (artists(), text);
     // aliases that are ordinary words count only next to music words ("like future" yes, "the future of" no)
     if (a == nullptr) return nullptr;
-    static const char* risky[] = { "future", "don", "frank", "taylor", "21", "metro", "fred", "glo", "billie", "travis", "thug", "mj", "cole", "dua", "sabrina", "ayra", "brent", "cardi", "nicki" };
+    static const char* risky[] = { "future", "don", "frank", "taylor", "21", "metro", "fred", "glo", "billie", "travis", "thug", "mj", "cole", "dua", "sabrina", "ayra", "brent", "cardi", "nicki",
+                                    "offset", "takeoff", "megan", "breezy", "doja", "snoop", "ebi", "usher", "latto", "fisher", "tap", "utopia", "rodeo" };
     const auto c = clean (text);
     for (auto w : risky)
     {
@@ -350,6 +403,138 @@ const Artist* findArtist (const std::string& text)
             return nullptr;
     }
     return a;
+}
+
+const std::vector<Track>& tracks()
+{
+    static const std::vector<Track> list {
+#define SCATTAH_TRACKS
+#include "core/ArtistCatalog.inc"
+#undef SCATTAH_TRACKS
+    };
+    return list;
+}
+
+Mentions mentions (const std::string& text)
+{
+    Mentions out;
+    auto left = clean (text);
+    const auto whole = left;
+    // songs first: their names go, so "Doja" the song isn't also an artist
+    for (int guard = 0; guard < 3; ++guard)
+    {
+        const Track* best = nullptr;
+        std::string hit;
+        for (const auto& t : tracks())
+        {
+            std::vector<std::string> names { clean (t.title) };
+            for (auto a : t.aliases) names.push_back (clean (a));
+            for (const auto& name : names)
+            {
+                const auto at = left.find (name);
+                if (at == std::string::npos || name.size() <= hit.size()) continue;
+                if (t.common)
+                {
+                    // ordinary words: with their artist, in quotes, or named as a song
+                    const auto artist = clean (t.artist);
+                    bool ok = whole.find (artist) != std::string::npos;
+                    for (const auto& a : artists())
+                        if (std::string (a.name) == t.artist)
+                            for (auto alias : a.aliases) ok = ok || contains (whole, alias);
+                    const auto raw = lower (text), title = lower (t.title);
+                    for (auto q : { "\"", "\xe2\x80\x9c", "'", "\xe2\x80\x98" }) ok = ok || raw.find (std::string (q) + title) != std::string::npos;
+                    for (auto pre : { " the song", " song called", " track" }) ok = ok || whole.find (std::string (pre) + name) != std::string::npos;
+                    if (! ok) continue;
+                }
+                best = &t;
+                hit = name;
+            }
+        }
+        if (best == nullptr) break;
+        out.tracks.push_back (best);
+        left.replace (left.find (hit), hit.size(), " ");
+    }
+    // the artists, in the order written
+    std::vector<std::pair<std::size_t, const Artist*>> found;
+    auto rest = left;
+    for (int guard = 0; guard < 4; ++guard)
+    {
+        const auto* a = findArtist (rest);
+        if (a == nullptr) break;
+        std::string longest;
+        for (auto alias : a->aliases)
+            if (contains (rest, alias) && std::string (alias).size() > longest.size()) longest = alias;
+        const auto name = clean (longest);
+        found.push_back ({ whole.find (name), a });
+        for (auto at = rest.find (name); at != std::string::npos; at = rest.find (name)) rest.replace (at, name.size(), " ");
+    }
+    std::sort (found.begin(), found.end(), [] (const auto& x, const auto& y) { return x.first < y.first; });
+    for (const auto& [at, a] : found)
+        if (std::find (out.artists.begin(), out.artists.end(), a) == out.artists.end() && out.artists.size() < 3) out.artists.push_back (a);
+    for (const auto* t : out.tracks) // (a song brings its artist)
+        for (const auto& a : artists())
+            if (std::string (a.name) == t->artist && std::find (out.artists.begin(), out.artists.end(), &a) == out.artists.end() && out.artists.size() < 3) out.artists.push_back (&a);
+    // names that aren't in the notes: capitalised words after "like", "in the style of", or before "type beat"
+    if (out.artists.empty() && out.tracks.empty())
+    {
+        std::vector<std::string> words;
+        std::string w;
+        for (char ch : text + " ")
+        {
+            if (ch == ' ' || ch == ',' || ch == '.' || ch == '!' || ch == '?' || ch == '\n' || ch == '"')
+            {
+                if (! w.empty()) words.push_back (w);
+                if (ch != ' ') words.push_back (",");
+                w.clear();
+            }
+            else w += ch;
+        }
+        auto is = [&] (std::size_t i, const char* x) { return i < words.size() && lower (words[i]) == x; };
+        auto known = [] (const std::string& x) { return findGenre (x) != nullptr; };
+        static const char* const plain[] { "a", "an", "the", "it", "this", "that", "my", "me", "something", "in", "on", "with", "for", "and", "at", "to", "i", "you", "make", "beat", "song", "of", "but", "hard", "soft", "rain", "fire", "crazy", "dark" };
+        auto ordinary = [&] (const std::string& x) { return std::any_of (std::begin (plain), std::end (plain), [&] (const char* p) { return lower (x) == p; }); };
+        std::string name;
+        for (std::size_t i = 0; i < words.size() && name.empty(); ++i)
+        {
+            if (is (i, "type") && is (i + 1, "beat"))
+            {
+                std::size_t from = i;
+                while (from > 0 && i - from < 3 && words[from - 1] != "," && ! ordinary (words[from - 1])) --from;
+                for (auto k = from; k < i; ++k) name += (name.empty() ? "" : " ") + words[k];
+            }
+            else if ((is (i, "like") || is (i, "by")) && i + 1 < words.size() && std::isupper ((unsigned char) words[i + 1][0]))
+                for (auto k = i + 1; k < words.size() && k < i + 4 && std::isalnum ((unsigned char) words[k][0]) && (std::isupper ((unsigned char) words[k][0]) || std::isdigit ((unsigned char) words[k][0])); ++k)
+                    name += (name.empty() ? "" : " ") + words[k];
+        }
+        if (! name.empty() && ! known (name) && ! ordinary (name)) out.strangers.push_back (name);
+    }
+    return out;
+}
+
+std::string acknowledge (const Mentions& m)
+{
+    std::string out;
+    for (std::size_t i = 0; i < m.artists.size(); ++i) out += (i == 0 ? "" : i + 1 == m.artists.size() ? " and " : ", ") + std::string (m.artists[i]->name);
+    if (! m.tracks.empty())
+    {
+        out += out.empty() ? "" : ", ";
+        for (std::size_t i = 0; i < m.tracks.size(); ++i) out += (i == 0 ? "" : " and ") + std::string ("\"") + m.tracks[i]->title + "\"";
+        const auto* t = m.tracks.front();
+        out += ": " + std::string (t->sound);
+        if (t->bpm > 0) out += ", around " + std::to_string (t->bpm) + " BPM";
+        return out + ".";
+    }
+    if (! m.artists.empty()) return out + ": " + m.artists.front()->sound + ".";
+    if (! m.strangers.empty()) return m.strangers.front() + " isn't in my notes yet, so tell me how they sound (the drums, the instruments, the voice) and I'll go by that.";
+    return {};
+}
+
+std::string soundOf (const Mentions& m)
+{
+    std::string out;
+    for (const auto* t : m.tracks) out += (out.empty() ? "" : ", ") + std::string (t->sound);
+    for (const auto* a : m.artists) out += (out.empty() ? "" : ", ") + std::string (a->sound);
+    return out;
 }
 
 const Genre* genreById (const std::string& id)
@@ -376,6 +561,28 @@ std::string engineCaption (const std::string& caption)
     std::string out = caption;
     // the genre is read from what the person wrote (the artists' descriptions name other genres in passing)
     const Genre* genre = findGenre (caption);
+    // songs become how they sound (0.9)
+    for (const auto* t : mentions (caption).tracks)
+    {
+        std::vector<std::string> names { lower (t->title) };
+        for (auto a : t->aliases) names.push_back (a);
+        for (const auto& name : names)
+        {
+            const auto at = lower (out).find (name);
+            if (at == std::string::npos) continue;
+            auto from = at, to = at + name.size();
+            if (from > 0 && (out[from - 1] == '"' || out[from - 1] == '\'')) --from;
+            if (to < out.size() && (out[to] == '"' || out[to] == '\'')) ++to;
+            const auto low = lower (out);
+            for (auto pre : { "like ", "in the style of ", "sounds like ", "similar to " })
+                if (const auto p = std::string (pre); from >= p.size() && low.compare (from - p.size(), p.size(), p) == 0) { from -= p.size(); break; }
+            out = out.substr (0, from) + t->sound + out.substr (to);
+            break;
+        }
+        if (genre == nullptr)
+            for (const auto& a : artists())
+                if (std::string (a.name) == t->artist) genre = genreById (a.genre);
+    }
     // artist names become their sound (the engine makes a style; it doesn't imitate a person)
     for (int guard = 0; guard < 4; ++guard)
     {
@@ -425,6 +632,8 @@ std::string lookup (const std::string& query)
     const auto* a = findArtist (query);
     const Genre* g = a != nullptr ? genreById (a->genre) : nullptr;
     if (const auto* named = findGenre (query); named != nullptr && (a == nullptr || contains (c, named->aliases.front()))) g = named;
+    for (const auto* t : mentions (query).tracks)
+        o << "Song: \"" << t->title << "\" by " << t->artist << ": " << t->sound << (t->bpm > 0 ? ", around " + std::to_string (t->bpm) + " BPM" : std::string()) << ".\n";
     if (a != nullptr) o << "Artist: " << a->name << ": " << a->sound << " (genre: " << (genreById (a->genre) ? genreById (a->genre)->name : a->genre) << ").\n";
     if (g != nullptr)
         o << "Genre: " << g->name << ", " << g->bpmLo << "-" << g->bpmHi << " BPM, " << g->feel << ".\n"

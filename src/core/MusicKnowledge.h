@@ -40,6 +40,33 @@ struct Artist
     const char* sound;                  // the production and vocal traits, as tags
 };
 
+// A song people name to say how something should sound (0.9): how it sounds, never its melody or words
+struct Track
+{
+    const char* title;
+    std::vector<const char*> aliases;   // lower case, besides the title itself
+    const char* artist;
+    int bpm;                            // 0: not noted
+    const char* sound;
+    bool common;                        // ordinary words: counts only with its artist, in quotes, or after "like"
+};
+const std::vector<Track>& tracks();
+
+// What a request names: artists (up to three, in the order written) and songs; `strangers` are names after "like", "type
+// beat" or "in the style of" that aren't in the notes
+struct Mentions
+{
+    std::vector<const Artist*> artists;
+    std::vector<const Track*> tracks;
+    std::vector<std::string> strangers;
+    bool any() const { return ! artists.empty() || ! tracks.empty() || ! strangers.empty(); }
+};
+Mentions mentions (const std::string& text);
+// Sk@H's words for them: "Drake, and \"Marvins Room\": muffled underwater pads..." ("" when nothing is named)
+std::string acknowledge (const Mentions&);
+// Their sound in detail for the music engine and the beat builder, song first ("" when nothing known is named)
+std::string soundOf (const Mentions&);
+
 const std::vector<Genre>& genres();
 const std::vector<Artist>& artists();
 

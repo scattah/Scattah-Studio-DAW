@@ -22,6 +22,8 @@
 * **Pattern layout** (the FL Studio workflow): Channel Rack, Piano Roll, Playlist and Mixer
 * **Clip-launch layout** (the Ableton Live workflow) and a **simple one-window layout**; switch in *View › Layout style*
 * Opens **.flp**, **.als**, **.flm**, **.dawproject** and MIDI; saves back to FL Studio, Ableton Live, DAWproject and MIDI
+* **Sk@H**, the AI producer that runs on your Mac: beats, whole songs, sample flips, mixing and vocals from plain words
+* **Sk@H Studio**: create songs, upload audio, extend, replace a part, remix, stems, covers
 * Built-in instruments and effects; hosts **VST3**, **CLAP** and **Audio Units**
 * **MIDI controllers** such as pad controllers and keyboards
 * **Scattah theme**: red accents on a maroon black, with the Scattah wallpaper behind the workspace
@@ -32,10 +34,8 @@
 Every push to `main` is built on a Mac by GitHub Actions (*Actions › Build Scattah Studio for Mac*) and the `.dmg`
 is published under **Releases**, where the app's own update check finds it. The first build takes a few hours.
 
-## Credits and licence
+## Licence
 
-Scattah Studio is made by **Mohammed Osmani**. It is free software under the **GNU Affero General Public License v3**
-(see [LICENSE](LICENSE)); the full source code is in this repository. It is a modified version of
-[LYNX SHARE](https://github.com/Ka1-S/LYNX-SHARE) by Ka1-S and its contributors, as its licence requires saying;
-their original README is [README-LYNX-SHARE.md](README-LYNX-SHARE.md). Third-party components and their licences:
-[THIRD_PARTY.md](THIRD_PARTY.md).
+Scattah Studio is made by **Mohammed Osmani** in Toronto. It is free software under the
+[GNU Affero General Public License v3](LICENSE); the full source code is in this repository. Open-source credits:
+[NOTICE.md](NOTICE.md) and [THIRD_PARTY.md](THIRD_PARTY.md).

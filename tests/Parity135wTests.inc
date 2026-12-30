@@ -278,7 +278,7 @@ TEST (layouts_round135w)
     using namespace lynx;
     // LYNX Tune's "Real-time" page holds the real-time corrector's controls; Gemini's voices 3–4 sit on page 1
     const auto& tune = plugui::layoutFor (EffectKind::lynxTune);
-    CHECK (tune.pages.size() == 3);
+    CHECK (tune.pages.size() == 4);
     int onReal = 0;
     for (const auto& item : tune.items)
         if (item.page == 2 && item.param != nullptr)

@@ -11,6 +11,9 @@
 #include "ui/SkahVoice.h"
 #include "ui/SkahChatView.h"
 #include "ui/SkahSongs.h"
+#include "ui/SkahLibrary.h"
+#include "ui/StemExtract.h"
+#include "core/ProjectKey.h"
 #include "engine/AudioEngine.h"
 #include "core/MusicKnowledge.h"
 #include "ui/SkahTools.h"
@@ -89,9 +92,32 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
     bool chatOpen = false;
     // 0.7.4: Sk@H Songs (Suno's Create + Library), opened by "Songs"
     std::unique_ptr<skah::SongsView> songs;
+    juce::Rectangle<int> sizeBefore; // the window before the studio opened
+    bool shotSize = false;
+
+    // a library song in the project: on the Playlist, on its own track (then split into stems)
+    void addSong (const juce::File& f, bool split)
+    {
+        const auto s = skah::library::read (f);
+        const auto clip = skah::placeSampleOnPlaylist (engine, f, true);
+        if (clip < 0)
+        {
+            append ("Sk@H", "I couldn't open \"" + s.title + "\".", theme::colour::textPrimary);
+            return;
+        }
+        engine.editSong ([clip, name = s.title.toStdString()] (Song& song) {
+            if (clip < (int) song.playlist.size() && song.playlist[(std::size_t) clip].channel < (int) song.channels.size())
+                song.channels[(std::size_t) song.playlist[(std::size_t) clip].channel].name = name;
+        });
+        append ("Sk@H", "\"" + s.title + "\" is on the Playlist, on its own track from bar 1" + (split ? juce::String (". Splitting it into stems now: they land on their own tracks.") : juce::String (".")), theme::colour::textPrimary);
+        if (split) extractStemsFromClip (engine, clip, nullptr);
+    }
     bool songsOpen = false;
+    juce::String askedMind, rulesTake, quickAsked; // the message the AI brain has, the one the rules take over, the one they did at once
+    juce::StringArray quickSaid;
+    bool brainWorked = false;
     juce::TextButton chatToggle { "Show chat" };
-    juce::TextButton send { "Send" }, stopButton { "Stop" }, newChat { "New chat" }, gear { "Settings" }, flipButton { "Flip a sample" }, songButton { "Make a song" }, ideaButton { "Idea Lab" };
+    juce::TextButton send { "Send" }, stopButton { "Stop" }, newChat { "New chat" }, gear { "Settings" }, flipButton { "Flip a sample" }, songButton { "Sk@H Studio" }, ideaButton { "Idea Lab" };
     juce::OwnedArray<Pill> starterButtons;
 
     // settings view
@@ -122,14 +148,38 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
         talk.onClick = [this] { toggleTalk(); };
         owner.addAndMakeVisible (talk);
         brain = std::make_unique<skah::Brain> (
-            [this] (const juce::String& name, const juce::var& in) { return tools.run (name, in); },
+            [this] (const juce::String& name, const juce::var& in) { brainWorked = true; return tools.run (name, in); },
             [] (const juce::String& name, const juce::var& in) { return skah::Tools::describe (name, in); },
             skah::Tools::definitions(),
             skah::Brain::Callbacks {
                 [this] (const juce::String& t) { finishStream (t); },
                 [this] (const juce::String& a) { endStream(); setStatus (a + "..."); activity (a); },
-                [this] (const juce::String& err) { endStream(); append ("Sk@H", err, theme::colour::warning); },
-                [this] { endStream(); setBusy (false); },
+                [this] (const juce::String& err) {
+                    endStream();
+                    if (askedMind.isNotEmpty() && ! brainWorked) // (it couldn't think: the rules do it, and it starts fresh next time)
+                    {
+                        rulesTake = askedMind;
+                        if (err.contains ("HTTP 401") || err.contains ("isn't answering") || err.contains ("HTTP 5")) skah::LocalMind::get().shutdown();
+                        return;
+                    }
+                    append ("Sk@H", err, theme::colour::warning);
+                },
+                [this] {
+                    endStream();
+                    askedMind = {};
+                    const auto text = std::exchange (rulesTake, juce::String());
+                    if (text.isNotEmpty())
+                    {
+                        juce::Component::SafePointer<SkahPanel> safe (&owner);
+                        juce::MessageManager::callAsync ([this, safe, text] {
+                            if (safe == nullptr) return;
+                            local->send (text);
+                            setBusy (busy());
+                        });
+                        return;
+                    }
+                    setBusy (false);
+                },
                 [this] (const juce::String& partial) { streamText (partial); } });
         local = std::make_unique<skah::LocalBrain> (
             [this] (const juce::String& name, const juce::var& in) { return tools.run (name, in); },
@@ -137,6 +187,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
                 [this] (const juce::String& t) {
                     if (produceDone != nullptr) produceSaid.add (t);
                     else append ("Sk@H", t, theme::colour::textPrimary);
+                    if (quickAsked.isNotEmpty()) quickSaid.add (t);
                 },
                 [this] (const juce::String& a) { setStatus (a + "..."); activity (a); },
                 [this] (const juce::String& err) {
@@ -154,10 +205,14 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
                         done (juce::var (o));
                         return;
                     }
+                    if (quickAsked.isNotEmpty()) brain->remember (quickAsked, quickSaid.joinIntoString ("\n"));
+                    quickAsked = {};
+                    quickSaid.clear();
                     setBusy (false);
                 } });
         local->teach = settings.teach;
         local->teachChanged = [this] (bool on) { settings.teach = on; settings.save(); };
+        local->hearBeat = [this] (std::function<void (juce::var, juce::String)> then) { skah::listenToMix (engine, false, std::move (then), 16); };
         local->listenMix = [this] (std::function<void (juce::var, juce::String)> then) { skah::listenToMix (engine, false, std::move (then)); };
         // the tools that finish later, for the AI brains: the beat engine, and listening to the mix
         brain->asyncTool = [this] (const juce::String& name, const juce::var& in, std::function<void (juce::var)> done) {
@@ -207,7 +262,8 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
                     flip->start (false, true, true);
                 }
                 owner.repaint();
-            } });
+            },
+            [this] (const juce::File& f) { if (songs != nullptr) songs->landed (f); } });
         tools.longTools = [this] (const juce::String& name, const juce::var& in) -> juce::var {
             auto error = [] (const juce::String& why) { auto* o = new juce::DynamicObject(); o->setProperty ("error", why); return juce::var (o); };
             auto started = [] (const juce::String& note) { auto* o = new juce::DynamicObject(); o->setProperty ("started", true); o->setProperty ("note", note); return juce::var (o); };
@@ -216,6 +272,54 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
             {
                 local->beatAround (clip, in["style"].toString(), (bool) in["chords"]);
                 return started ("Building the beat around the sample now");
+            }
+            if (name == "extend_song" || name == "replace_part")
+            {
+                // a song of the library: the one named, else the newest
+                const auto all = skah::library::all();
+                const skah::LibrarySong* song = nullptr;
+                const auto wanted = in["song"].toString();
+                for (const auto& s : all)
+                    if (song == nullptr && (wanted.isEmpty() || skah::library::matches (s, wanted))) song = &s;
+                if (song == nullptr) return error (all.empty() ? "There are no songs in the library yet (generate_song or the Songs page makes one)" : "No song in the library matches \"" + wanted + "\"");
+                const auto parts = acegen::sections (song->instrumental ? std::string() : song->lyrics.toStdString(), song->seconds, song->bpm);
+                acegen::EditRequest r;
+                r.caption = knowledge::engineCaption ((in["style"].toString().isEmpty() ? song->styles : in["style"].toString()).toStdString());
+                r.lyrics = in["lyrics"].toString().toStdString();
+                r.songSeconds = song->seconds;
+                r.bpm = song->bpm;
+                r.key = song->key.toStdString();
+                auto words = song->lyrics;
+                if (name == "extend_song")
+                {
+                    r.start = song->seconds;
+                    r.end = song->seconds + juce::jlimit (5.0, 240.0, in.hasProperty ("seconds") ? (double) in["seconds"] : 30.0);
+                    if (! r.lyrics.empty()) words = words.trimEnd() + "\n\n" + juce::String (r.lyrics);
+                    r.instrumental = r.lyrics.empty();
+                    gen->edit (song->file, r, true, words);
+                    return started ("\"" + song->title + "\" goes on for " + juce::String (juce::roundToInt (r.end - r.start)) + " more seconds; the new version lands in the library (Songs)");
+                }
+                const auto part = in["part"].toString().toLowerCase();
+                if (in.hasProperty ("from") && in.hasProperty ("to")) r.start = (double) in["from"], r.end = (double) in["to"];
+                else
+                {
+                    for (const auto& p : parts)
+                        if (r.end <= 0.0 && part.isNotEmpty() && juce::String (p.name).toLowerCase().contains (part))
+                        {
+                            r.start = p.start, r.end = p.end;
+                            if (r.lyrics.empty()) r.lyrics = "[" + p.name + "]\n" + p.words;
+                            else words = words.replace (juce::String::fromUTF8 (p.words.c_str()), juce::String (r.lyrics));
+                        }
+                    if (r.end <= 0.0)
+                    {
+                        juce::StringArray names;
+                        for (const auto& p : parts) names.add (juce::String (p.name));
+                        return error ("Say which part: " + (names.isEmpty() ? juce::String ("give from and to in seconds") : names.joinIntoString (", ") + ", or from and to in seconds"));
+                    }
+                }
+                r.instrumental = r.lyrics.empty();
+                gen->edit (song->file, r, false, words);
+                return started ("That part of \"" + song->title + "\" is being made again; the rest stays the same recording. The new version lands in the library (Songs)");
             }
             if (gen->running()) return error ("The music engine is already making something; it runs one at a time (say cancel to stop it)");
             if (name == "generate_song")
@@ -294,7 +398,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
         title.setText ({}, juce::dontSendNotification); // (0.7.4: drawn by the panel, in neon)
         title.setFont (theme::font (22.0f, true));
         title.setColour (juce::Label::textColourId, skahRed);
-        subtitle.setText ("AI producer  \xc2\xb7  beats  \xc2\xb7  songs  \xc2\xb7  mixing  \xc2\xb7  vocals  \xc2\xb7  on your Mac", juce::dontSendNotification);
+        subtitle.setText (juce::String::fromUTF8 ("AI producer  \xc2\xb7  beats  \xc2\xb7  songs  \xc2\xb7  mixing  \xc2\xb7  vocals  \xc2\xb7  on your Mac"), juce::dontSendNotification);
         subtitle.setFont (theme::font (13.0f));
         subtitle.setColour (juce::Label::textColourId, theme::colour::textSecondary);
         status.setFont (theme::font (12.5f));
@@ -328,43 +432,89 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
         send.setColour (juce::TextButton::buttonColourId, skahRed);
         send.onClick = [this] { submit(); };
         stopButton.onClick = [this] { brain->stop(); local->stop(); gen->cancel(); skah::LocalMind::get().cancel(); setStatus ("Stopping after this step..."); };
-        songButton.setButtonText ("Songs");
+        songButton.setButtonText ("Sk@H Studio");
         songButton.onClick = [this] {
             songsOpen = ! songsOpen;
-            songButton.setButtonText (songsOpen ? "Back to Sk@H" : "Songs");
+            songButton.setButtonText (songsOpen ? "Back to Sk@H" : "Sk@H Studio");
             if (songsOpen && songs != nullptr) songs->refresh();
+            // the studio likes room: the window grows for it, and goes back after
+            if (auto* top = owner.getTopLevelComponent(); top != nullptr && ! shotSize)
+            {
+                const auto screen = juce::Desktop::getInstance().getDisplays().getDisplayForRect (top->getScreenBounds());
+                const auto most = screen != nullptr ? screen->userArea.reduced (20) : juce::Rectangle<int> (0, 0, 1200, 800);
+                if (songsOpen && owner.getWidth() < 1040)
+                {
+                    sizeBefore = owner.getBounds();
+                    owner.setSize (juce::jmin (1120, most.getWidth()), juce::jmin (juce::jmax (820, owner.getHeight()), most.getHeight() - 40));
+                    if (top->getRight() > most.getRight() || top->getBottom() > most.getBottom())
+                        top->setTopLeftPosition (juce::jmax (most.getX(), juce::jmin (top->getX(), most.getRight() - top->getWidth())), juce::jmax (most.getY(), juce::jmin (top->getY(), most.getBottom() - top->getHeight())));
+                }
+                else if (! songsOpen && ! sizeBefore.isEmpty())
+                {
+                    owner.setSize (sizeBefore.getWidth(), sizeBefore.getHeight());
+                    sizeBefore = {};
+                }
+            }
             setBusy (busy());
         };
-        songs = std::make_unique<skah::SongsView> (skah::SongsView::Hooks {
-            [this] { return gen->running(); },
-            [this] (acegen::SongRequest r) {
-                append ("You", "Create: " + juce::String (r.caption) + (r.instrumental ? " (instrumental)" : ""), theme::colour::textPrimary);
-                gen->song (r);
-            },
-            [this] (const juce::File& f, const juce::String& style) {
-                if (gen->running()) return;
-                acegen::RemixRequest r;
-                r.caption = knowledge::engineCaption (style.toStdString());
-                r.close = false;
-                r.strength = 0.45;
-                append ("You", "Remix \"" + f.getFileNameWithoutExtension() + "\" as " + style, theme::colour::textPrimary);
-                gen->remixFile (f, r);
-            },
-            [this] (const juce::File& f) {
-                if (gen->running()) return;
-                const auto clip = skah::placeSampleOnPlaylist (engine, f, true);
-                if (clip < 0) return;
-                acegen::SampleSongRequest r;
-                r.caption = "a full polished song built around this, drums, bass, keys, vocals";
-                r.seconds = 120.0;
-                append ("You", "Build a whole song around \"" + f.getFileNameWithoutExtension() + "\"", theme::colour::textPrimary);
-                gen->sampleToSong (clip, r, false);
-            },
-            [this] (const juce::File& f) {
-                if (skah::placeSampleOnPlaylist (engine, f, false) >= 0)
-                    append ("Sk@H", "It's on the Playlist, on its own track from bar 1.", theme::colour::textPrimary);
-            },
-            [this] (const juce::File& f) { engine.previewFile (f); } });
+        // 0.9, Sk@H Studio: its songs go to the library; the project only changes when the person adds one
+        skah::SongsView::Hooks h;
+        h.create = [this] (acegen::SongRequest r) {
+            append ("You", "Create: " + juce::String (r.caption) + (r.instrumental ? " (instrumental)" : ""), theme::colour::textPrimary);
+            gen->create (std::move (r));
+        };
+        h.edit = [this] (const juce::File& f, acegen::EditRequest r, bool extend, const juce::String& lyrics) {
+            append ("You", (extend ? "Extend \"" : "Replace a part of \"") + skah::library::read (f).title + "\"", theme::colour::textPrimary);
+            gen->edit (f, std::move (r), extend, lyrics);
+        };
+        h.remix = [this] (const juce::File& f, acegen::RemixRequest r) {
+            append ("You", "Remix \"" + skah::library::read (f).title + "\" as " + juce::String (r.caption), theme::colour::textPrimary);
+            gen->remix (f, std::move (r));
+        };
+        h.writeLyrics = [this] (acegen::SongRequest r, std::function<void (const juce::String&, const juce::String&)> ready) { gen->writeLyrics (std::move (r), std::move (ready)); };
+        h.songAround = [this] (const juce::File& f) {
+            if (gen->running())
+            {
+                append ("Sk@H", "I'm making a song right now; ask me again when it's done.", theme::colour::textPrimary);
+                return;
+            }
+            const auto clip = skah::placeSampleOnPlaylist (engine, f, true);
+            if (clip < 0) return;
+            acegen::SampleSongRequest r;
+            r.caption = "a full polished song built around this, drums, bass, keys, vocals";
+            r.seconds = 120.0;
+            append ("You", "Build a whole song around \"" + skah::library::read (f).title + "\"", theme::colour::textPrimary);
+            gen->sampleToSong (clip, r, false);
+        };
+        h.makeBeat = [this] (const juce::File& f) {
+            if (busy())
+            {
+                append ("Sk@H", "I'm on something already; ask me again when it's done.", theme::colour::textPrimary);
+                return;
+            }
+            const auto clip = skah::placeSampleOnPlaylist (engine, f, true);
+            if (clip < 0) return;
+            append ("You", "Make a beat from \"" + skah::library::read (f).title + "\"", theme::colour::textPrimary);
+            if (songsOpen) songButton.triggerClick(); // (back to the chat, where it says what it does)
+            setBusy (true);
+            local->beatAround (clip, {}, false);
+        };
+        h.addToSong = [this] (const juce::File& f) { addSong (f, false); };
+        h.stems = [this] (const juce::File& f) { addSong (f, true); };
+        h.play = [this] (const juce::File& f, double from) {
+            if (f == juce::File()) engine.previewFile (f);
+            else engine.previewFile (f, from, true);
+        };
+        h.playing = [this] { return engine.getPreviewPosition(); };
+        h.doing = [this] { return gen->doing(); };
+        h.progress = [this] { return gen->progress(); };
+        h.waiting = [this] { return gen->waiting(); };
+        h.project = [this] {
+            const auto& song = engine.getSong();
+            const auto k = projectkey::get (song);
+            return std::pair<double, juce::String> { song.bpm, k ? juce::String (acegen::keyText (k->root, projectkey::isMinor (*k))) : juce::String() };
+        };
+        songs = std::make_unique<skah::SongsView> (std::move (h));
         owner.addChildComponent (*songs);
         songButton.setColour (juce::TextButton::buttonColourId, theme::colour::bg4);
         songButton.setTooltip ("Sk@H Music Engine: a whole song with vocals (or instrumental) from a description, made on this computer");
@@ -736,6 +886,18 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
             brain->send (text, seeingForBrain, settings);
             return;
         }
+        // 0.9: what the rules know for sure happens at once; everything else the AI brain thinks about
+        if (useMind())
+        {
+            quickAsked = text;
+            quickSaid.clear();
+            if (local->sendIfSure (text))
+            {
+                if (! local->busy()) setBusy (false);
+                return;
+            }
+            quickAsked = {};
+        }
         if (useMind())
         {
             waitingForMind = true;
@@ -745,6 +907,8 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
                 waitingForMind = false;
                 if (ok)
                 {
+                    askedMind = text;
+                    brainWorked = false;
                     brain->send (text, seeingForBrain, mindSettings());
                     if (! brain->busy()) setBusy (false);
                     return;

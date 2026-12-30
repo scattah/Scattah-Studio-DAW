@@ -293,7 +293,7 @@ public:
     ~DrummerEditor() override { page.engine.removeChangeListener (this); }
 
     int kit() const { return (int) std::lround (page.value (dp::kit)); }
-    static juce::Rectangle<int> kitTile (int k) { return { 12 + (k % 2) * 104, 62 + (k / 2) * 44, 100, 40 }; }
+    static juce::Rectangle<int> kitTile (int k) { return { 12 + (k % 2) * 104, 62 + (k / 2) * 24, 100, 22 }; }
     static juce::Rectangle<int> padTile (int p) { return { 232 + (p % 4) * 76, 86 + (3 - p / 4) * 58, 70, 52 }; }
     static juce::Rectangle<int> playerPanel() { return { 546, 62, 322, 264 }; }
     static juce::Rectangle<int> partView() { return { 556, 84, 302, 78 }; }
@@ -310,11 +310,8 @@ public:
             const auto r = kitTile (i);
             tile (g, r.toFloat(), i == k, isMouseOver() && r.contains (mouse), theme::colour::accent);
             g.setColour (i == k ? juce::Colours::white : theme::colour::textPrimary);
-            g.setFont (theme::font (11.0f, true));
-            g.drawFittedText (drummer::kitName (i), r.reduced (6, 4).removeFromTop (18), juce::Justification::centredLeft, 1, 1.0f);
-            g.setColour (i == k ? juce::Colours::white.withAlpha (0.75f) : theme::colour::textDisabled);
-            g.setFont (theme::font (8.5f));
-            g.drawText (juce::String ((int) drummer::kitTempo (i)) + " BPM", r.reduced (6, 5).removeFromBottom (11), juce::Justification::centredLeft, false);
+            g.setFont (theme::font (10.0f, true));
+            g.drawText (drummer::kitName (i), r.reduced (5, 1), juce::Justification::centredLeft, true); // (its tempo is in the header)
         }
         panel (g, { 224, 62, 314, 264 }, tr ("Pads"));
         const auto muted = (int) std::lround (page.value (dp::mutes));

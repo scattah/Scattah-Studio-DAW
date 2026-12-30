@@ -10,7 +10,9 @@
 #include "ui/StemExtract.h"
 #include "core/ClipLauncher.h"
 #include "core/ActionSearch.h"
+#include "core/ApexLimiter.h"
 #include "core/MusicKnowledge.h"
+#include "core/PluginKnowledge.h"
 #include "core/IdeaLab.h"
 #include "core/ProjectKey.h"
 #include "ui/IdeaLab.h"
@@ -18,6 +20,9 @@
 #include "core/KeyFollow.h"
 #include "core/TempoDetect.h"
 #include "engine/SampleLibrary.h"
+#include "core/SampleFlip.h"
+#include "core/NativeEngines.h"
+#include "core/LynxBanks.h"
 #include "core/SessionDrummer.h"
 #include "core/SynthPresets.h"
 #include "core/WorldInstrument.h"
@@ -293,7 +298,13 @@ juce::var Tools::runTool (const juce::String& name, const juce::var& in)
     if (name == "get_session") return session();
 
     if (name == "music_knowledge")
-        return obj ({ { "notes", juce::String (knowledge::lookup (strArg (in, "query").toStdString())) } });
+    {
+        // artists, genres, songs and the plugins people name (0.9)
+        const auto query = strArg (in, "query").toStdString();
+        const auto plugin = juce::String::fromUTF8 (plugins::lookup (query).c_str());
+        const auto music = juce::String::fromUTF8 (knowledge::lookup (query).c_str());
+        return obj ({ { "notes", plugin.isEmpty() ? music : knowledge::mentions (query).any() ? plugin + "\n" + music : plugin } });
+    }
 
     if (name == "produce" || name == "analyze_mix") fail ("That needs Sk@H's chat window open");
 
@@ -503,6 +514,7 @@ juce::var Tools::runTool (const juce::String& name, const juce::var& in)
             drummer::setValue (c, dp::fills, percent ("fills", drummer::value (c, dp::fills)));
             if (in.hasProperty ("bars")) drummer::setValue (c, dp::bars, (float) intArg (in, "bars", 4, 1, 8));
             if ((bool) in["new_take"]) drummer::setValue (c, dp::take, (float) (((int) drummer::value (c, dp::take)) % 999 + 1));
+            if ((bool) in["only_kit"]) return; // (Sk@H writes the notes itself)
             auto& pattern = in.hasProperty ("pattern") && requiredInt (in, "pattern") < (int) s.patterns.size() ? s.patterns[(std::size_t) requiredInt (in, "pattern")] : s.activePattern();
             const auto how = drummer::performanceOf (c);
             drummer::writeIntoPattern (pattern, how, at);
@@ -513,6 +525,114 @@ juce::var Tools::runTool (const juce::String& name, const juce::var& in)
                           { "bars", drummer::performanceOf (engine.getSong().channels[(std::size_t) at]).bars }, { "tempo_it_likes", drummer::kitTempo (std::max (0, pick)) } });
         return obj ({ { "channel", at }, { "instrument", juce::String (world::instrumentName (pick)) }, { "good_note", music::noteName (world::comfortableKey (pick)) },
                       { "holds_notes", world::sustains (pick) } });
+    }
+
+    if (name == "find_sounds" || name == "set_sound")
+    {
+        // every preset of every built-in instrument, by words: "dark choir", "plucked santoor", "80s brass"
+        struct Hit { InstrumentKind kind; int index; float gain; double score; const banks::Preset* preset; };
+        struct Known { const char* id; int kind; const char* preset; float gain; };
+        static const Known known[] {
+#include "ui/SkahPalette.inc"
+        };
+        auto words = strArg (in, "sound").toLowerCase().trim();
+        static const std::pair<const char*, const char*> same[] { { "electric piano", "rhodes" }, { "e-piano", "rhodes" }, { "keys", "rhodes" }, { "bells", "bell" }, { "glockenspiel", "bell" }, { "music box", "musicbox" },
+            { "vibraphone", "vibes" }, { "steel drum", "steeldrum" }, { "steelpan", "steeldrum" }, { "horns", "brass" }, { "trumpet", "brass" }, { "violin", "strings" }, { "orchestra", "strings" }, { "vocals", "choir" },
+            { "voices", "choir" }, { "bansuri", "flute" }, { "clavinet", "clav" }, { "santur", "santoor" }, { "baglama", "saz" }, { "synth lead", "lead" }, { "super saw", "supersaw" }, { "plucks", "pluck" }, { "pads", "pad" } };
+        juce::String id;
+        for (const auto& [a, b] : same)
+            if (words.contains (a) && id.isEmpty()) id = b;
+        for (const auto& k : known)
+            if (id.isEmpty() && (" " + words + " ").contains (" " + juce::String (k.id) + " ")) id = k.id;
+        std::vector<Hit> hits;
+        const auto indexOf = [] (InstrumentKind kind, const juce::String& preset) {
+            const auto& bank = banks::bankOf (kind);
+            for (int i = 0; i < (int) bank.size(); ++i)
+                if (preset.equalsIgnoreCase (juce::String (bank[(std::size_t) i].name))) return i;
+            return -1;
+        };
+        juce::StringArray asked;
+        asked.addTokens (words, " ,-", "");
+        asked.removeEmptyStrings();
+        for (const auto& k : known)
+        {
+            const auto kind = (InstrumentKind) k.kind;
+            const auto i = indexOf (kind, k.preset);
+            if (i < 0) continue;
+            double score = id == k.id ? 6.0 : 0.0;
+            const auto name = juce::String (k.preset).toLowerCase();
+            for (const auto& w : asked) score += name.contains (w) ? 4.0 : 0.0;
+            if (words == name) score += 20.0;
+            for (const auto& t : banks::bankOf (kind)[(std::size_t) i].tags) // (0.9: "lead utopia", "pad 80s": the ones made for that sound first)
+                for (const auto& w : asked) score += juce::String (t).equalsIgnoreCase (w) ? 3.0 : 0.0;
+            if (score > 0.0) hits.push_back ({ kind, i, k.gain, score, &banks::bankOf (kind)[(std::size_t) i] });
+        }
+        for (const auto kind : banks::kindsWithBanks()) // (all the others, by their names and tags)
+        {
+            if (kind == InstrumentKind::drummer) continue;
+            const auto& bank = banks::bankOf (kind);
+            for (int i = 0; i < (int) bank.size(); ++i)
+            {
+                if (std::any_of (hits.begin(), hits.end(), [&] (const Hit& h) { return h.kind == kind && h.index == i; })) continue;
+                double score = 0.0;
+                const auto label = juce::String (bank[(std::size_t) i].name).toLowerCase();
+                for (const auto& w : asked)
+                {
+                    if (w.length() < 3) continue;
+                    score += label.contains (w) ? 3.0 : 0.0;
+                    for (const auto& t : bank[(std::size_t) i].tags) score += juce::String (t).equalsIgnoreCase (w) ? 1.0 : 0.0;
+                }
+                if (words == label) score += 12.0;
+                if (score > 0.0) hits.push_back ({ kind, i, 0.0f, score, &bank[(std::size_t) i] });
+            }
+        }
+        std::stable_sort (hits.begin(), hits.end(), [] (const Hit& a, const Hit& b) { return a.score > b.score; });
+        if (name == "find_sounds")
+        {
+            juce::Array<juce::var> out;
+            for (const auto& h : hits)
+                if (out.size() < 24) out.add (juce::String (h.preset->name));
+            return obj ({ { "sounds", out }, { "matches", (int) hits.size() } });
+        }
+        const auto at = requiredInt (in, "channel");
+        if (at >= (int) engine.getSong().channels.size()) fail ("No channel " + juce::String (at));
+        if (hits.empty()) fail ("No sound like \"" + words + "\". Try piano, rhodes, organ, bell, pad, choir, strings, lead, pluck, guitar, brass, harp, kalimba, marimba, santoor, oud, ney...");
+        // the best ones are equals: `take` picks among them, so asking again gives another
+        const auto best = hits.front().score;
+        int equal = 0;
+        while (equal < (int) hits.size() && hits[(std::size_t) equal].score >= best - 0.01) ++equal;
+        const auto& h = hits[(std::size_t) (intArg (in, "take", 0, 0, 1000000) % juce::jmax (1, equal))];
+        auto fresh = natives::makeChannel (h.kind, flStudioAccess());
+        if (! fresh) fresh = banks::defaultChannel (h.kind, h.preset->name);
+        if (! fresh) fail ("That sound can't load on this computer");
+        const auto made = banks::withPreset (*fresh, h.index);
+        if (! made) fail ("That sound can't load on this computer");
+        const auto keepName = (bool) in["keep_name"];
+        engine.editSong ([&] (Song& s) {
+            auto& c = s.channels[(std::size_t) at];
+            auto next = *made;
+            next.name = keepName ? c.name : h.preset->name;
+            next.mixerTrack = c.mixerTrack;
+            next.pan = c.pan;
+            next.muted = c.muted;
+            next.colour = c.colour;
+            // its level: the channel's fader as asked (or as it is) plus what brings this sound to the palette's loudness; what
+            // the channel's fader can't give comes from its mixer track
+            const auto base = in.hasProperty ("level") ? (float) numArg (in, "level", 0.7, 0.0, 1.0) : c.volume;
+            const auto wanted = channelGain (base) * juce::Decibels::decibelsToGain (h.gain);
+            float lo = 0.0f, hi = 1.0f;
+            for (int k = 0; k < 24; ++k) (channelGain (0.5f * (lo + hi)) < wanted ? lo : hi) = 0.5f * (lo + hi);
+            next.volume = juce::jlimit (0.03f, 1.0f, hi);
+            if (const auto left = wanted / juce::jmax (1.0e-6f, channelGain (next.volume)); left > 1.06f && c.mixerTrack > 0 && c.mixerTrack < (int) s.mixer.size())
+            {
+                auto& track = s.mixer[(std::size_t) c.mixerTrack];
+                lo = 0.0f, hi = 1.0f;
+                for (int k = 0; k < 24; ++k) (faderGain (0.5f * (lo + hi)) < left ? lo : hi) = 0.5f * (lo + hi);
+                track.volume = juce::jmax (track.volume, hi);
+            }
+            c = next;
+        });
+        return obj ({ { "channel", at }, { "sound", juce::String (h.preset->name) }, { "gain_db", h.gain }, { "others_like_it", juce::jmax (0, equal - 1) } });
     }
 
     if (name == "set_swing")
@@ -661,6 +781,68 @@ juce::var Tools::runTool (const juce::String& name, const juce::var& in)
         if (isMixer && in.hasProperty ("solo")) p->setProperty ("solo", (bool) in["solo"]);
         call (isMixer ? "mixer.set" : "channel.set", args);
         return obj ({ { "changed", true } });
+    }
+
+    if (name == "master_gain")
+    {
+        // the master's limiter driven harder or softer: louder or quieter with the same ceiling
+        double now = -1.0;
+        const auto db = numArg (in, "db", 0.0, -24.0, 24.0);
+        engine.editSong ([&] (Song& s) {
+            if (s.mixer.empty()) return;
+            auto& chain = s.mixer[0].effects;
+            for (int i = (int) chain.size() - 1; i >= 0 && now < 0.0; --i)
+                if (chain[(std::size_t) i].kind == EffectKind::apexLimiter)
+                {
+                    auto slot = chain[(std::size_t) i];
+                    slot.params[apex::pGain] = juce::jlimit (0.0f, 24.0f / 30.0f, slot.params[apex::pGain] + (float) (db / 30.0));
+                    now = 30.0 * slot.params[apex::pGain];
+                    chain[(std::size_t) i] = slot;
+                }
+        });
+        if (now < 0.0) fail ("There's no Apex Limiter on the master: master_it first");
+        return obj ({ { "limiter_gain_db", std::round (now * 10.0) / 10.0 } });
+    }
+
+    if (name == "level_parts" || name == "clear_effects")
+    {
+        // levels in dB, shared between a channel's fader and its mixer track's when one alone can't give it
+        if (name == "clear_effects")
+        {
+            const auto track = requiredInt (in, "mixer_track");
+            if (track >= (int) engine.getSong().mixer.size()) fail ("Mixer track " + juce::String (track) + " doesn't exist");
+            int gone = 0;
+            engine.editSong ([&] (Song& s) {
+                auto& chain = s.mixer[(std::size_t) track].effects;
+                gone = (int) chain.size();
+                chain.clear();
+            });
+            return obj ({ { "mixer_track", track }, { "removed", gone } });
+        }
+        const auto* list = in["parts"].getArray();
+        if (list == nullptr || list->isEmpty()) fail ("parts must be a list of { channel, db }");
+        juce::Array<juce::var> set;
+        engine.editSong ([&] (Song& s) {
+            for (const auto& p : *list)
+            {
+                const auto at = p.hasProperty ("channel") ? (int) p["channel"] : -1;
+                if (at < 0 || at >= (int) s.channels.size()) continue;
+                auto& c = s.channels[(std::size_t) at];
+                const auto shared = std::count_if (s.channels.begin(), s.channels.end(), [&c] (const ChannelDef& o) { return o.mixerTrack == c.mixerTrack; }) > 1;
+                const auto hasTrack = c.mixerTrack > 0 && c.mixerTrack < (int) s.mixer.size() && ! shared;
+                const auto trackGain = hasTrack ? faderGain (s.mixer[(std::size_t) c.mixerTrack].volume) : 1.0f;
+                const auto wanted = channelGain (c.volume) * trackGain * juce::Decibels::decibelsToGain ((float) juce::jlimit (-24.0, 18.0, (double) p["db"]));
+                // the channel keeps its place while the mixer track can give it
+                auto track = juce::jlimit (0.25f, maxFaderGain, wanted / juce::jmax (1.0e-4f, channelGain (c.volume)));
+                if (! hasTrack) track = 1.0f;
+                float lo = 0.0f, hi = 1.0f;
+                for (int k = 0; k < 24; ++k) (channelGain (0.5f * (lo + hi)) * track < wanted ? lo : hi) = 0.5f * (lo + hi);
+                c.volume = juce::jlimit (0.02f, 1.0f, hi);
+                if (hasTrack) s.mixer[(std::size_t) c.mixerTrack].volume = faderPosition (track);
+                set.add (obj ({ { "channel", at }, { "name", juce::String (c.name) }, { "short_by_db", std::round (10.0 * juce::Decibels::gainToDecibels (wanted / juce::jmax (1.0e-6f, channelGain (c.volume) * track))) / 10.0 } }));
+            }
+        });
+        return obj ({ { "set", set } });
     }
 
     if (name == "add_effect")
@@ -817,7 +999,7 @@ juce::var Tools::runTool (const juce::String& name, const juce::var& in)
         return obj ({ { "quality", want }, { "about", MusicGen::qualityText (*q) }, { "ready", MusicGen::modelsInstalled() } });
     }
 
-    if (name == "generate_song" || name == "sample_to_song" || name == "remix_sample" || name == "beat_around_sample")
+    if (name == "generate_song" || name == "sample_to_song" || name == "remix_sample" || name == "beat_around_sample" || name == "extend_song" || name == "replace_part")
     {
         if (longTools == nullptr) fail ("That needs Sk@H's chat window open");
         return longTools (name, in);
@@ -969,6 +1151,105 @@ juce::var Tools::runTool (const juce::String& name, const juce::var& in)
             r.getDynamicObject()->setProperty ("minor", key->minor);
         }
         return r;
+    }
+
+    if (name == "flip_sample")
+    {
+        // a producer's flip (core/SampleFlip): the sample's best bars at the beat's tempo, chopped for the hook and dark for
+        // the verses, as two new audio channels. The original clip goes quiet; its file is not touched
+        const auto clip = audioClip();
+        const auto info = runTool ("analyse_clip", obj ({ { "clip", clip } }));
+        const auto& s = engine.getSong();
+        const auto from = s.playlist[(std::size_t) clip];
+        const auto path = juce::String::fromUTF8 (s.channels[(std::size_t) from.channel].samplePath.c_str());
+        const auto data = engine.getSampleLibrary().load (path);
+        if (data == nullptr || data->frames() < 64) fail ("Can't read the clip's file");
+        flip::Source src;
+        src.left = data->leftData();
+        src.right = data->isStereo() ? data->rightData() : nullptr;
+        src.frames = (std::int64_t) data->frames();
+        src.rate = data->sampleRate;
+        src.bpm = info.hasProperty ("bpm") ? (double) info["bpm"] : 0.0;
+        flip::Options o;
+        o.bpm = numArg (in, "bpm", s.bpm, 40.0, 240.0);
+        o.seed = intArg (in, "seed", 1, 0, 1000000);
+        const auto style = strArg (in, "style", "chops").toLowerCase();
+        o.style = style.startsWith ("stut") ? flip::Style::stutter : style.startsWith ("half") ? flip::Style::halftime : style.startsWith ("rev") ? flip::Style::reverse : flip::Style::chops;
+        if (in.hasProperty ("semitones")) o.semitones = intArg (in, "semitones", 0, -12, 12);
+        const auto folder = juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Scattah Studio").getChildFile ("Flips");
+        folder.createDirectory();
+        const auto base = juce::File::createLegalFileName (juce::File (path).getFileNameWithoutExtension()).substring (0, 40).trim();
+        juce::File files[2];
+        flip::Flip made;
+        for (int k = 0; k < 2; ++k)
+        {
+            auto how = o;
+            if (k == 1) how.style = flip::Style::bed;
+            const auto f = flip::make (src, how);
+            if (k == 0) made = f;
+            files[k] = folder.getNonexistentChildFile (base + (k == 0 ? " (Sk@H flip)" : " (Sk@H bed)"), ".wav", false);
+            juce::AudioBuffer<float> b (2, (int) f.left.size());
+            b.copyFrom (0, 0, f.left.data(), (int) f.left.size());
+            b.copyFrom (1, 0, f.right.data(), (int) f.right.size());
+            juce::WavAudioFormat wav;
+            auto stream = std::make_unique<juce::FileOutputStream> (files[k]);
+            std::unique_ptr<juce::AudioFormatWriter> w (stream->openedOk() ? wav.createWriterFor (stream.get(), how.outRate, 2u, 24, {}, 0) : nullptr);
+            if (w == nullptr) fail ("Can't write " + files[k].getFullPathName());
+            stream.release();
+            if (! w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples())) fail ("Can't write " + files[k].getFullPathName());
+        }
+        int channels[2] { -1, -1 };
+        engine.editSong ([&] (Song& song) {
+            for (int k = 0; k < 2; ++k)
+            {
+                ChannelDef c;
+                c.name = k == 0 ? "Flip" : "Flip (verse)";
+                c.instrument = InstrumentKind::audioClip;
+                c.sampler.declickMode = audioClipDeclickMode;
+                c.samplePath = files[k].getFullPathName().toStdString();
+                c.mixerTrack = song.claimFreeInsert();
+                song.channels.push_back (c);
+                channels[k] = (int) song.channels.size() - 1;
+            }
+            song.playlist[(std::size_t) clip].muted = true;
+        });
+        auto r = obj ({ { "flip_channel", channels[0] }, { "bed_channel", channels[1] }, { "bars", o.bars }, { "semitones", made.semitones }, { "bpm", o.bpm },
+                        { "taken_from_seconds", made.from }, { "slices", made.slices } });
+        if (info.hasProperty ("root"))
+        {
+            r.getDynamicObject()->setProperty ("root", (((int) info["root"] + made.semitones) % 12 + 12) % 12);
+            r.getDynamicObject()->setProperty ("minor", info["minor"]);
+        }
+        return r;
+    }
+
+    if (name == "place_audio")
+    {
+        // an audio channel's file on the Playlist from a bar on, repeated to fill `bars`
+        const auto channel = requiredInt (in, "channel");
+        const auto& s = engine.getSong();
+        if (channel >= (int) s.channels.size() || s.channels[(std::size_t) channel].instrument != InstrumentKind::audioClip) fail ("Channel " + juce::String (channel) + " isn't an audio channel");
+        const auto data = engine.getSampleLibrary().load (juce::String::fromUTF8 (s.channels[(std::size_t) channel].samplePath.c_str()));
+        if (data == nullptr || data->frames() < 2) fail ("Can't read the channel's file");
+        const auto length = std::max<std::int64_t> (ppq / 4, (std::int64_t) std::llround ((double) data->frames() / data->sampleRate * s.bpm / 60.0 * ppq));
+        const auto barTicks = std::max<std::int64_t> (1, s.barTicks());
+        const auto start = (std::int64_t) std::llround (numArg (in, "start_bar", 0.0, 0.0, 100000.0) * (double) barTicks);
+        const auto end = start + (std::int64_t) std::llround (numArg (in, "bars", 4.0, 0.25, 10000.0) * (double) barTicks);
+        const auto track = intArg (in, "track", 0, 0, 499);
+        int placed = 0;
+        engine.editSong ([&] (Song& song) {
+            for (auto at = start; at < end && placed < 512; at += length, ++placed)
+            {
+                Clip c;
+                c.kind = ClipKind::audio;
+                c.channel = channel;
+                c.track = track;
+                c.start = at;
+                c.length = std::min (length, end - at);
+                song.playlist.push_back (c);
+            }
+        });
+        return obj ({ { "clips", placed } });
     }
 
     if (name == "loop_clip")
@@ -1132,6 +1413,9 @@ juce::String Tools::describe (const juce::String& name, const juce::var& in)
     if (name == "get_notes") return "Reading the notes" + pattern;
     if (name == "clear_notes") return "Clearing notes" + pattern;
     if (name == "mix") return "Mixing";
+    if (name == "level_parts") return "Setting the levels";
+    if (name == "master_gain") return "Setting the master's loudness";
+    if (name == "clear_effects") return "Taking the effects off mixer track " + in["mixer_track"].toString();
     if (name == "add_effect") return "Adding an effect on mixer track " + in["mixer_track"].toString();
     if (name == "arrange") return "Arranging the song on the Playlist";
     if (name == "detect_key") return "Finding the song's key";
@@ -1144,12 +1428,17 @@ juce::String Tools::describe (const juce::String& name, const juce::var& in)
     if (name == "undo") return "Undoing";
     if (name == "generate_song") return "Making a song with the Sk@H music engine";
     if (name == "set_music_quality") return "Setting the music engine's quality";
+    if (name == "extend_song") return "Making the song longer";
+    if (name == "replace_part") return "Making a part of the song again" + (in.hasProperty ("part") ? ": " + in["part"].toString() : juce::String());
     if (name == "remix_sample") return "Remixing the sample with the Sk@H music engine";
     if (name == "beat_around_sample") return "Building a beat around the sample";
     if (name == "list_audio_clips") return "Looking at the audio clips";
     if (name == "analyse_clip") return "Finding the sample's tempo and key";
     if (name == "inspire_idea") return "Cooking up an idea (" + (in.hasProperty ("mood") ? in["mood"].toString() : juce::String ("dark")) + ")";
     if (name == "open_idea_lab") return "Opening the Idea Lab";
+    if (name == "find_sounds") return "Looking for sounds: " + in["sound"].toString();
+    if (name == "set_sound") return "Trying a " + in["sound"].toString() + " sound on channel " + in["channel"].toString();
+    if (name == "flip_sample") return "Flipping the sample: chops for the hook, a dark bed for the verses";
     if (name == "loop_clip") return "Looping the sample under the beat";
     if (name == "warp_clip") return "Warping the clip to the tempo";
     if (name == "slice_clip") return "Slicing the clip to pads";
@@ -1193,13 +1482,17 @@ juce::var Tools::definitions()
               schema (obj ({ { "channel", prop ("integer", "Channel index") }, { "instrument_id", prop ("string", "An instrument_id from find_instruments") },
                              { "preset", prop ("string", "With the built-in Synth: '808 Bass', 'Reese Bass', 'Lead', 'Supersaw', 'Pad', 'Pluck' or 'Bell'") },
                              { "name", prop ("string", "A new channel name") } }), { "channel" })),
-        tool ("session_drummer", "Scattah's Session Drummer: puts a synthesized drum kit on one channel and writes a whole drum part with fills into a pattern. The quickest way to real-sounding drums; call it again to change the part. Kits: Phonk, Plugg, Rage, UK Garage, Amapiano, Reggaeton, Drum & Bass, Hyperpop, Dhol & Tabla, Daf & Tombak, Toronto Dark, FX & Transitions.",
+        tool ("session_drummer", "Scattah's Session Drummer: puts a synthesized drum kit on one channel and writes a whole drum part with fills into a pattern. The quickest way to real-sounding drums; call it again to change the part. Kits: Phonk, Plugg, Rage, UK Garage, Amapiano, Reggaeton, Drum & Bass, Hyperpop, Dhol & Tabla, Daf & Tombak, Toronto Dark, FX & Transitions, Boom Bap, West Coast, Melodic Trap, Mad World (psychedelic, Utopia-era), Space R&B, Midnight 80s, Deep House, Tech House, Afro House, Drill.",
               schema (obj ({ { "kit", prop ("string", "One of the kits (default: keep the one it has)") }, { "complexity", prop ("number", "0 simple to 1 busy") },
                              { "intensity", prop ("number", "0 soft to 1 hard") }, { "swing", prop ("number", "0 to 1") }, { "fills", prop ("number", "0 none to 1 often") },
                              { "bars", prop ("integer", "1 to 8 (default 4)") }, { "new_take", prop ("boolean", "Play it differently") },
                              { "pattern", prop ("integer", "Pattern index (default: the current one)") }, { "channel", prop ("integer", "An existing Session Drummer channel") } }), {})),
         tool ("world_instrument", "Scattah World: adds a modelled instrument on a channel (or changes one). Santoor, Setar, Tar, Oud, Rubab, Saz, Tumbi, Kora, Koto (plucked), Kamancheh, Sarangi Ensemble, Erhu (bowed), Ney, Duduk, Bansuri (winds), Harmonium, Tanpura, Throat Drone. Then write_notes on its channel.",
               schema (obj ({ { "instrument", prop ("string", "Which one") }, { "channel", prop ("integer", "An existing Scattah World channel to change (omit: a new channel)") } }), { "instrument" })),
+        tool ("find_sounds", "Search all of the 700+ built-in sounds by words: 'dark choir', 'music box', '80s brass', 'santoor', 'growl bass'.",
+              schema (obj ({ { "sound", prop ("string", "What it should sound like") } }), { "sound" })),
+        tool ("set_sound", "Give a channel another sound by describing it ('soft upright piano', 'glass bell', 'oud', 'vocal pad'), keeping its notes and mix. Levels are matched.",
+              schema (obj ({ { "channel", prop ("integer", "Channel index") }, { "sound", prop ("string", "What it should sound like") }, { "take", prop ("integer", "Another number: another one of the best matches") } }), { "channel", "sound" })),
         tool ("set_tempo", "Set the song tempo.", schema (obj ({ { "bpm", prop ("number", "Beats per minute") } }), { "bpm" })),
         tool ("set_swing", "Set the song's swing (delays the off-beat 16ths, for boom bap, lo-fi, R&B, afrobeats bounce): 0 straight, 0.2-0.35 a light groove, 0.5+ heavy.",
               schema (obj ({ { "amount", prop ("number", "0 to 1") } }), { "amount" })),
@@ -1272,6 +1565,13 @@ juce::var Tools::definitions()
                              { "key", prop ("string", "e.g. 'A minor' (omit: the project key, or the engine picks)") } }), { "prompt" })),
         tool ("set_music_quality", "The Sk@H Music Engine's quality: fast (small models, quickest), high (the engine's recommended models: much better vocals, lyrics and structure; ~8 GB) or best (the XL model, richest sound, slowest; ~11 GB, 16 GB of RAM). Omit quality to read the current one. New models download the next time a song is made.",
               schema (obj ({ { "quality", prop ("string", "fast, high or best") } }), {})),
+        tool ("extend_song", "Sk@H Studio: a song from the library (the newest, or the one named) goes on past its end, in the same sound. The new version lands in the library; the old one stays.",
+              schema (obj ({ { "song", prop ("string", "Words from its title (omit: the newest)") }, { "seconds", prop ("number", "How much longer (default 30)") },
+                             { "lyrics", prop ("string", "Words for the new part, with a [Verse] or [Chorus] tag (omit: instrumental)") }, { "style", prop ("string", "Only to change its sound") } }), {})),
+        tool ("replace_part", "Sk@H Studio: makes one part of a library song again (new words, another performance or another sound); everything outside it stays the same recording.",
+              schema (obj ({ { "song", prop ("string", "Words from its title (omit: the newest)") }, { "part", prop ("string", "'chorus', 'verse 2', 'intro'...") },
+                             { "from", prop ("number", "or: where it starts, in seconds") }, { "to", prop ("number", "and where it ends") },
+                             { "lyrics", prop ("string", "New words (omit: the part's own words again)") }, { "style", prop ("string", "Only to change its sound") } }), {})),
         tool ("remix_sample", "Sk@H Music Engine: an AI remix of an audio clip in a new style (it keeps the clip's timing, so it lines up). close = stays near the original; loose = a free reinterpretation. The original is muted.",
               schema (obj ({ { "clip", prop ("integer", "Playlist clip index (omit: the last audio clip)") }, { "style", prop ("string", "The new style, e.g. 'UK drill, sliding 808s'") },
                              { "loose", prop ("boolean", "A free reinterpretation instead of a close remix") }, { "amount", prop ("number", "0 to 1: how much of the original it follows (default 0.5)") } }),
@@ -1292,6 +1592,16 @@ juce::var Tools::definitions()
               schema (obj ({ { "tab", prop ("string", "hum, inspire or pads") } }), {})),
         tool ("analyse_clip", "An audio clip's tempo (BPM), key and length, detected from its file (or read from its name).",
               schema (obj ({ { "clip", prop ("integer", "Playlist clip index (omit: the last audio clip)") } }), {})),
+        tool ("level_parts", "Turn channels up or down in dB (finer and further than mix): several at once to balance a beat.",
+              schema (obj ({ { "parts", obj ({ { "type", "array" }, { "items", schema (obj ({ { "channel", prop ("integer", "Channel index") }, { "db", prop ("number", "-24 to 18") } }), { "channel", "db" }) } }) } }), { "parts" })),
+        tool ("master_gain", "Make the whole song louder or quieter (dB) by driving the master's limiter; the ceiling stays. Needs master_it first.", schema (obj ({ { "db", prop ("number", "-24 to 24") } }), { "db" })),
+        tool ("clear_effects", "Take every effect off a mixer track (0 = master).", schema (obj ({ { "mixer_track", prop ("integer", "Mixer track index") } }), { "mixer_track" })),
+        tool ("flip_sample", "Flip a sample like a producer: finds its best bars, brings them to the beat's tempo (repitched, so the key moves: the result says the new root), chops and replays them in a new order for hooks, and makes a filtered version for verses. Two new audio channels; put them on the Playlist with place_audio. beat_around_sample does this and builds the whole beat.",
+              schema (obj ({ { "clip", prop ("integer", "Clip index (omit: the last audio clip)") }, { "style", prop ("string", "chops, stutter, halftime or reverse") },
+                             { "bpm", prop ("number", "The beat's tempo (omit: the project's)") }, { "seed", prop ("integer", "Another number is another flip") }, { "semitones", prop ("integer", "Force the pitch (omit: what fits the tempo)") } }), {})),
+        tool ("place_audio", "Put an audio channel's file on the Playlist from a bar on, repeated to fill the bars.",
+              schema (obj ({ { "channel", prop ("integer", "Audio channel index") }, { "start_bar", prop ("number", "0 = the first bar") }, { "bars", prop ("number", "How many bars to fill") },
+                             { "track", prop ("integer", "Playlist track row") } }), { "channel", "start_bar", "bars" })),
         tool ("loop_clip", "Repeat an audio clip back to back on its track until a bar (e.g. a sample under the whole arrangement).",
               schema (obj ({ { "clip", prop ("integer", "Playlist clip index (omit: the last audio clip)") }, { "until_bar", prop ("number", "Bar to fill to (0 = bar 1)") } }), { "until_bar" })),
         tool ("warp_clip", "Live-style auto-warp: lock an audio clip to the project tempo with warp markers (it then follows tempo changes without changing pitch).",

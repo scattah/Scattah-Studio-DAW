@@ -105,15 +105,27 @@ enum Param : int
     scaleTranspose,          // −7 … +7 steps of the scale (default 0)
     // round 190bb (appended, issue #103; LYNX's own, 0 by default = the old sound, the stage is skipped):
     breathiness,             // 0 … 100 %: aspiration noise with the corrected voice's own formants, on voiced sounds
-    count,
     // round 190mg, hidden (not in the info: no control, no text; saved while non-zero): the Waves Tune Real-Time law —
     // only its translator sets it. [EXEC] black-box, refcap182: what the reference does not correct comes out as the
     // input itself (the in-tune bass: −20 … −36 dB from the dry signal), where LYNX's overlap-add re-synthesised it
     // (−7 dB) and added 3 … 10 dB of low-frequency grain noise under the guitar's strums. On: the output fades (5 ms) to
     // the delayed input once the applied correction has stayed under a cent, or the sound unvoiced, for 80 ms, and back
     // at once when a correction starts. 0 = the old sound, bit for bit (new instances and every project saved before)
-    wavesLaw = count
+    // (Scattah Studio 0.9: it keeps its index, so projects saved before read the same; the info lists it as "Pass through")
+    wavesLaw = breathiness + 1,
+    // Scattah Studio 0.9, Harmonies: up to two more voices made from the same singer, in the song's key (Key / Scale), or doubles
+    harmony,                 // harmonyNames(): off, thirds, fifths, octaves, a choir, doubles
+    harmonyLevel,            // 0 … 100 %
+    harmonyWidth,            // 0 … 100 %: the voices left and right
+    count
 };
+constexpr int harmonyModes = 10;
+const char* harmonyName (int mode) noexcept;
+int harmonyIndex (float v) noexcept;
+// what the two voices sing for a target note in a scale: semitones over it (`none`: that voice is silent). A scale of
+// more than seven notes (chromatic) gets plain major thirds and fifths
+constexpr int harmonyNone = 99;
+std::pair<int, int> harmonyOffsets (int mode, int note, std::uint16_t mask) noexcept;
 // round 190bb: the breath noise's level for a value (0 … breathFull, a square law: half travel = −12 dB)
 constexpr double breathFull = 2.0;
 double breathGain (float v) noexcept;
