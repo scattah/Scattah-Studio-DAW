@@ -111,7 +111,7 @@ const std::vector<Genre>& genres()
           "energetic, distorted, shouted or high-pitched melodic rap, heavy autotune", "the synth lead is loud and wide; everything is saturated; very loud master",
           "a synth riff loop that never stops, switches on the 8s", "Playboi Carti, Ken Carson, Destroy Lonely, Yeat, Lil Uzi Vert; producers F1lthy, Outtatown",
           "rising again in producer searches in 2026 and borrowed by K-pop boy groups", "rage beat, distorted supersaw synth lead, hard 808, aggressive, energetic", "rage" },
-        { "pluggnb", "PluggnB", { "pluggnb", "plugg n b", "plug n b", "pluggrnb" }, 140, 160, "half-time, floaty",
+        { "pluggnb", "PluggnB", { "pluggnb", "plugg n b", "plug n b", "pluggrnb", "plugg", "plugg beat", "pluggin" }, 140, 160, "half-time, floaty",
           "soft punchy kicks, snappy claps, bouncy hats with plenty of space, little percussion", "smooth 808s or sine bass that follows the chords",
           "lush jazzy 7th and 9th chords, major 7ths, warm and nostalgic", "glossy bells, plucks, electric piano, vocal chops, airy pads, sparkle FX",
           "sung and rapped R&B melodies, soft autotune, stacked harmonies", "airy and bright; reverbs and delays on the chords; gentle low end",

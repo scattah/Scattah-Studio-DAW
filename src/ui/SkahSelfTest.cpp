@@ -4,6 +4,7 @@
 
 namespace lynx::skah
 {
+juce::String commandTest (AudioEngine&); // ui/SkahCommandTest.cpp (1.2)
 namespace
 {
 juce::var parse (const char* json) { return juce::JSON::parse (juce::String (json)); }
@@ -11,6 +12,8 @@ juce::var parse (const char* json) { return juce::JSON::parse (juce::String (jso
 
 juce::String Tools::selfTest (AudioEngine& engine)
 {
+    if (juce::SystemStats::getEnvironmentVariable ("SCATTAH_CMDTEST", {}).isNotEmpty())
+        return commandTest (engine);
     Tools tools (engine);
     juce::String log;
     bool ok = true;

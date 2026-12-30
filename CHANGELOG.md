@@ -3,6 +3,26 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [Releases page](https://github.com/scattah/Scattah-Studio-DAW/releases).
 
+## Scattah Studio 1.2
+
+**Sk@H knows 150 plugins by name** (it was 97), and every one does something when you ask for it.
+- New: Output Co-Producer, Unisynth, Drum Monkey, Bass Engine, Beat Machine, u-he Zebra, OB-Xf / Oberheim, Surge XT,
+  Zyklop, Cataclysm, BEAM, SlowMo, iZotope Trash, Decimort, Pultec, SansAmp / Darkglass, Cry Baby / Big Muff, Leslie.
+- Logic Pro's own plugins: Alchemy, Retro Synth, Drum Machine Designer, the Studio instruments, the Vintage keys,
+  ChromaVerb, Space Designer, Step FX, Phat FX, Channel EQ, Compressor, Adaptive Limiter, Tape Delay, Pedalboard.
+- Scattah's own effects by name: "put Howl on the keys", "Bassbox on the 808", "Atrium on the bells". (Before, a request
+  like that could start a new beat.)
+- Installed or not: a plugin counts as installed only when its own name matches (Scaler isn't "VFX Level Scaler"). Names
+  with "beat" in them (Gross Beat, Beat Machine) are the plugin, not a request for a beat.
+
+**New commands.** "change the piano to a santoor" / "swap the piano for a harp" (same notes, new sound), "transpose up 2",
+"up 3 semitones", "louder" / "quieter" (the whole song), "what tempo is it", "sidechain the 808 to the kick", "hi hat
+rolls", "make the hats faster" (the hats, not the tempo), and "plugg" beats.
+
+**Tested.** A new headless test types 368 commands into Sk@H, one after another, including every plugin by name
+(`SCATTAH_CMDTEST=1 "Scattah Studio" --skahtest report.txt`). 364 are answered; the other four are a full effect chain,
+said as such, and effects on "the drums" as one group, which comes with a drum bus.
+
 ## Scattah Studio 1.1.1
 
 **Fixed.** "mix it like UK drill" (or West Coast, or any style whose name starts with a capital) no longer makes Sk@H

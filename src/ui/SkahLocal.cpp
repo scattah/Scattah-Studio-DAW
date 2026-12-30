@@ -1616,6 +1616,47 @@ void LocalBrain::handle (const juce::String& message)
     // greetings and thanks
     juce::StringArray tokens;
     tokens.addTokens (n, " ", "");
+    // 1.2: a plugin whose name has "beat" in it (Gross Beat, Beat Machine, Beat Repeat's cousins) is the plugin, not a beat
+    if (const auto* early = plugins::find (message.toStdString()); early != nullptr && (longRunning == nullptr || ! longRunning()))
+    {
+        bool beatInName = false;
+        for (const auto* a : early->aliases) beatInName = beatInName || (juce::String (a).contains ("beat") && has (n, a));
+        const bool ownEffect = ! early->instrument && juce::String (early->maker) == "Scattah"; // (1.2: Howl, Atrium, Beat Repeat...)
+        if ((beatInName || ownEffect) && handlePlugin (*early, n)) return;
+    }
+    // 1.2: "sidechain the 808 to the kick", "duck the pad under the kick": the pump goes on the part that ducks
+    if (hasAny (n, { "sidechain", "side chain", "duck" }) && (n.contains (" to the ") || n.contains (" under the ")) && ! hasAny (n, { "put", "add" }))
+    {
+        auto part = n.fromFirstOccurrenceOf (hasAny (n, { "sidechain", "side chain" }) ? (has (n, "side chain") ? "side chain " : "sidechain ") : "duck ", false, false)
+                        .upToFirstOccurrenceOf (n.contains (" to the ") ? " to the " : " under the ", false, false).trim();
+        if (part.startsWith ("the ")) part = part.substring (4);
+        if (part.isNotEmpty()) { handle ("put sidechain on the " + part); return; }
+    }
+    // 1.2: "what bpm is it", and the whole song louder or quieter when no part is named
+    if (hasAny (n, { "what bpm", "what tempo", "which tempo", "how fast is it", "whats the bpm", "whats the tempo", "what is the bpm", "what is the tempo" }))
+    {
+        const auto bpm = (double) tool ("get_session", obj ({}))["bpm"];
+        say ("It's at " + juce::String (bpm, bpm == std::round (bpm) ? 0 : 1) + " BPM. Say \"tempo 150\", \"faster\" or \"slower\" to change it.");
+        return;
+    }
+    if (tokens.size() <= 5 && hasAny (n, { "louder", "quieter", "turn it up", "turn it down", "more volume", "less volume" }))
+    {
+        juce::String called;
+        if (channelNamed (n, tool ("get_session", obj ({})), called) < 0)
+        {
+            const bool up = hasAny (n, { "louder", "turn it up", "more volume" });
+            auto r = tool ("master_gain", obj ({ { "db", up ? 2.0 : -2.0 } }));
+            if (r.hasProperty ("error")) // (no limiter on the master yet: master it, then)
+            {
+                tool ("master_it", obj ({}));
+                r = tool ("master_gain", obj ({ { "db", up ? 2.0 : -2.0 } }));
+            }
+            if (r.hasProperty ("error")) say ("I couldn't change the master: " + r["error"].toString() + ".");
+            else say (juce::String (up ? "Louder" : "Quieter") + ": the whole song, 2 dB on the master's limiter (it never clips). Name a part to change only that one: \"808 louder\".");
+            return;
+        }
+    }
+
     tokens.removeEmptyStrings();
     const bool shortMessage = tokens.size() <= 3;
     if (shortMessage && hasAny (n, { "hi", "hey", "yo", "hello", "sup", "wassup", "whats up", "wsg", "hola" }) && ! m.pending)
@@ -2574,7 +2615,7 @@ void LocalBrain::handle (const juce::String& message)
             said.add ("tempo is " + juce::String ((int) *bpm) + " BPM");
             did = true;
         }
-        else if (hasAny (n, { "faster", "speed it up", "speed up", "more energy", "quicker" }))
+        else if (hasAny (n, { "faster", "speed it up", "speed up", "more energy", "quicker" }) && ! hasAny (n, { "hats", "hat", "hihat", "hihats", "hi hat", "hi hats", "rolls" })) // (1.2: "the hats faster" is the hats)
         {
             s.bpm = juce::jlimit (50.0, 220.0, (s.bpm > 0 ? s.bpm : styleById (s.style).bpm) + 8.0);
             queue ("Speeding up", [this, v = s.bpm] { tool ("set_tempo", obj ({ { "bpm", v } })); });
@@ -2596,6 +2637,22 @@ void LocalBrain::handle (const juce::String& message)
             roles.addArray ({ "bass", "chords", "melody" });
             said.add ("moved it to " + keyName (root, s.scale >= 0 ? s.scale : styleById (s.style).scale));
             did = true;
+        }
+        // 1.2: "transpose up 2", "up 3 semitones", "pitch it down 1": the beat's key moves, its parts are written again
+        if (root < 0)
+        {
+            int semis = 0;
+            for (int i = 0; i + 1 < tokens.size(); ++i)
+                if ((tokens[i] == "up" || tokens[i] == "down") && tokens[i + 1].isNotEmpty() && tokens[i + 1].containsOnly ("0123456789")
+                    && hasAny (n, { "transpose", "semitone", "semitones", "key", "pitch", "step", "steps" }))
+                    semis = tokens[i + 1].getIntValue() * (tokens[i] == "up" ? 1 : -1);
+            if (semis != 0)
+            {
+                s.root = (((s.root >= 0 ? s.root : 0) + semis) % 12 + 12) % 12;
+                roles.addArray ({ "bass", "chords", "melody" });
+                said.add ("moved it " + juce::String (semis > 0 ? "up " : "down ") + juce::String (std::abs (semis)) + " to " + keyName (s.root, s.scale >= 0 ? s.scale : styleById (s.style).scale));
+                did = true;
+            }
         }
         if (hasAny (n, { "darker", "more evil", "scarier", "more sinister", "sadder", "more emotional", "more minor" }))
         {
@@ -2632,6 +2689,30 @@ void LocalBrain::handle (const juce::String& message)
             said.add ("wrote a new melody");
             did = true;
         }
+        // 1.2: "change the piano to a santoor", "swap the bells for a flute", "a harp instead of the melody": the part keeps its
+        // notes and plays the new sound
+        if (hasAny (n, { "change", "swap", "switch", "replace", "instead of", "turn the", "make the" }) && ! did)
+        {
+            juce::String newPart = n;
+            for (auto w : { " to a ", " to an ", " to the ", " to ", " into a ", " into ", " for a ", " for an ", " with a ", " with " })
+                if (n.contains (w)) { newPart = n.fromFirstOccurrenceOf (w, false, false); break; }
+            if (n.contains (" instead of ")) newPart = n.upToFirstOccurrenceOf (" instead of ", false, false);
+            Spec probe;
+            readSounds (" chords " + newPart + " ", probe);
+            const auto sound = probe.chordSound.isNotEmpty() ? probe.chordSound : probe.melodySound;
+            const auto target = newPart == n ? n : n.replace (newPart, " ");
+            const bool melodyPart = hasAny (target, { "melody", "lead", "topline", "top line", "bells", "bell", "pluck" });
+            const bool chordPart = hasAny (target, { "chords", "piano", "keys", "pad", "pads", "strings", "rhodes", "guitar" });
+            if (sound.isNotEmpty() && (melodyPart || chordPart))
+            {
+                const auto role = melodyPart && ! chordPart ? juce::String ("melody") : juce::String ("chords");
+                (role == "melody" ? s.melodySound : s.chordSound) = sound;
+                if (role == "melody") { s.noMelody = false; s.wantMelody = true; }
+                roles.add (role);
+                said.add ("the " + juce::String (role == "melody" ? "melody plays" : "chords play") + " on " + juce::String (soundById (sound).channelName).toLowerCase() + " now, same notes");
+                did = true;
+            }
+        }
         if (hasAny (n, { "add a melody", "add melody", "add a lead", "put a melody" }))
         {
             s.noMelody = false;
@@ -2650,7 +2731,8 @@ void LocalBrain::handle (const juce::String& message)
             said.add ("reprogrammed the drums (the 808 follows the new kick)");
             did = true;
         }
-        if (hasAny (n, { "busier", "more hats", "more rolls", "more bounce on the hats", "faster hats", "crazier hats", "hats harder", "more hat rolls" }))
+        if (hasAny (n, { "busier", "more hats", "more rolls", "more bounce on the hats", "faster hats", "crazier hats", "hats harder", "more hat rolls",
+                         "hats faster", "hat rolls", "hi hat rolls", "hihat rolls", "roll the hats", "add rolls" })) // (1.2: and the ways people say it)
         {
             s.hatDensity = juce::jmin (2, s.hatDensity + 1);
             roles.add ("hats");
@@ -3610,7 +3692,7 @@ bool LocalBrain::handlePlugin (const plugins::Known& p, const juce::String& n)
         if (const auto* list = r[p.instrument ? "instruments" : "effects"].getArray())
             for (const auto& e : *list)
                 for (const auto* a : p.aliases)
-                    if (id.isEmpty() && juce::String (a).length() > 2 && plain (e["name"].toString()).contains (plain (a)))
+                    if (id.isEmpty() && juce::String (a).length() > 2 && plain (e["name"].toString()).startsWith (plain (a))) // (1.2: starts with)
                         id = e[p.instrument ? "instrument_id" : "effect_id"].toString(), found = e["name"].toString();
     }
     juce::StringArray here;
@@ -3749,7 +3831,10 @@ bool LocalBrain::handleDesk (const juce::String& message, const juce::String& n)
 
     // ---- a plugin by its name: the real one when it is installed, else what does its job here
     const auto* plugin = plugins::find (message.toStdString());
-    if (plugin != nullptr && ! hasAny (n, { "beat", "song" }) && (longRunning == nullptr || ! longRunning()))
+    auto withoutPlugin = n; // (1.2: "Gross Beat", "Beat Machine": the name's own words don't ask for a beat)
+    if (plugin != nullptr)
+        for (const auto* a : plugin->aliases) withoutPlugin = withoutPlugin.replace (a, " ");
+    if (plugin != nullptr && ! hasAny (withoutPlugin, { "beat", "song" }) && (longRunning == nullptr || ! longRunning()))
         if (handlePlugin (*plugin, n)) return true;
 
     // ---- another flip of the sample
