@@ -1,5 +1,5 @@
 // Written by hand (0.9): { name, maker, { aliases }, instrument, what it is for, { sounds here }, chain here, effect here, ordinary word }
-        { "Scattah Nova", "Scattah", { "scattah nova", "nova synth", "nova" }, true, "Scattah's own flagship synth, built in: 138 sounds (bells, keys, plucks, leads, pads, bass, brass, strings, voices), two morphing wavetable oscillators with FM, and its own tape, chorus, delay and reverb", { "pad", "lead", "bell" }, "", "", false },
+        { "Scattah Nova", "Scattah", { "scattah nova", "nova synth", "nova" }, true, "Scattah's own flagship synth, built in: 146 sounds (bells, keys, plucks, leads, pads, bass, brass, strings, voices), two morphing wavetable oscillators with FM, and its own tape, chorus, delay and reverb", { "pad", "lead", "bell" }, "", "", false },
         { "Serum", "Xfer Records", { "serum", "serum 2", "xfer serum" }, true, "a wavetable synth: modern leads, basses, plucks, rage and future bass sounds", { "supersaw", "lead", "reese", "pluck" }, "", "", false },
         { "Vital", "Matt Tytel", { "vital", "vital synth" }, true, "a free wavetable synth, bright and detailed", { "supersaw", "pad", "lead" }, "", "", true },
         { "Omnisphere", "Spectrasonics", { "omnisphere", "omnisphere 2", "omnisphere 3" }, true, "a giant library of layered pads, textures, keys and plucks, all over hip hop and film", { "pad", "choir", "bell", "strings" }, "", "", false },
@@ -118,7 +118,7 @@
         { "Decimort", "D16 Group", { "decimort", "d16 decimort" }, false, "a bitcrusher and old-sampler sound", {}, "Lo-Fi Tape", "Ember Saturator", false },
         { "ChromaVerb", "Apple (Logic Pro)", { "chromaverb", "chroma verb" }, false, "Logic Pro's colourful algorithmic reverb", {}, "", "Epoch Verb", false },
         { "Space Designer", "Apple (Logic Pro)", { "space designer" }, false, "Logic Pro's convolution reverb: real rooms and halls", {}, "", "Atrium", false },
-        { "Step FX", "Apple (Logic Pro)", { "step fx", "stepfx", "step effects" }, false, "Logic Pro's step-sequenced filter, gate and pan", {}, "Trance Chop", "Fruity Love Philter", false },
+        { "Step FX", "Apple (Logic Pro)", { "step fx", "stepfx", "step effects" }, false, "Logic Pro's step-sequenced filter, gate and pan", {}, "", "Stepper", false },
         { "Phat FX", "Apple (Logic Pro)", { "phat fx", "phatfx" }, false, "Logic Pro's fattening multi-effect", {}, "Crunch Stack", "Ember Saturator", false },
         { "Logic Channel EQ", "Apple (Logic Pro)", { "logic channel eq", "logic eq" }, false, "Logic Pro's EQ", {}, "", "Facet EQ", false },
         { "Logic Compressor", "Apple (Logic Pro)", { "logic compressor" }, false, "Logic Pro's compressor with its vintage models", {}, "", "Crest Compressor", false },
@@ -151,3 +151,5 @@
         { "Quell Denoiser", "Scattah", { "quell denoiser" }, false, "Scattah's noise remover", {}, "", "Quell Denoiser", true },
         { "Voice Shift", "Scattah", { "voice shift" }, false, "Scattah's voice changer", {}, "", "Voice Shift", true },
         { "Scattah Tune", "Scattah", { "scattah tune" }, false, "Scattah's pitch correction", {}, "", "Scattah Tune", true },
+        { "Sieve", "Scattah", { "sieve", "spectral gate", "scattah sieve" }, false, "Scattah's spectral gate: noise and room between the notes gone, or only the quiet kept", {}, "", "Sieve", true },
+        { "Stepper", "Scattah", { "stepper", "step gate", "scattah stepper" }, false, "Scattah's step effect: sixteen steps of level, filter and pan in time with the song", {}, "", "Stepper", true },

@@ -1587,6 +1587,8 @@ juce::String keyName (int root, int scale) { return juce::String (pcName (root, 
 
 // ---- turns --------------------------------------------------------------------------------------------------------------
 
+bool wantsDrumGroup (const juce::String& n); // (1.3, below)
+
 void LocalBrain::handle (const juce::String& message)
 {
     auto& m = *mem;
@@ -1639,7 +1641,7 @@ void LocalBrain::handle (const juce::String& message)
         say ("It's at " + juce::String (bpm, bpm == std::round (bpm) ? 0 : 1) + " BPM. Say \"tempo 150\", \"faster\" or \"slower\" to change it.");
         return;
     }
-    if (tokens.size() <= 5 && hasAny (n, { "louder", "quieter", "turn it up", "turn it down", "more volume", "less volume" }))
+    if (tokens.size() <= 5 && hasAny (n, { "louder", "quieter", "turn it up", "turn it down", "more volume", "less volume" }) && ! wantsDrumGroup (n))
     {
         juce::String called;
         if (channelNamed (n, tool ("get_session", obj ({})), called) < 0)
@@ -3628,6 +3630,14 @@ void LocalBrain::balance()
 }
 
 // The channel a message names: as it is called, as its part in the beat, or by its number ("channel 3"); -1 = none
+// 1.3: does a request mean the drums together ("the drums", "all the drums", "the drum bus")? Not a drummer, a new drum pattern
+// or a beat
+bool wantsDrumGroup (const juce::String& n)
+{
+    return hasAny (n, { "the drums", "all the drums", "drums", "drum bus", "the drum bus", "my drums", "drum group" })
+        && ! hasAny (n, { "drummer", "new drums", "different drums", "change the drums", "change drums", "redo the drums", "drum pattern", "beat", "drum kit" });
+}
+
 int LocalBrain::channelNamed (const juce::String& n, const juce::var& session, juce::String& called)
 {
     auto& m = *mem;
@@ -3741,13 +3751,23 @@ bool LocalBrain::handlePlugin (const plugins::Known& p, const juce::String& n)
     }
     // an effect needs a place
     if (channel < 0 && hasAny (n, { "master", "whole mix", "the mix", "everything" })) channel = -2;
+    int busTrack = -1; // (1.3: "put OTT on the drums")
+    auto withoutName = n; // ("Beat Repeat on the drums": the plugin's own words aren't "a beat")
+    for (const auto* a : p.aliases) withoutName = withoutName.replace (a, " ");
+    if (channel == -1 && ! p.instrument && wantsDrumGroup (withoutName))
+    {
+        const auto bus = tool ("drum_bus", obj ({}));
+        if (bus.hasProperty ("error")) { say (bus["error"].toString() + "."); return true; }
+        busTrack = (int) bus["mixer_track"];
+        channel = -3;
+    }
     if (channel == -1)
     {
         say (title + " is " + juce::String::fromUTF8 (p.is) + ". Where should it go? Say \"put " + title + " on the melody\" (or on the master).");
         return true;
     }
-    const auto track = channel == -2 ? 0 : (int) session["channels"][channel]["mixer_track"];
-    const auto where = channel == -2 ? juce::String ("the master") : nameOf (channel);
+    const auto track = channel == -3 ? busTrack : channel == -2 ? 0 : (int) session["channels"][channel]["mixer_track"];
+    const auto where = channel == -3 ? juce::String ("the drums (the Drums Bus)") : channel == -2 ? juce::String ("the master") : nameOf (channel);
     if (channel >= 0 && track <= 0) { say (where + " has no mixer track of its own yet. Give it one in the Channel Rack (the number beside its name) and ask again."); return true; }
     if (id.isNotEmpty())
     {
@@ -3855,10 +3875,19 @@ bool LocalBrain::handleDesk (const juce::String& message, const juce::String& n)
     juce::String called;
     const auto channel = channelNamed (n, session, called);
     const bool byNumber = called.startsWith ("channel ");
-    if (channel < 0) return false;
+    // 1.3: "the drums" when no channel has that name: every drum part through one bus (the Drums Bus insert)
+    const bool drumGroup = channel < 0 && wantsDrumGroup (n);
+    if (channel < 0 && ! drumGroup) return false;
     juce::var it;
+    if (drumGroup)
+    {
+        const auto bus = tool ("drum_bus", obj ({}));
+        if (bus.hasProperty ("error")) { say (bus["error"].toString() + "."); return true; }
+        it = obj ({ { "name", "The Drums Bus" }, { "mixer_track", bus["mixer_track"] }, { "channel", -1 }, { "parts", bus["channels"] } });
+        called = has (n, "drum bus") ? "drum bus" : "drums";
+    }
     for (const auto& c : *list)
-        if ((int) c["channel"] == channel) it = c;
+        if (! drumGroup && (int) c["channel"] == channel) it = c;
     const auto name = it["name"].toString();
     const auto track = (int) it["mixer_track"];
     const auto after = (" " + n + " ").fromFirstOccurrenceOf (" " + called + " ", false, false).trim(); // what is said after its name
@@ -3891,7 +3920,7 @@ bool LocalBrain::handleDesk (const juce::String& message, const juce::String& n)
             { { "wide", "wider", "widen", "spread" }, "Dream Pad", "wide and far" },
             { { "echo", "echoes", "delay", "dub" }, "Dub Echo", "with dark echoes" },
             { { "reverb", "verb", "hall", "spacious", "more space", "wet", "wetter" }, "Big Hall", "in a big hall" },
-            { { "tape", "vinyl", "dusty", "wobble", "wobbly", "lofi", "warped", "vhs" }, "Lo-Fi Tape", "through worn tape" },
+            { { "tape", "vinyl", "dusty", "wobble", "wobbly", "lofi", "warped", "vhs", "bitcrush", "bitcrusher", "bit crusher", "bit crush", "crunchy" }, "Lo-Fi Tape", "through worn tape" },
             { { "pump", "pumping", "sidechain", "side chain", "duck", "ducking" }, "Club Pump", "breathing on every beat" },
             { { "distort", "distorted", "distortion", "crush", "crushed", "blown out", "grit", "gritty", "saturate", "saturation", "dirty", "dirtier" }, "Phonk", "blown out" },
             { { "punch", "punchy", "punchier", "knock", "compress", "compression", "compressor" }, "Drum Punch", "hitting harder" } };
@@ -3907,6 +3936,28 @@ bool LocalBrain::handleDesk (const juce::String& message, const juce::String& n)
                     if (! failed (r)) say (name + " is " + f.is + " (" + chain + ", on mixer track " + juce::String (track) + "). Say \"" + name.toLowerCase() + " dry\" to take it off.");
                     return true;
                 }
+    }
+
+    if (drumGroup)
+    {
+        const auto track = (int) it["mixer_track"];
+        if (hasAny (n, { "louder", "quieter", "up", "down", "mute", "unmute", "solo" }))
+        {
+            const bool off = hasAny (n, { "mute" }) && ! has (n, "unmute");
+            const auto r = hasAny (n, { "mute", "unmute" }) ? tool ("mix", obj ({ { "mixer_track", track }, { "muted", off } }))
+                                                        : [&] {
+                                                              juce::Array<juce::var> parts;
+                                                              if (const auto* ch = it["parts"].getArray())
+                                                                  for (const auto& c : *ch) parts.add (obj ({ { "channel", c }, { "db", hasAny (n, { "louder", "up" }) ? 3.0 : -3.0 } }));
+                                                              return tool ("level_parts", obj ({ { "parts", parts } }));
+                                                          }();
+            if (! r.hasProperty ("error")) say (hasAny (n, { "mute", "unmute" }) ? juce::String (off ? "The drums are muted." : "The drums are back.")
+                                                                                 : juce::String ("The drums are ") + (hasAny (n, { "louder", "up" }) ? "up" : "down") + " 3 dB, all together (Drums Bus, mixer track " + juce::String (track) + ").");
+            else say (r["error"].toString() + ".");
+            return true;
+        }
+        say ("All the drums play through one bus now: the Drums Bus, mixer track " + juce::String (track) + ". Say \"put reverb on the drums\", \"punch on the drums\" or \"drums dry\".");
+        return true;
     }
 
     // ---- left and right

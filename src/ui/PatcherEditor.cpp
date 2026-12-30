@@ -2042,6 +2042,7 @@ private:
             case EffectKind::diptych: // round 190vk (a chorus)
             case EffectKind::rotary: // Scattah 0.8
             case EffectKind::howl: // Scattah 1.1
+            case EffectKind::stepper: // Scattah 1.3
                 return "Flanger";
             case EffectKind::patcher:
                 return "Patcher";

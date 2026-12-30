@@ -2450,6 +2450,52 @@ Layout bassboxLayout()
     return l;
 }
 
+// Scattah 1.3: Sieve, the spectral gate: what is gated (threshold, depth, tilt, the range), how it moves, the output
+Layout sieveLayout()
+{
+    Layout l;
+    l.width = 640;
+    l.height = 250;
+    auto& v = l.items;
+    v.push_back (section (8, 8, 300, 234, TR_NOOP ("Gate")));
+    v.push_back (dial (70, 80, 56, "Threshold", TR_NOOP ("Threshold"), big));
+    v.push_back (dial (190, 80, 56, "Depth", TR_NOOP ("Depth"), big));
+    v.push_back (dial (46, 184, 38, "Attack", TR_NOOP ("Attack")));
+    v.push_back (dial (122, 184, 38, "Release", TR_NOOP ("Release")));
+    v.push_back (dial (198, 184, 38, "Tilt", TR_NOOP ("Tilt")));
+    v.push_back (dial (268, 184, 38, "Mix", TR_NOOP ("Mix")));
+    v.push_back (section (316, 8, 180, 234, TR_NOOP ("Range")));
+    v.push_back (dial (370, 80, 38, "Low", TR_NOOP ("Low")));
+    v.push_back (dial (446, 80, 38, "High", TR_NOOP ("High")));
+    v.push_back (tabs (328, 186, 156, 28, "Invert", TR_NOOP ("Keep the loud|Keep the quiet"), { 0.0f, 1.0f }));
+    v.push_back (section (504, 8, 128, 234, TR_NOOP ("Output")));
+    v.push_back (dial (568, 110, 38, "Output", TR_NOOP ("Output")));
+    return l;
+}
+
+// Scattah 1.3: Stepper, the step effect: the pattern and its rate, how deep each part of it goes, the output
+Layout stepperLayout()
+{
+    Layout l;
+    l.width = 640;
+    l.height = 250;
+    auto& v = l.items;
+    v.push_back (section (8, 8, 230, 234, TR_NOOP ("Steps")));
+    v.push_back (dial (70, 80, 56, "Pattern", TR_NOOP ("Pattern"), big));
+    v.push_back (dial (176, 80, 38, "Rate", TR_NOOP ("Rate")));
+    v.push_back (dial (70, 184, 38, "Swing", TR_NOOP ("Swing")));
+    v.push_back (dial (176, 184, 38, "Smooth", TR_NOOP ("Smooth")));
+    v.push_back (section (246, 8, 250, 234, TR_NOOP ("Depth")));
+    v.push_back (dial (300, 80, 56, "Gate", TR_NOOP ("Gate"), big));
+    v.push_back (dial (420, 80, 56, "Filter", TR_NOOP ("Filter"), big));
+    v.push_back (dial (300, 184, 38, "Pan", TR_NOOP ("Pan")));
+    v.push_back (dial (420, 184, 38, "Resonance", TR_NOOP ("Resonance")));
+    v.push_back (section (504, 8, 128, 234, TR_NOOP ("Output")));
+    v.push_back (dial (568, 80, 38, "Mix", TR_NOOP ("Mix")));
+    v.push_back (dial (568, 184, 38, "Output", TR_NOOP ("Output")));
+    return l;
+}
+
 // Scattah 1.1: Howl, the fuzz-wah: the wah (how it moves and where), the fuzz, and the output
 Layout howlLayout()
 {
@@ -4221,7 +4267,7 @@ const std::vector<EffectKind>& flLayoutKinds()
 const std::vector<EffectKind>& ownLayoutKinds()
 {
     static const std::vector<EffectKind> kinds { EffectKind::ridgeStrip, EffectKind::glowLeveler, EffectKind::hushDeEsser,
-                                                 EffectKind::aether, EffectKind::ember, EffectKind::kilnChannel, EffectKind::fretChannel, EffectKind::shellChannel, EffectKind::strikeShaper, EffectKind::anvilBus, EffectKind::diptych, EffectKind::howl, EffectKind::bassbox, EffectKind::beatRepeat, EffectKind::rotary, EffectKind::epochVerb, EffectKind::atrium,
+                                                 EffectKind::aether, EffectKind::ember, EffectKind::kilnChannel, EffectKind::fretChannel, EffectKind::shellChannel, EffectKind::strikeShaper, EffectKind::anvilBus, EffectKind::diptych, EffectKind::howl, EffectKind::bassbox, EffectKind::sieve, EffectKind::stepper, EffectKind::beatRepeat, EffectKind::rotary, EffectKind::epochVerb, EffectKind::atrium,
                                                  EffectKind::foilPlate, EffectKind::nebula, EffectKind::halo, EffectKind::horizon,
                                                  EffectKind::echoform, EffectKind::spiralEcho, EffectKind::orbit, EffectKind::latticeMod,
                                                  EffectKind::crestCompressor, EffectKind::prismMultiband, EffectKind::sentryGate,
@@ -4314,6 +4360,8 @@ const Layout& layoutFor (EffectKind kind)
         case EffectKind::beatRepeat: l = beatRepeatLayout(); break; // Scattah 0.8
         case EffectKind::howl: l = howlLayout(); break; // Scattah 1.1
         case EffectKind::bassbox: l = bassboxLayout(); break; // Scattah 1.1
+        case EffectKind::sieve: l = sieveLayout(); break; // Scattah 1.3
+        case EffectKind::stepper: l = stepperLayout(); break; // Scattah 1.3
         case EffectKind::rotary: l = rotaryLayout(); break;
         case EffectKind::epochVerb: l = captionsAbove (epochVerbLayout()); break;
         case EffectKind::atrium: l = captionsAbove (atriumLayout()); break;

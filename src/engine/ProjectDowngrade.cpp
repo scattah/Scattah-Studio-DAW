@@ -2619,7 +2619,7 @@ void toRelease0131 (juce::var& root, Losses& lost)
 // project), the mixer's row options, auto-warp on drop, the Tools guide and the 0.1.34 extras (settings and the profile).
 void toRelease0133 (juce::var& root, Losses& lost)
 {
-    flattenEffects (root, { "beatRepeat", "rotary", "howl", "bassbox" }, // Scattah 0.8 (and 1.1)
+    flattenEffects (root, { "beatRepeat", "rotary", "howl", "bassbox", "sieve", "stepper" }, // Scattah 0.8 (and 1.1, 1.3)
                     TR_NOOP ("Beat Repeat and Rotary Speaker are not in this release: each becomes a switched-off Utility in its slot, and its automation does nothing ({0})"),
                     lost);
     flattenEffects (root, { "diptych" },

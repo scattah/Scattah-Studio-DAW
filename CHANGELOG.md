@@ -3,6 +3,26 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [Releases page](https://github.com/scattah/Scattah-Studio-DAW/releases).
 
+## Scattah Studio 1.3
+
+**The drums as one.** "Put reverb on the drums", "drums louder", "mute the drums", "Beat Repeat on the drums", "drums
+dry": Sk@H routes every drum part (kick, snare, clap, hats, percussion, the Session Drummer; not the 808) into one
+insert, the Drums Bus, and does it there. Asking again reuses the bus and adds the parts made since.
+
+**Two new plugins.**
+- **Sieve**, Scattah's spectral gate: the sound in 512 bands, each gated on its own, so noise and room between the
+  notes go while the notes stay whole. Threshold, depth, attack, release, a tilt across the spectrum, a range, and Keep
+  the quiet for ghostly, tails-only textures. About 1.3 % of one core.
+- **Stepper**, Scattah's step effect: sixteen steps of level, filter and pan locked to the bar, twelve patterns (trance
+  gate, offbeat, half chop, stutter, filter walk, acid steps, ping pong, wide chop, pump, tape dips, rise, morse),
+  1/8 to 1/16T, swing and smoothing. Sk@H uses it for Logic's Step FX.
+
+**Eight new Nova sounds** (146 now): Tape Flute, Tape Strings and Tape Choir (the vintage tape keyboard), Funk
+Clavinet, Chamber Ensemble, Grand Ensemble, Brass Ensemble and Brass Swell.
+
+**Tested.** The headless command test is 386 commands now (`SCATTAH_CMDTEST=1 "Scattah Studio" --skahtest report.txt`):
+381 answered; the other five are a full effect chain on the test's 808, said as such.
+
 ## Scattah Studio 1.2
 
 **Sk@H knows 150 plugins by name** (it was 97), and every one does something when you ask for it.

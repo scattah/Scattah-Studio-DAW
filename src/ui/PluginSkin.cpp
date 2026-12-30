@@ -56,6 +56,8 @@ juce::Colour accentFor (EffectKind kind)
         case EffectKind::beatRepeat: // Scattah 0.8
         case EffectKind::howl: // Scattah 1.1
         case EffectKind::bassbox: // Scattah 1.1
+        case EffectKind::sieve: // Scattah 1.3
+        case EffectKind::stepper: // Scattah 1.3
         case EffectKind::rotary:
             return colour::teal;
         case EffectKind::compressor: case EffectKind::limiter: case EffectKind::fruityLimiter: case EffectKind::fruityCompressor:

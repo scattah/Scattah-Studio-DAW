@@ -202,3 +202,110 @@ std::string bassboxParamText (int param, float v)
         default: return fmt ("%.0f%%", v * 100.0);
     }
 }
+
+// Scattah 1.3: Sieve, the spectral gate (core/Sieve.h)
+namespace
+{
+class SieveFx final : public Effect
+{
+public:
+    void prepare (double rate) noexcept override { engine.prepare (rate); }
+    void reset() noexcept override { engine.reset(); }
+    int latencySamples() const noexcept override { return engine.latency(); }
+    int tailSamples() const noexcept override { return engine.tail(); }
+    float controlOutput (int k) const noexcept override { return k == 0 ? shown.load (std::memory_order_relaxed) : 0.0f; } // how open it is
+    void process (float* l, float* r, int n, const EffectParams& p, double) noexcept override
+    {
+        engine.process (l, r, n, p.data());
+        shown.store ((float) engine.openness(), std::memory_order_relaxed);
+    }
+
+private:
+    sieve::Engine engine;
+    std::atomic<float> shown { 1.0f };
+};
+} // namespace
+
+std::unique_ptr<Effect> makeSieve() { return std::make_unique<SieveFx>(); }
+
+const EffectInfo& sieveInfo()
+{
+    // a fresh one: noise and room between the notes gone, the notes whole
+    static const EffectInfo info { "Sieve",
+                                   { { "Threshold", 0.45f }, { "Depth", 0.7f }, { "Attack", 0.15f }, { "Release", 0.4f }, { "Tilt", 0.5f },
+                                     { "Low", 0.0f }, { "High", 1.0f }, { "Invert", 0.0f }, { "Mix", 1.0f }, { "Output", 0.75f } } };
+    static_assert (sieve::count == 10);
+    return info;
+}
+
+std::string sieveParamText (int param, float v)
+{
+    namespace s = sieve;
+    switch (param)
+    {
+        case s::threshold: return fmt ("%.0f dB", s::thresholdDb (v));
+        case s::depth: return v >= 0.999f ? std::string ("-inf dB") : fmt ("%.0f dB", s::depthDb (v));
+        case s::attack: return fmt ("%.1f ms", s::attackMs (v));
+        case s::release: return s::releaseMs (v) >= 1000.0 ? fmt ("%.2f s", s::releaseMs (v) / 1000.0) : fmt ("%.0f ms", s::releaseMs (v));
+        case s::tilt: return fmt ("%+.1f dB/oct", s::tiltDb (v));
+        case s::low: return v <= 0.001f ? std::string ("Off") : s::lowHz (v) >= 1000.0 ? fmt ("%.2f kHz", s::lowHz (v) / 1000.0) : fmt ("%.0f Hz", s::lowHz (v));
+        case s::high: return v >= 0.999f ? std::string ("Off") : fmt ("%.1f kHz", s::highHz (v) / 1000.0);
+        case s::invert: return v >= 0.5f ? "Keep the quiet" : "Keep the loud";
+        case s::output: return fmt ("%+.1f dB", s::outputDb (v));
+        default: return fmt ("%.0f%%", v * 100.0);
+    }
+}
+
+// Scattah 1.3: Stepper, the step effect (core/Stepper.h)
+namespace
+{
+class StepperFx final : public Effect
+{
+public:
+    void prepare (double rate) noexcept override { engine.prepare (rate); }
+    void reset() noexcept override { engine.reset(); }
+    int tailSamples() const noexcept override { return engine.tail(); }
+    void setSongPosition (double ticks) noexcept override { position = ticks / (double) ppq; }
+    void setPlaying (bool on) noexcept override { playing = on; }
+    float controlOutput (int k) const noexcept override { return k == 0 ? (float) shown.load (std::memory_order_relaxed) / 15.0f : 0.0f; } // the step
+    void process (float* l, float* r, int n, const EffectParams& p, double bpm) noexcept override
+    {
+        engine.setPosition (position, playing);
+        engine.process (l, r, n, p.data(), bpm);
+        shown.store (engine.step(), std::memory_order_relaxed);
+    }
+
+private:
+    stepper::Engine engine;
+    double position = 0.0;
+    bool playing = false;
+    std::atomic<int> shown { 0 };
+};
+} // namespace
+
+std::unique_ptr<Effect> makeStepper() { return std::make_unique<StepperFx>(); }
+
+const EffectInfo& stepperInfo()
+{
+    // a fresh one: the trance gate in sixteenths, soft edges
+    static const EffectInfo info { "Stepper",
+                                   { { "Pattern", 0.0f }, { "Rate", 0.25f }, { "Gate", 1.0f }, { "Smooth", 0.25f }, { "Filter", 0.0f },
+                                     { "Resonance", 0.3f }, { "Pan", 0.0f }, { "Swing", 0.0f }, { "Mix", 1.0f }, { "Output", 0.75f } } };
+    static_assert (stepper::count == 10);
+    return info;
+}
+
+std::string stepperParamText (int param, float v)
+{
+    namespace s = stepper;
+    switch (param)
+    {
+        case s::pattern: return s::patterns[(std::size_t) s::patternOf (v)].name;
+        case s::rate: return s::rates[(std::size_t) s::rateOf (v)].name;
+        case s::smooth: return fmt ("%.1f ms", s::smoothMs (v));
+        case s::resonance: return fmt ("%.1f", s::q (v));
+        case s::swing: return fmt ("%.0f%%", s::swingAmount (v) * 100.0);
+        case s::output: return fmt ("%+.1f dB", s::outputDb (v));
+        default: return fmt ("%.0f%%", v * 100.0);
+    }
+}

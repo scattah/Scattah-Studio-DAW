@@ -59,7 +59,7 @@ juce::String commandTest (AudioEngine& engine)
                     "mute the hats", "unmute the hats", "tempo 150", "faster", "slower", "transpose up 2", "louder", "quieter",
                     "show me choir sounds", "use Nova for the melody", "surprise me", "play", "stop", "undo",
                     "put beat repeat on the drums", "put howl on the keys", "put bassbox on the 808", "add a rotary speaker to the keys",
-                    "add a bitcrusher to the drums", "put a tape delay on the bells", "sidechain the 808 to the kick", "make the 808 slide",
+                    "add a bitcrusher to the drums", "put reverb on the drums", "drums louder", "mute the drums", "unmute the drums", "put OTT on the drums", "put beat repeat on the drums", "drums dry", "put sieve on the keys", "add a spectral gate to the bells", "put stepper on the keys", "put step fx on the piano", "use tape strings for the melody", "use funk clavinet for the chords", "show me ensemble sounds", "put a tape delay on the bells", "sidechain the 808 to the kick", "make the 808 slide",
                     "add hi hat rolls", "make the hats faster", "what key is it in", "what bpm is it", "teach mode on", "teach mode off", "louder", "quieter", "turn it up", "what tempo is it", "transpose up 2", "up 3 semitones", "pitch it down 1", "make the hats faster", "add hi hat rolls", "use gross beat on the drums", "put atrium on the bells", "add echoform to the keys", "put nebula on the piano", "change the bells to a flute", "swap the piano for a harp", "what is beat machine",
                     "inspire me", "master it" })
         type (s);

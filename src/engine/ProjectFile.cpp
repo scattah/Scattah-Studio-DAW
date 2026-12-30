@@ -328,6 +328,8 @@ const char* effectId (EffectKind k)
         case EffectKind::beatRepeat: return "beatRepeat"; // Scattah 0.8
         case EffectKind::howl: return "howl"; // Scattah 1.1
         case EffectKind::bassbox: return "bassbox"; // Scattah 1.1
+        case EffectKind::sieve: return "sieve"; // Scattah 1.3
+        case EffectKind::stepper: return "stepper"; // Scattah 1.3
         case EffectKind::rotary: return "rotary";
         case EffectKind::lynxTune: return "lynxTune";
         case EffectKind::fruityPhaser: return "fruityPhaser";
@@ -1439,7 +1441,7 @@ std::optional<EffectKind> effectFromId (const juce::String& id)
                     EffectKind::scratcher, EffectKind::transmitter, EffectKind::flEmphasis, EffectKind::flTransporter,
                     EffectKind::kilnChannel, EffectKind::fretChannel, EffectKind::shellChannel, EffectKind::strikeShaper, EffectKind::rackMixer,
                     EffectKind::edison, EffectKind::anvilBus, EffectKind::corrode, EffectKind::soundboard, EffectKind::platter, EffectKind::timeprism, EffectKind::harmonia,
-                    EffectKind::diptych, EffectKind::beatRepeat, EffectKind::rotary, EffectKind::howl, EffectKind::bassbox })
+                    EffectKind::diptych, EffectKind::beatRepeat, EffectKind::rotary, EffectKind::howl, EffectKind::bassbox, EffectKind::sieve, EffectKind::stepper })
         if (id == effectId (k))
             return k;
 

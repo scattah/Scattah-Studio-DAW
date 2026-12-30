@@ -809,6 +809,8 @@ const EffectInfo& diptychInfo(); // round 190vk: Diptych (core/Diptych.h)
 const EffectInfo& beatRepeatInfo(); // Scattah 0.8: Beat Repeat (core/BeatRepeat.h)
 const EffectInfo& howlInfo(); // Scattah 1.1: Howl, the fuzz-wah (core/Howl.h)
 const EffectInfo& bassboxInfo(); // Scattah 1.1: Bassbox, the bass amp (core/Bassbox.h)
+const EffectInfo& sieveInfo(); // Scattah 1.3: Sieve, the spectral gate (core/Sieve.h)
+const EffectInfo& stepperInfo(); // Scattah 1.3: Stepper, the step effect (core/Stepper.h)
 const EffectInfo& rotaryInfo();     // Scattah 0.8: Rotary Speaker (core/Rotary.h)
 
 std::string paramText (EffectKind kind, int param, float v);

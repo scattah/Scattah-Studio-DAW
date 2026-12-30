@@ -33,6 +33,10 @@
 { "Broken Rhodes", "Keys", "rhodes utopia travis distorted", "w=0 wb=0 sb=0 fm=44 fD=78 fS=20 D=88 S=0 R=54 dv=52 ag=60 lP=10 lr=66 rv=34" },
 { "Harp Of Light", "Keys", "harp pluck angelic", "w=1 u=2 d=7 wb=0 sb=12 lb=26 D=82 S=0 R=80 rv=46 rs=68 dl=20" },
 { "Dub Chord Keys", "Keys", "stab deep dub techno chord", "w=2 u=3 d=16 c=48 r=26 ce=30 fD=58 D=68 S=0 R=56 dl=62 dt=2 df=62 rv=42 rs=70" },
+{ "Tape Flute", "Keys", "tape mellotron flute vintage psychedelic lofi", "w=14 wb=1 lb=60 c=58 A=26 D=90 S=78 R=46 ag=78 lP=7 lr=70 no=10 rv=30 to=-6" },
+{ "Tape Strings", "Keys", "tape mellotron strings vintage psychedelic", "w=2 u=3 d=12 c=52 A=32 D=90 S=80 R=50 ag=80 lP=8 lr=68 ch=30 rv=34 to=-10" },
+{ "Tape Choir", "Keys", "tape mellotron choir vintage eerie", "w=9 wb=10 lb=70 c=60 A=40 S=85 R=56 ag=76 lP=7 lr=66 rv=44 rs=70 to=-8" },
+{ "Funk Clavinet", "Keys", "clavinet clav funk wah bright stevie", "w=4 c=70 r=40 ce=55 fD=30 D=58 S=12 R=18 kt=70 dv=30 rv=8 to=18" },
 // ---- Plucks
 { "Trapwave Pluck", "Plucks", "pluck trapwave huncho nav melodic", "w=2 u=5 d=26 c=50 ce=34 fD=60 r=20 D=74 S=0 R=62 rv=38 rs=62 dl=40 dt=2" },
 { "Toronto Pluck", "Plucks", "pluck nav icy dark", "w=3 u=3 d=18 c=54 ce=30 fD=56 D=72 S=0 R=62 wb=8 sb=12 lb=34 rv=42 dl=38 ch=30" },
@@ -111,6 +115,8 @@
 { "Silk Horn", "Brass", "brass soft rnb solo", "w=2 u=2 d=10 c=44 ce=22 fA=40 fD=80 fS=70 A=32 R=48 lP=6 lr=79 g=22 rv=36" },
 { "Stadium Stab", "Brass", "brass stab rap hype", "w=2 u=7 d=28 c=52 ce=38 fD=56 D=62 S=0 R=48 dv=36 rv=42 rs=62" },
 { "Soul Sample Brass", "Brass", "brass lofi boombap sample", "w=2 u=3 d=16 c=46 ce=26 fA=28 fD=70 fS=50 A=20 R=42 ag=82 rv=26" },
+{ "Brass Ensemble", "Brass", "brass ensemble section horns orchestra", "w=2 u=7 d=16 wb=4 lb=40 c=46 ce=42 fA=30 fD=72 fS=62 A=18 S=92 R=44 dv=18 rv=40 rs=70" },
+{ "Brass Swell", "Brass", "brass swell crescendo epic cinematic", "w=2 u=6 d=20 c=36 ce=56 fA=80 fD=90 fS=80 A=60 S=100 R=50 dv=16 rv=46 rs=78" },
 // ---- Strings
 { "Velvet Strings", "Strings", "strings warm ensemble", "w=12 u=7 d=26 sp=100 c=60 A=56 R=66 lP=6 lr=78 rv=44 rs=72" },
 { "Solina Haze", "Strings", "strings 70s string machine", "w=2 u=5 d=20 sp=100 wb=2 sb=12 lb=56 c=64 ft=0 A=46 R=66 ch=92 rv=36 to=10" },
@@ -119,6 +125,8 @@
 { "Film Score Low", "Strings", "strings cinematic low epic", "w=12 u=7 d=22 wb=2 sb=-12 lb=64 c=50 A=58 R=70 rv=54 rs=84" },
 { "Kamancheh Section", "Strings", "strings persian bowed", "w=7 u=5 d=20 wb=12 lb=62 c=64 A=46 R=60 lP=10 lr=80 g=20 rv=44" },
 { "Disco Strings", "Strings", "strings disco house bright", "w=2 u=7 d=24 sp=100 c=78 A=30 R=50 lP=6 lr=79 rv=34 to=12" },
+{ "Chamber Ensemble", "Strings", "strings ensemble chamber orchestra quartet", "w=2 u=7 d=18 sp=100 wb=12 lb=40 c=62 A=40 R=60 lP=5 lr=78 ch=30 rv=46 rs=74" },
+{ "Grand Ensemble", "Strings", "strings ensemble orchestra epic cinematic tutti", "w=2 u=9 d=24 sp=100 wb=2 sb=-12 lb=50 c=58 A=48 R=70 lP=5 lr=77 ch=40 rv=56 rs=86 wi=130" },
 // ---- Voices
 { "Ghost Choir", "Voices", "choir dark drill eerie", "w=10 u=7 d=30 sp=100 A=48 R=70 c=62 rv=56 rs=84 ag=20" },
 { "Angel Ah", "Voices", "choir ah angelic pop", "w=9 u=5 d=22 sp=100 A=42 R=64 lP=7 lr=78 rv=48 rs=74 ch=24" },

@@ -806,6 +806,56 @@ juce::var Tools::runTool (const juce::String& name, const juce::var& in)
         return obj ({ { "changed", true } });
     }
 
+    if (name == "drum_bus")
+    {
+        // 1.3: every drum part into one insert ("Drums Bus"), so an effect, a level or "dry" can go on "the drums" at once.
+        // A drum channel with its own insert sends that insert to the bus (and not to the Master any more); one straight to
+        // the Master plays through the bus itself. Asking again reuses the bus and adds parts made since.
+        static const char* const drumWords[] { "kick", "snare", "clap", "hat", "hihat", "hi hat", "perc", "rim", "tom", "crash", "ride", "cymbal",
+                                               "shaker", "drum", "conga", "bongo", "tabla", "dhol", "cowbell", "snap", "open hat", "tambourine" };
+        int bus = -1;
+        juce::StringArray parts;
+        juce::Array<juce::var> indices;
+        engine.editSong ([&] (Song& s) {
+            for (int t = 1; t < (int) s.mixer.size() && bus < 0; ++t)
+                if (juce::String (s.mixer[(std::size_t) t].name) == "Drums Bus") bus = t;
+            if (bus < 0)
+            {
+                bus = s.claimFreeInsert();
+                if (bus <= 0) return;
+                s.mixer[(std::size_t) bus].name = "Drums Bus";
+                s.mixer[(std::size_t) bus].toMaster = true;
+            }
+            for (int ci = 0; ci < (int) s.channels.size(); ++ci)
+            {
+                auto& c = s.channels[(std::size_t) ci];
+                const auto low = juce::String (c.name).toLowerCase();
+                bool drum = c.instrument == InstrumentKind::drummer;
+                for (auto w : drumWords) drum = drum || low.contains (w);
+                if (drum && ! low.contains ("808")) indices.add (ci);
+                if (! drum || low.contains ("808") || c.mixerTrack == bus) { if (drum && c.mixerTrack == bus) parts.add (c.name); continue; }
+                if (c.mixerTrack <= 0 || c.mixerTrack >= (int) s.mixer.size()) c.mixerTrack = bus;
+                else
+                {
+                    auto& t = s.mixer[(std::size_t) c.mixerTrack];
+                    t.toMaster = false;
+                    if (std::none_of (t.sends.begin(), t.sends.end(), [bus] (const MixerSend& x) { return x.target == bus; }))
+                    {
+                        MixerSend send;
+                        send.target = bus;
+                        t.sends.push_back (send);
+                    }
+                }
+                parts.addIfNotAlreadyThere (c.name);
+            }
+        });
+        if (bus <= 0) fail ("The mixer is full: there's no free insert for a drum bus");
+        if (parts.isEmpty()) fail ("There are no drums in this project yet");
+        juce::Array<juce::var> names;
+        for (const auto& p : parts) names.add (p);
+        return obj ({ { "mixer_track", bus }, { "parts", names }, { "channels", indices } });
+    }
+
     if (name == "master_gain")
     {
         // the master's limiter driven harder or softer: louder or quieter with the same ceiling
@@ -1491,6 +1541,7 @@ juce::String Tools::describe (const juce::String& name, const juce::var& in)
     if (name == "clear_notes") return "Clearing notes" + pattern;
     if (name == "mix") return "Mixing";
     if (name == "level_parts") return "Setting the levels";
+    if (name == "drum_bus") return "Routing the drums into one bus";
     if (name == "master_gain") return "Setting the master's loudness";
     if (name == "clear_effects") return "Taking the effects off mixer track " + in["mixer_track"].toString();
     if (name == "add_effect") return "Adding an effect on mixer track " + in["mixer_track"].toString();
@@ -1676,6 +1727,7 @@ juce::var Tools::definitions()
         tool ("level_parts", "Turn channels up or down in dB (finer and further than mix): several at once to balance a beat.",
               schema (obj ({ { "parts", obj ({ { "type", "array" }, { "items", schema (obj ({ { "channel", prop ("integer", "Channel index") }, { "db", prop ("number", "-24 to 18") } }), { "channel", "db" }) } }) } }), { "parts" })),
         tool ("master_gain", "Make the whole song louder or quieter (dB) by driving the master's limiter; the ceiling stays. Needs master_it first.", schema (obj ({ { "db", prop ("number", "-24 to 24") } }), { "db" })),
+        tool ("drum_bus", "Route every drum part (kick, snare, clap, hats, percussion, Session Drummer; not the 808) into one mixer insert named Drums Bus and return its mixer_track, for effects or levels on 'the drums' together. Safe to call again.", schema (obj ({}), {})),
         tool ("clear_effects", "Take every effect off a mixer track (0 = master).", schema (obj ({ { "mixer_track", prop ("integer", "Mixer track index") } }), { "mixer_track" })),
         tool ("flip_sample", "Flip a sample like a producer: finds its best bars, brings them to the beat's tempo (repitched, so the key moves: the result says the new root), chops and replays them in a new order for hooks, and makes a filtered version for verses. Two new audio channels; put them on the Playlist with place_audio. beat_around_sample does this and builds the whole beat.",
               schema (obj ({ { "clip", prop ("integer", "Clip index (omit: the last audio clip)") }, { "style", prop ("string", "chops, stutter, halftime or reverse") },

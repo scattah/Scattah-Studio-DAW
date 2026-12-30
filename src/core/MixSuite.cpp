@@ -29,6 +29,8 @@
 #include "core/Harmonia.h"
 #include "core/BeatRepeat.h"
 #include "core/Howl.h"
+#include "core/Sieve.h"
+#include "core/Stepper.h"
 #include "core/Bassbox.h"
 #include "core/Diptych.h"
 #include "core/Rotary.h"
@@ -4896,6 +4898,8 @@ std::unique_ptr<Effect> makeDiptych(); // round 190vk (core/DiptychSuite.inc)
 std::unique_ptr<Effect> makeBeatRepeat(); // Scattah 0.8 (core/ScattahSuite.inc)
 std::unique_ptr<Effect> makeHowl(); // Scattah 1.1 (core/ScattahSuite.inc)
 std::unique_ptr<Effect> makeBassbox(); // Scattah 1.1 (core/ScattahSuite.inc)
+std::unique_ptr<Effect> makeSieve(); // Scattah 1.3 (core/ScattahSuite.inc)
+std::unique_ptr<Effect> makeStepper(); // Scattah 1.3 (core/ScattahSuite.inc)
 std::unique_ptr<Effect> makeRotary();
 bool isSuiteKind (EffectKind kind) noexcept
 {
@@ -4904,7 +4908,7 @@ bool isSuiteKind (EffectKind kind) noexcept
            || kind == EffectKind::fretChannel || kind == EffectKind::shellChannel || kind == EffectKind::strikeShaper
            || kind == EffectKind::anvilBus || kind == EffectKind::corrode || kind == EffectKind::soundboard
            || kind == EffectKind::platter || kind == EffectKind::timeprism || kind == EffectKind::harmonia
-           || kind == EffectKind::diptych || kind == EffectKind::beatRepeat || kind == EffectKind::rotary || kind == EffectKind::howl || kind == EffectKind::bassbox;
+           || kind == EffectKind::diptych || kind == EffectKind::beatRepeat || kind == EffectKind::rotary || kind == EffectKind::howl || kind == EffectKind::bassbox || kind == EffectKind::sieve || kind == EffectKind::stepper;
 }
 
 std::unique_ptr<Effect> make (EffectKind kind)
@@ -4930,6 +4934,8 @@ std::unique_ptr<Effect> make (EffectKind kind)
         case EffectKind::beatRepeat: return makeBeatRepeat();
         case EffectKind::howl: return makeHowl();
         case EffectKind::bassbox: return makeBassbox();
+        case EffectKind::sieve: return makeSieve();
+        case EffectKind::stepper: return makeStepper();
         case EffectKind::rotary: return makeRotary();
         default: return nullptr;
     }
@@ -5138,6 +5144,10 @@ std::string paramText (EffectKind kind, int param, float v)
         return howlParamText (param, v);
     if (kind == EffectKind::bassbox)
         return bassboxParamText (param, v);
+    if (kind == EffectKind::sieve)
+        return sieveParamText (param, v);
+    if (kind == EffectKind::stepper)
+        return stepperParamText (param, v);
     if (kind == EffectKind::rotary)
         return rotaryParamText (param, v);
     if (kind == EffectKind::kilnChannel)

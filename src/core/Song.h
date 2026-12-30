@@ -1360,9 +1360,11 @@ enum class EffectKind : std::uint8_t
     , rotary         // Scattah's Rotary Speaker (0.8, core/Rotary.h): horn and drum rotors, scanner vibrato, tube drive, 10 controls
     , howl           // Scattah's Howl (1.1, core/Howl.h): fuzz and a wah swept by the playing, a pedal or an LFO, 12 controls
     , bassbox        // Scattah's Bassbox (1.1, core/Bassbox.h): a bass amp for 808s: drive, tone stack, cabinets, DI blend, sub, 9 controls
+    , sieve          // Scattah's Sieve (1.3, core/Sieve.h): a spectral gate, 512 bands gated on their own, 10 controls
+    , stepper        // Scattah's Stepper (1.3, core/Stepper.h): 16 steps of level, filter and pan in time with the song, 10 controls
 };
 // the last EffectKind (loops over every kind; update when one is appended)
-constexpr EffectKind lastEffectKind = EffectKind::bassbox;
+constexpr EffectKind lastEffectKind = EffectKind::stepper;
 
 // round 165x: 160 → 192 (Ember had reached 160; a slot's parameters are 768 bytes, project files store only an engine's
 // own count, so older projects load unchanged). Round 150: 128 → 160 (Prism Multiband 155, Ember 133).

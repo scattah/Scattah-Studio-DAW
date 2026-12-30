@@ -48,7 +48,7 @@
             if (shotPrefix.isNotEmpty()) savePng (image, shotPrefix + "-" + name + ".png");
         };
         setNativeEditorDemo (true);
-        for (const auto kind : { EffectKind::beatRepeat, EffectKind::rotary, EffectKind::howl, EffectKind::bassbox })
+        for (const auto kind : { EffectKind::beatRepeat, EffectKind::rotary, EffectKind::howl, EffectKind::bassbox, EffectKind::sieve, EffectKind::stepper })
             for (const auto scale : { 1.0f, 1.5f })
             {
                 AudioEngine offline (false);
