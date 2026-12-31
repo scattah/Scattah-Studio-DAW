@@ -68,6 +68,7 @@ nav .links a.btn{min-height:44px;padding:0 20px;border-radius:999px;color:#fffff
 #mango canvas{position:absolute;left:0;top:0;width:100%;height:auto;pointer-events:none}
 .shine{position:absolute;inset:0;mix-blend-mode:screen;opacity:.75;pointer-events:none;background:radial-gradient(circle at var(--x,30%) var(--y,20%),#ffffffb0 0,#ffd9e23a 14%,#fff0 34%);-webkit-mask:url(scattah/mango.webp) 0 0/100% 100% no-repeat;mask:url(scattah/mango.webp) 0 0/100% 100% no-repeat}
 .tapme{position:absolute;left:0;right:0;bottom:-6px;text-align:center;font-size:14px;color:#ffc2ca;transition:opacity .5s;pointer-events:none}.mango.met .tapme{opacity:0}
+.heard{position:absolute;left:50%;bottom:-20px;transform:translateX(-50%);white-space:nowrap;padding:9px 18px;border-radius:99px;font-size:15px;font-weight:700;color:#2a1400;background:linear-gradient(#ffe39a,#ffb92e 48%,#ff961c);box-shadow:0 0 26px #ffae2eaa;opacity:0;pointer-events:none}.heard.pop{animation:heard 1.9s ease-out both}@keyframes heard{0%{opacity:0;translate:0 14px}10%,68%{opacity:1;translate:0 0}100%{opacity:0;translate:0 -6px}}
 @media(max-width:860px){.hgrid{grid-template-columns:minmax(0,1fr)}.mango{width:min(290px,74%)}}
 .band{margin:40px 0 0;background:var(--red);color:#ffffff;padding:16px 0;overflow:hidden;white-space:nowrap;transform:rotate(-1.5deg);width:104%;margin-left:-2%}
 .band div{display:inline-flex;gap:48px;font:italic 800 38px Saira,sans-serif;font-stretch:125%;text-transform:uppercase;animation:slide 30s linear infinite}
@@ -88,21 +89,22 @@ nav .links a.btn{min-height:44px;padding:0 20px;border-radius:999px;color:#fffff
     </div>
     <div class="mango">
       <div class="glow"></div>
-      <button type="button" id="mango" aria-pressed="false" aria-label="The Scattah mango. Tap it to play a beat made by Sk@H.">
+      <button type="button" id="mango" aria-label="The Scattah mango. Tap it to hear a random sound.">
         <img src="scattah/mango.webp" width="672" height="1044" alt="" draggable="false">
         <span class="shine" aria-hidden="true"></span>
         <canvas width="672" height="1180" aria-hidden="true"></canvas>
       </button>
       <span class="tapme" aria-hidden="true">Tap the mango</span>
+      <span class="heard" role="status"></span>
     </div>
   </div>
   <div class="band" aria-hidden="true"><div><span>Trap</span><span>✦</span><span>Drill</span><span>✦</span><span>Afrobeats</span><span>✦</span><span>R&amp;B</span><span>✦</span><span>House</span><span>✦</span><span>Lo-fi</span><span>✦</span><span>Boom bap</span><span>✦</span><span>Trap</span><span>✦</span><span>Drill</span><span>✦</span><span>Afrobeats</span><span>✦</span><span>R&amp;B</span><span>✦</span><span>House</span><span>✦</span><span>Lo-fi</span><span>✦</span><span>Boom bap</span><span>✦</span></div></div>
 </header>
 <script>
-(() => { // the Scattah mango: it leans to the pointer, drips code, and plays a beat Sk@H made when it is tapped
+(() => { // the Scattah mango: it leans to the pointer, drips code, and plays a random sound each time it is tapped
   const b = document.getElementById("mango"), box = b.parentElement, cv = b.querySelector("canvas"), g = cv.getContext("2d");
   const calm = matchMedia("(prefers-reduced-motion: reduce)"), W = 672, H = 1180, ground = 1140;
-  let tx = 0, ty = 0, x = 0, y = 0, kick = 0, kv = 0, seen = true, beat = 0, last = 0, next = 0, ctx, ana, bins, song;
+  let tx = 0, ty = 0, x = 0, y = 0, kick = 0, kv = 0, seen = true, beat = 0, last = 0, next = 0, ctx, ana, bins, out, kit, deck = [], until = 0;
   const drops = [], tips = [[375, 829], [415, 925], [449, 820]]; // where the art drips (in its own pixels)
   // the stem, from the leaves to its cut end, and the bite the code lives in
   const stem = [[388, 246], [402, 210], [420, 172], [441, 132], [470, 92], [502, 62], [540, 38]];
@@ -113,7 +115,7 @@ nav .links a.btn{min-height:44px;padding:0 20px;border-radius:999px;color:#fffff
   function frame(now) {
     if (!seen || calm.matches) { last = 0; return; }
     const dt = Math.min(.05, last ? (now - last) / 1000 : .016), t = now / 1000; last = now;
-    if (song && !song.paused && ana) { ana.getByteFrequencyData(bins); beat = Math.max(beat * .86, (bins[1] + bins[2] + bins[3]) / 765); } else beat *= .9;
+    if (ana && ctx.currentTime < until) { ana.getByteFrequencyData(bins); beat = Math.max(beat * .86, (bins[1] + bins[2] + bins[3]) / 765); } else beat *= .9;
     // a spring for the tap, an easy lean for the pointer, a slow sway of its own
     kv += (-kick * 190 - kv * 11) * dt; kick += kv * dt; x += (tx - x) * .09; y += (ty - y) * .09;
     const s = 1 + kick + beat * .035;
@@ -135,18 +137,48 @@ nav .links a.btn{min-height:44px;padding:0 20px;border-radius:999px;color:#fffff
     requestAnimationFrame(frame);
   }
   const wake = () => { last = 0; requestAnimationFrame(frame); };
-  const hush = () => { if (song) song.pause(); box.classList.remove("on"); b.setAttribute("aria-pressed", "false"); };
+  // the sounds are the browser studio's own (studio/engine.js), made here by maths: nothing is downloaded but its code
+  const load = () => kit ||= fetch("studio/engine.js").then(r => r.text()).then(src => new Function(src + ";return{INSTS,KITS,DRUMS,playNote,toneBuffer,drumBuffer,BUFFERED,clamp}")()).catch(() => kit = null);
+  const said = { trap: "Trap", drill: "Drill", rage: "Rage", boombap: "Boom bap", lofi: "Lo-fi", rnb: "R&B", afro: "Afro", house: "House", jersey: "Jersey", phonk: "Phonk" };
+  const loud = { b808: .62, sub: .8, reese: .9, organb: .8, choir: 2, bell: 1.5, cowbell: 1.5, musicbox: 1.35, pizz: 1.25 };
+  const mix = a => { for (let i = a.length; i-- > 1;) { const k = Math.random() * (i + 1) | 0; [a[i], a[k]] = [a[k], a[i]]; } return a; };
+  // F minor pentatonic, so that any two sounds go together; each entry: [semitone, start, length] in steps of an eighth
+  const riffs = [[[0, 0, 5]], [[7, 0, 5]], [[0, 0, 5], [3, 0, 5], [7, 0, 5]], [[-4, 0, 5], [0, 0, 5], [3, 0, 5]], [[0, 0, 1], [3, 1, 1], [7, 2, 1], [12, 3, 3]], [[12, 0, 1], [10, 1, 1], [7, 2, 1], [3, 3, 3]], [[7, 0, 1.5], [10, 1.5, 1.5], [12, 3, 3]], [[0, 0, 1], [7, 1, 1], [3, 2, 1], [10, 3, 1], [7, 4, 3]]];
+  const low = [[[0, 0, 5]], [[7, 0, 5]], [[3, 0, 5]], [[0, 0, 2], [12, 2, 3]], [[0, 0, 1.5], [0, 1.5, 1.5], [3, 3, 3]], [[7, 0, 2], [0, 2, 4]], [[10, 0, 1], [7, 1, 1], [0, 2, 4]], [[0, 0, 3], [-2, 3, 3]]];
+  function shuffle(K) { // every sound once before any comes round again, and never the same instrument twice in a row
+    const a = [], d = [];
+    for (const id in K.INSTS) (K.INSTS[id][1] === "Bass" ? low : riffs).forEach(r => a.push({ id, r, bass: K.INSTS[id][1] === "Bass", name: K.INSTS[id][0] }));
+    for (const k in K.KITS) K.DRUMS.forEach((n, i) => d.push({ id: "drums", k, i, name: `${said[k]} ${n.toLowerCase()}` }));
+    mix(a); mix(d); const all = [];
+    while (a.length || d.length) { const from = d.length && (!a.length || Math.random() < d.length / (a.length + d.length)) ? d : a, prev = all[all.length - 1]; let i = from.length - 1; while (i > 0 && prev && prev.id !== "drums" && from[i].id === prev.id) i--; all.push(from.splice(i, 1)[0]); }
+    return all;
+  }
+  const noteOf = (o, n) => (o.bass ? 29 : { bell: 77, musicbox: 77, flute: 77, strings: 65, pad: 53, choir: 65, brass: 53, organ: 53, guitar: 53 }[o.id] || 65) + n;
+  function warm(K) { if (!deck.length) deck = shuffle(K); const o = deck[deck.length - 1]; // the next sound, made ahead so that a tap is instant
+    if (o.id === "drums") K.drumBuffer(ctx, o.k, o.i); else if (K.BUFFERED[o.id]) for (const [n] of o.r) K.toneBuffer(ctx, o.id, K.clamp(Math.round(noteOf(o, n) / 3) * 3, 24, 99)); }
+  function sound(K) {
+    if (!deck.length) deck = shuffle(K);
+    const o = deck.pop(), t = ctx.currentTime + .01, step = .16, v = ctx.createGain(); let end = .5; v.connect(out);
+    if (o.id === "drums") { v.gain.value = .95; K.playNote(ctx, v, "drums", t, o.i, .2, 1, o.k); if (o.i === 8) end = 1.8; }
+    else { const chord = o.r.length > 1 && o.r[1][1] === 0; v.gain.value = (loud[o.id] || 1) * (chord ? .62 : 1); for (const [n, at, len] of o.r) { K.playNote(ctx, v, o.id, t + at * step, noteOf(o, n), len * step, .9); end = Math.max(end, (at + len) * step + .4); } }
+    until = Math.max(until, t + end); box.classList.add("on"); clearTimeout(sound.t); sound.t = setTimeout(() => box.classList.remove("on"), (until - ctx.currentTime) * 1000);
+    setTimeout(() => v.disconnect(), (end + 4) * 1000);
+    const h = box.querySelector(".heard"); h.textContent = o.name; h.classList.remove("pop"); void h.offsetWidth; h.classList.add("pop"); sound.last = o;
+    setTimeout(() => warm(K), 60);
+  }
   addEventListener("pointermove", e => { const r = box.getBoundingClientRect(); tx = Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / (innerWidth * .5))); ty = Math.max(-1, Math.min(1, (e.clientY - r.top - r.height / 2) / (innerHeight * .6))); }, { passive: true });
   b.addEventListener("click", () => {
     box.classList.add("met"); kv += 2.4; for (let i = 0; i < 16; i++) drip(400 + Math.random() * 60, 640 + Math.random() * 60, (Math.random() - .25) * 420, -150 - Math.random() * 330);
-    if (song && !song.paused) return hush();
-    if (!song) { song = new Audio("scattah/mango-beat.m4a"); song.loop = true;
-      try { ctx = new (window.AudioContext || window.webkitAudioContext)(); ana = ctx.createAnalyser(); ana.fftSize = 512; bins = new Uint8Array(ana.frequencyBinCount); ctx.createMediaElementSource(song).connect(ana); ana.connect(ctx.destination); } catch (e) { ana = null; } }
-    if (ctx) ctx.resume(); document.querySelectorAll(".reels button.live").forEach(r => r.click());
-    song.play().then(() => { box.classList.add("on"); b.setAttribute("aria-pressed", "true"); }).catch(hush);
+    if (!ctx) { // (made in the tap itself: phones ask for that)
+      const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+      ctx = new C(); ana = ctx.createAnalyser(); ana.fftSize = 512; bins = new Uint8Array(ana.frequencyBinCount);
+      out = ctx.createDynamicsCompressor(); out.threshold.value = -10; out.ratio.value = 8; out.attack.value = .003; out.release.value = .12; out.connect(ana); ana.connect(ctx.destination);
+    }
+    ctx.resume(); document.querySelectorAll(".reels button.live").forEach(r => r.click());
+    Promise.resolve(load()).then(K => K && sound(K));
   });
-  document.addEventListener("click", e => { if (e.target.closest && e.target.closest(".reels button")) hush(); });
-  new IntersectionObserver(([e]) => { const was = seen; seen = e.isIntersecting; if (!seen) hush(); else if (!was) wake(); }).observe(box);
+  b.addEventListener("pointerenter", load, { once: true });
+  new IntersectionObserver(([e]) => { const was = seen; seen = e.isIntersecting; if (seen && !was) wake(); }).observe(box);
   calm.addEventListener("change", wake); wake();
 })();
 </script>
