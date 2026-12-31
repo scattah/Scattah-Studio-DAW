@@ -31501,8 +31501,8 @@ private:
         {
             lynx::AudioEngine offline (false);
             offline.editSong ([] (lynx::Song& s) {
-                s.info = { "Night Drive", "LYNX SHARE demo", "Synthwave", "https://lynx-share.com",
-                           "Made with LYNX SHARE.\nDrums and bass from the Channel Rack, pads from the Browser.", false };
+                s.info = { "Night Drive", "Scattah Studio demo", "Synthwave", "https://scattah.github.io/Scattah-Studio-DAW/",
+                           "Made with Scattah Studio.\nDrums and bass from the Channel Rack, pads from the Browser.", false };
             }, false);
             auto shoot = [&] (lynx::SettingsPage page, const juce::String& name, int width, int height) {
                 auto panel = lynx::makeSettingsPanel (offline, page);
@@ -43370,8 +43370,8 @@ private:
             {
                 // the Settings pages, with credits like a project imported from FL would carry
                 offline.editSong ([] (lynx::Song& s) {
-                    s.info = { "Night Drive", "LYNX SHARE demo", "Synthwave", "https://lynx-share.com",
-                               "Made with LYNX SHARE.\nDrums and bass from the Channel Rack, pads from the Browser.", false };
+                    s.info = { "Night Drive", "Scattah Studio demo", "Synthwave", "https://scattah.github.io/Scattah-Studio-DAW/",
+                               "Made with Scattah Studio.\nDrums and bass from the Channel Rack, pads from the Browser.", false };
                 }, false);
                 saveWindow (lynx::makeSettingsPanel (offline, lynx::SettingsPage::project), "-settings-project.png");
                 saveWindow (lynx::makeSettingsPanel (offline, lynx::SettingsPage::info), "-settings-info.png");

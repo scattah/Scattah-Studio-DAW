@@ -28,6 +28,24 @@ namespace lynx
 {
 namespace
 {
+// 1.7.2: a song is sung in English unless the person names its language ("a Spanish song", "in Hindi", "urdu vocals").
+// The engine's language model otherwise picks one from the style, and a song nobody asked to be in another language
+// came out in Hindi and Urdu. Returns the engine's language code.
+std::string songLanguage (const juce::String& said)
+{
+    const auto t = " " + said.toLowerCase().replaceCharacters (",.;:!?()[]\"'", "            ") + " ";
+    static const std::pair<const char*, const char*> names[] {
+        { "english", "en" }, { "spanish", "es" }, { "espanol", "es" }, { "french", "fr" }, { "portuguese", "pt" }, { "brazilian", "pt" },
+        { "german", "de" }, { "italian", "it" }, { "dutch", "nl" }, { "russian", "ru" }, { "ukrainian", "uk" }, { "polish", "pl" },
+        { "turkish", "tr" }, { "arabic", "ar" }, { "persian", "fa" }, { "farsi", "fa" }, { "hindi", "hi" }, { "urdu", "ur" },
+        { "punjabi", "pa" }, { "bengali", "bn" }, { "tamil", "ta" }, { "telugu", "te" }, { "japanese", "ja" }, { "korean", "ko" },
+        { "chinese", "zh" }, { "mandarin", "zh" }, { "cantonese", "yue" }, { "vietnamese", "vi" }, { "thai", "th" }, { "indonesian", "id" },
+        { "malay", "ms" }, { "tagalog", "tl" }, { "filipino", "tl" }, { "swahili", "sw" }, { "yoruba", "yo" }, { "greek", "el" },
+        { "hebrew", "he" }, { "swedish", "sv" }, { "norwegian", "no" }, { "danish", "da" }, { "finnish", "fi" }, { "somali", "so" } };
+    for (const auto& [name, code] : names)
+        if (t.contains (" " + juce::String (name) + " ")) return code;
+    return "en";
+}
 const juce::Colour skahRed { 0xffe0203f };
 std::atomic<int> workingPanels { 0 };
 
@@ -457,6 +475,8 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
                 r.seconds = in.hasProperty ("seconds") ? (double) in["seconds"] : 60.0;
                 if ((bool) in["wild"]) r.weirdness = 0.95;
                 r.key = in["key"].toString().toStdString();
+                r.language = in.hasProperty ("language") && in["language"].toString().isNotEmpty() ? in["language"].toString().toStdString()
+                                                                                                    : songLanguage (in["prompt"].toString() + " " + in["lyrics"].toString());
                 gen->song (r);
                 return started (juce::String (skah::pro::ready() ? "The song is being made online by Sk@H Pro (a minute or two);" : "The song is cooking on this computer (a few minutes);") + " it lands on the Playlist and Sk@H tells the person when it's done");
             }
@@ -467,6 +487,8 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
                 r.lyrics = in["lyrics"].toString().toStdString();
                 r.instrumental = (bool) in["instrumental"];
                 r.seconds = in.hasProperty ("seconds") ? (double) in["seconds"] : 90.0;
+                r.language = in.hasProperty ("language") && in["language"].toString().isNotEmpty() ? in["language"].toString().toStdString()
+                                                                                                    : songLanguage (in["prompt"].toString() + " " + in["lyrics"].toString());
                 gen->sampleToSong (clip, r, in.hasProperty ("stems") ? (bool) in["stems"] : true);
                 return started (juce::String (skah::pro::ready() ? "The sample is being turned into a new record online by Sk@H Pro (a minute or two);" : "The song is being built around the sample on this computer (20+ minutes on a laptop);") + " it lands on the Playlist, then splits into stems, and Sk@H tells the person when it's done");
             }

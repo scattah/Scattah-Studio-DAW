@@ -509,6 +509,7 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
                 q.bpm = sampleReq.bpm;
                 q.key = sampleReq.key;
                 q.seed = sampleReq.seed;
+                if (! sampleReq.language.empty()) q.language = sampleReq.language;
                 q.wild = sampleReq.weirdness;
                 if (sampleReq.acapella) q.strength = q.wild > 0.7 ? 0.15 : 0.25; // (its timing and notes lead; nothing of the voice is wanted in the beat)
                 else q.strength = q.wild > 0.7 ? 0.28 : 0.45; // (the sample's melody and chords stay; the drums, the bass and the sounds are new)

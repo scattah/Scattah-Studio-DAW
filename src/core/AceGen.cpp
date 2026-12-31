@@ -384,6 +384,7 @@ std::string sampleSongJson (const SampleSongRequest& r)
     o << ",\n  \"duration\": " << number (std::clamp (r.seconds, 10.0, 600.0));
     if (! trim (r.key).empty()) o << ",\n  \"keyscale\": " << quote (trim (r.key));
     o << ",\n  \"timesignature\": \"4\"";
+    if (! trim (r.language).empty()) o << ",\n  \"vocal_language\": " << quote (trim (r.language));
     o << ",\n  \"inference_steps\": " << stemSteps (r.quality);
     o << ",\n  \"seed\": " << r.seed;
     o << ",\n  \"output_format\": \"wav16\"";

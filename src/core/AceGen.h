@@ -135,6 +135,7 @@ struct SampleSongRequest
     Quality quality = Quality::high;
     double weirdness = 0.5;        // 1.4: 0 safe .. 1 wild (Sk@H Pro)
     bool acapella = false;         // 1.4 (Sk@H Pro): the sample is a voice alone: it stays as it was sung, a beat is made to go under it
+    std::string language;          // 1.7.2: the vocals' language ("en"...); empty: detected
 };
 const char* stemDitFile (Quality);
 // the files a sample song needs at this quality (the songwriter, text reader, decoder and the base DiT)

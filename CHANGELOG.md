@@ -3,6 +3,19 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [Releases page](https://github.com/scattah/Scattah-Studio-DAW/releases).
 
+## Scattah Studio 1.7.2
+
+- **Songs are in English** unless you name another language ("a Spanish song", "in Hindi"). Before, the music engine
+  could pick a language from the style by itself.
+- **Vocals or instrumental?** Ask Sk@H for a song without saying which, and it asks first: lyrics and vocals (a sung
+  song from the music engine), or instrumental only.
+- **Instrumentals are made in the DAW**: a whole song's sections on Scattah's own instruments, mixed and mastered, every
+  part editable, instead of music-engine audio. Say "AI audio" or "music engine" to get the engine's version.
+- The .dmg shows only Scattah Studio and the Applications folder. The read-me, the licences and the demo project are
+  inside the app (Contents/Resources/Extras).
+- The demo song and the app's description say Scattah Studio.
+- Site: the SPS logo carries the Scattah fruit, and the social preview picture is Scattah Studio's.
+
 ## Scattah Studio 1.7.1
 
 - The live visuals sit lower and smaller, and Sk@H's bar has its own place under them instead of lying on them, so that the

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # macOS package of a built LYNX.app, shipped as Scattah Studio.app (CFBundleName: Scattah Studio): ad-hoc signature (LYNX has no Apple Developer ID, so it is NOT notarized) and a
-# compressed .dmg with the app, a link to /Applications and a "read me first" note on how to open it the first time.
+# compressed .dmg with the app and a link to /Applications (the read-me, licences and demo are inside the app, Contents/Resources/Extras).
 #
 # usage: scripts/package-macos.sh <LYNX.app> <label> <output folder> [Demo.lynx]
 set -euo pipefail
@@ -19,22 +19,16 @@ for i in 0 1 2 3; do
 done
 /usr/libexec/PlistBuddy -c "Set :CFBundleDocumentTypes:0:CFBundleTypeName Scattah Studio project" "$STAGE/Scattah Studio.app/Contents/Info.plist" 2>/dev/null || true
 ./scripts/fetch-onnxruntime.sh macos "$STAGE/Scattah Studio.app/Contents/Frameworks"
-# ad-hoc signature over the whole bundle: Apple Silicon refuses to run unsigned code, and a consistent bundle
-# signature turns "LYNX is damaged" into the normal "unidentified developer" prompt
-# the Sk@H Music Engine's and Sk@H brain's helper programs (Contents/Helpers/ace and llm, cmake/SkahEngine.cmake and
-# cmake/SkahBrain.cmake) are signed first, as nested code
-for helper in "$STAGE/Scattah Studio.app/Contents/Helpers/ace/"* "$STAGE/Scattah Studio.app/Contents/Helpers/llm/"* "$STAGE/Scattah Studio.app/Contents/Helpers/voice/"*; do
-    [[ -f "$helper" ]] && codesign --force --sign - "$helper"
-done
-codesign --force --deep --sign - "$STAGE/Scattah Studio.app"
-codesign --verify --deep --strict "$STAGE/Scattah Studio.app"
-ln -s /Applications "$STAGE/Applications"
-[[ -n "$DEMO" && -f "$DEMO" ]] && cp "$DEMO" "$STAGE/Demo.lynx"
-cp LICENSE "$STAGE/LICENSE.txt"
+# 1.7.2: the .dmg shows only Scattah Studio and the Applications link; the demo project, the read-me, the licence and
+# the third-party notices travel inside the app (Contents/Resources/Extras), so they are signed with it
+EXTRAS="$STAGE/Scattah Studio.app/Contents/Resources/Extras"
+mkdir -p "$EXTRAS"
+[[ -n "$DEMO" && -f "$DEMO" ]] && cp "$DEMO" "$EXTRAS/Demo.lynx"
+cp LICENSE "$EXTRAS/LICENSE.txt"
 # third-party notices and licence texts, as in the Windows and Linux packages (round 190nk; 0.1.29's .dmg had LICENSE only)
-cp THIRD_PARTY.md PRIVACY.md "$STAGE/"
-./scripts/collect-licenses.sh "$STAGE/licenses"
-cat > "$STAGE/Read me first.txt" <<'EOF'
+cp THIRD_PARTY.md PRIVACY.md "$EXTRAS/"
+./scripts/collect-licenses.sh "$EXTRAS/licenses"
+cat > "$EXTRAS/Read me first.txt" <<'EOF'
 Scattah Studio for macOS (Intel, macOS 11 or newer)
 
 1. Drag Scattah Studio into the Applications folder.
@@ -48,6 +42,17 @@ Scattah Studio for macOS (Intel, macOS 11 or newer)
 Scattah Studio by Mohammed Osmani, built on LYNX SHARE by Ka1-S (https://github.com/Ka1-S/LYNX-SHARE), free software under the GNU
 AGPL 3.0 (LICENSE.txt).
 EOF
+
+# ad-hoc signature over the whole bundle: Apple Silicon refuses to run unsigned code, and a consistent bundle
+# signature turns "LYNX is damaged" into the normal "unidentified developer" prompt
+# the Sk@H Music Engine's and Sk@H brain's helper programs (Contents/Helpers/ace and llm, cmake/SkahEngine.cmake and
+# cmake/SkahBrain.cmake) are signed first, as nested code
+for helper in "$STAGE/Scattah Studio.app/Contents/Helpers/ace/"* "$STAGE/Scattah Studio.app/Contents/Helpers/llm/"* "$STAGE/Scattah Studio.app/Contents/Helpers/voice/"*; do
+    [[ -f "$helper" ]] && codesign --force --sign - "$helper"
+done
+codesign --force --deep --sign - "$STAGE/Scattah Studio.app"
+codesign --verify --deep --strict "$STAGE/Scattah Studio.app"
+ln -s /Applications "$STAGE/Applications"
 
 rm -f "$OUTDIR/$NAME.dmg"
 # hdiutil sometimes fails with "Resource busy" on CI runners (a transient lock on the image); retry a few times

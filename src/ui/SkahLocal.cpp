@@ -691,6 +691,8 @@ struct LocalBrain::Memory
     juce::String aroundName;      // the sample a beat was built around (Spec::around)
     int focusClip = -1;           // the audio clip "it" means (a dropped sample, a remix, a song)
     juce::String lastSongPrompt, lastRemixStyle;
+    bool songChoice = false;  // 1.7.2: asked "lyrics and vocals, or instrumental?", waiting for the answer
+    juce::String pendingSong; // ... and the song request it is about
     juce::String lastIdeaMood, lastIdeaSound;
     int lastIdeaPattern = -1;
     juce::var lastIdeaChannels;
@@ -1636,6 +1638,25 @@ void LocalBrain::handle (const juce::String& message)
     aiAudioThisTurn = ! midiOnlyThisTurn && hasAny (n, { "ai version", "ai audio", "ai beat", "ai instrumental", "real audio", "music engine", "like suno", "suno beat", "suno version", "suno style",
                                                          "studio version", "render it with ai" });
 
+    // 1.7.2: the answer to "lyrics and vocals, or instrumental?" (asked when a song was asked for without saying which)
+    if (m.songChoice)
+    {
+        m.songChoice = false;
+        const auto asked = m.pendingSong;
+        const bool vocals = hasAny (n, { "vocals", "vocal", "lyrics", "voice", "sing", "singing", "sung", "with words", "a singer", "rap", "first", "1", "one", "option 1" });
+        const bool beatOnly = hasAny (n, { "instrumental", "beat only", "just the beat", "no vocals", "no lyrics", "no voice", "second", "2", "two", "option 2", "beat" });
+        if (vocals != beatOnly)
+        {
+            if (vocals) { handle (asked + ", with vocals and lyrics"); return; }
+            // the instrumental is made here in the DAW: Scattah's own instruments, a whole song's sections, mixed and mastered,
+            // every part editable (not the music engine's audio)
+            handle (asked + ", instrumental beat with your instruments, new song, plan a song");
+            if (mem->built) tool ("master_it", obj ({ { "style", "balanced" } }));
+            return;
+        }
+        // (anything else: a new request; the question is dropped)
+    }
+
     // 0.9: a name is always answered: the artist, the song, and what their sound is made of
     const bool nameSaid = ! trying || hasAny (n, { "beat", "typebeat", "instrumental" });
     if (nameSaid && hasAny (n, { "beat", "beats", "song", "track", "like", "type", "style", "vibe", "vibes", "make", "cook", "remix", "sound", "sounds", "instrumental" }) && ! m.flipRunning)
@@ -1970,6 +1991,27 @@ void LocalBrain::handle (const juce::String& message)
         {
             bool instrumental = false;
             auto caption = songCaption (instrumental);
+            // 1.7.2: a song asked for without saying how: ask first. Lyrics and vocals come from the music engine (sung in
+            // English unless a language is named); an instrumental is built here in the DAW on real instruments
+            const bool voiceSaid = instrumental || hasAny (n, { "vocals", "vocal", "lyrics", "lyrics:", "voice", "sing", "singing", "sung", "singer", "rap", "rapper",
+                                                                "rapping", "verse", "hook about", "song about", "with words", "acapella" });
+            if (! voiceSaid && ! hasAny (n, { "another", "again" }))
+            {
+                mem->songChoice = true;
+                mem->pendingSong = message;
+                say ("Do you want this one with lyrics and vocals, or instrumental only?\n"
+                     "1. Lyrics and vocals: a sung song from the Sk@H music engine, in English unless you name another language.\n"
+                     "2. Instrumental only: I build it here in the DAW on real instruments, a whole song's sections, mixed and mastered, every part editable.\n"
+                     "Say \"vocals\" or \"instrumental\".");
+                return;
+            }
+            // an instrumental song is made in the DAW, not as engine audio (unless the engine's audio is asked for)
+            if (instrumental && ! aiAudioThisTurn && ! hasAny (n, { "music engine", "ai audio", "real audio" }))
+            {
+                handle (message + ", instrumental beat with your instruments, new song, plan a song");
+                if (mem->built) tool ("master_it", obj ({ { "style", "balanced" } }));
+                return;
+            }
             const auto lower = message.toLowerCase();
             if (caption.isEmpty()) caption = mem->lastSongPrompt.isNotEmpty() && hasAny (n, { "another", "again" }) ? mem->lastSongPrompt : juce::String ("catchy modern hip hop, punchy drums, melodic, male rap vocal");
             juce::var in = obj ({ { "prompt", caption }, { "instrumental", instrumental } });

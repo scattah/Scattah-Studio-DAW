@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 # macOS: Big Sur or newer (universal builds pass -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"); set before project()
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
-project(LYNX VERSION 1.7.1 LANGUAGES C CXX)
+project(LYNX VERSION 1.7.2 LANGUAGES C CXX)
 
 # The release stage (round 190vr): 0.1.34 is the first beta ("LYNX SHARE 0.1.34 beta", tag v0.1.34-beta). The app's
 # own version stays the bare number above (savedBy stamps, crash reports, the update check, live sessions); the stage
@@ -635,7 +635,7 @@ if(LYNX_BUILD_APP)
         PRODUCT_NAME "Scattah Studio"
         COMPANY_NAME "Mohammed Osmani"
         COMPANY_COPYRIGHT "Scattah Studio: Copyright (C) 2026 Mohammed Osmani. Based on LYNX SHARE, Copyright (C) 2026 Ka1-S. Licensed under the GNU AGPL-3.0."
-        DESCRIPTION "Scattah Studio digital audio workstation, built on LYNX SHARE"
+        DESCRIPTION "Scattah Studio digital audio workstation"
         # macOS bundle (Info.plist, .icns made from the 1024 and 256 px icons on Apple's icon grid, written by
         # tools/make_logo.py); ignored elsewhere
         BUNDLE_ID "com.scattah.studio"
