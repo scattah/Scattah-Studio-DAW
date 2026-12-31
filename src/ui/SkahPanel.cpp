@@ -12,6 +12,7 @@
 #include "ui/SkahMind.h"
 #include "ui/SkahVoice.h"
 #include "ui/SkahChatView.h"
+#include "ui/SkahPro.h"
 #include "ui/SkahSongs.h"
 #include "ui/SkahLibrary.h"
 #include "ui/StemExtract.h"
@@ -247,12 +248,17 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
 
     // settings view
     juce::Component settingsView;
-    juce::Label engineLabel, keyLabel, modelLabel, keyHelp, musicEngineInfo, qualityLabel { {}, "Song quality (music engine)" };
+    juce::Label engineLabel, keyLabel, modelLabel, keyHelp, musicEngineInfo, qualityLabel { {}, "Sk@H Basic: made on this computer, free and offline" };
     juce::Label brainLabel { {}, "Sk@H's AI brain on this Mac" }, brainInfo;
     juce::ComboBox brainBox;
     juce::TextButton brainDownload { "Download the brain" };
     juce::ToggleButton teachToggle { "Teach mode: explain each step and how to do it yourself" };
     juce::ComboBox qualityBox;
+    // 1.4, Sk@H Pro: the big model online, with the person's own free key
+    juce::Label proLabel { {}, "Sk@H Pro (online)" }, proInfo;
+    juce::ToggleButton proToggle { "Use Sk@H Pro for songs, sample flips and remixes" };
+    juce::TextEditor proKey;
+    juce::TextButton proGetKey { "Get a free key" };
     juce::TextEditor keyField;
     juce::ComboBox engineBox, modelBox;
     juce::TextButton saveSettings { "Save" }, cancelSettings { "Cancel" };
@@ -332,7 +338,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
                 } });
         local->teach = settings.teach;
         local->teachChanged = [this] (bool on) { settings.teach = on; settings.save(); };
-        local->hearBeat = [this] (std::function<void (juce::var, juce::String)> then) { skah::listenToMix (engine, false, std::move (then), 16); };
+        local->hearBeat = [this] (std::function<void (juce::var, juce::String)> then) { skah::listenToMix (engine, false, std::move (then), 8); };
         local->listenMix = [this] (std::function<void (juce::var, juce::String)> then) { skah::listenToMix (engine, false, std::move (then)); };
         local->mixLike = [this] (const juce::String& style, std::function<void (juce::var, juce::String)> then) { startMixLike (style, false, std::move (then)); };
         local->compareMix = [this] (const juce::String& which) { return skah::compareMix (engine, which); };
@@ -454,9 +460,10 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
                 r.lyrics = in["lyrics"].toString().toStdString();
                 r.instrumental = (bool) in["instrumental"];
                 r.seconds = in.hasProperty ("seconds") ? (double) in["seconds"] : 60.0;
+                if ((bool) in["wild"]) r.weirdness = 0.95;
                 r.key = in["key"].toString().toStdString();
                 gen->song (r);
-                return started ("The song is cooking on this computer (a few minutes); it lands on the Playlist and Sk@H tells the person when it's done");
+                return started (juce::String (skah::pro::ready() ? "The song is being made online by Sk@H Pro (a minute or two);" : "The song is cooking on this computer (a few minutes);") + " it lands on the Playlist and Sk@H tells the person when it's done");
             }
             if (name == "sample_to_song")
             {
@@ -466,7 +473,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
                 r.instrumental = (bool) in["instrumental"];
                 r.seconds = in.hasProperty ("seconds") ? (double) in["seconds"] : 90.0;
                 gen->sampleToSong (clip, r, in.hasProperty ("stems") ? (bool) in["stems"] : true);
-                return started ("The song is being built around the sample on this computer (20+ minutes on a laptop); it lands on the Playlist, then splits into stems, and Sk@H tells the person when it's done");
+                return started (juce::String (skah::pro::ready() ? "The sample is being turned into a new record online by Sk@H Pro (a minute or two);" : "The song is being built around the sample on this computer (20+ minutes on a laptop);") + " it lands on the Playlist, then splits into stems, and Sk@H tells the person when it's done");
             }
             if (name == "remix_sample")
             {
@@ -475,12 +482,21 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
                 r.close = ! (bool) in["loose"];
                 r.strength = in.hasProperty ("amount") ? juce::jlimit (0.0, 1.0, (double) in["amount"]) : 0.5;
                 gen->remixClip (clip, r);
-                return started ("The remix is cooking on this computer (a few minutes); it lands under the original");
+                return started (juce::String (skah::pro::ready() ? "The remix is being made online by Sk@H Pro (a minute or two);" : "The remix is cooking on this computer (a few minutes);") + " it lands under the original");
             }
             return error ("Unknown tool " + name);
         };
         // 0.7: new beats are real AI audio (the music engine), then an editable MIDI copy (the flip, keeping the audio)
-        local->aiBeats = [] { return skah::MusicGen::programsPresent(); };
+        local->aiBeats = [] { return skah::pro::ready() || skah::MusicGen::programsPresent(); };
+        local->pro = [] { return skah::pro::ready(); };
+        local->setPro = [this] (bool on) {
+            auto p = skah::pro::Settings::load();
+            const bool can = p.key.isNotEmpty();
+            p.on = on && can;
+            p.save();
+            if (on && ! can) showSettings (true);
+            return ! on || can;
+        };
         local->makeAiBeat = [this] (const juce::var& in) {
             if (gen->running())
             {
@@ -495,6 +511,8 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
                 r.caption = caption;
                 r.instrumental = true;
                 r.seconds = (double) in["seconds"];
+                if ((bool) in["wild"]) r.weirdness = 0.95;
+                r.acapella = (bool) in["acapella"];
                 gen->sampleToSong ((int) in["clip"], r, false);
             }
             else
@@ -504,6 +522,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
                 r.instrumental = true;
                 r.seconds = (double) in["seconds"];
                 r.key = in["key"].toString().toStdString();
+                if ((bool) in["wild"]) r.weirdness = 0.95;
                 gen->song (r);
             }
         };
@@ -673,6 +692,18 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
             skah::MusicGen::setQuality ((acegen::Quality) (qualityBox.getSelectedId() - 1));
             musicEngineInfo.setText (skah::MusicGen::about() + " Songs are saved in Music/Scattah Studio/Sk@H.", juce::dontSendNotification);
         };
+        proLabel.setFont (theme::font (14.0f, true));
+        proLabel.setColour (juce::Label::textColourId, theme::colour::textPrimary);
+        proInfo.setFont (theme::font (13.0f));
+        proInfo.setColour (juce::Label::textColourId, theme::colour::textSecondary);
+        proToggle.setColour (juce::ToggleButton::textColourId, theme::colour::textPrimary);
+        proKey.setPasswordCharacter ((juce::juce_wchar) 0x2022);
+        proKey.setFont (theme::font (15.0f));
+        proKey.setTextToShowWhenEmpty ("Paste your key here", theme::colour::textSecondary);
+        proKey.setTitle ("Sk@H Pro key");
+        proGetKey.onClick = [] { juce::URL (skah::pro::keyPage).launchInDefaultBrowser(); };
+        proInfo.setText ("A much bigger model than a laptop can run, on ACE Music's computers (acemusic.ai, not part of Scattah). With this on, what you ask for "
+                         "and the samples or songs you flip are sent there. Off: nothing leaves your Mac.", juce::dontSendNotification);
         keyHelp.setColour (juce::Label::textColourId, theme::colour::textSecondary);
         keyField.setPasswordCharacter ((juce::juce_wchar) 0x2022);
         keyField.setFont (theme::font (15.0f));
@@ -691,14 +722,21 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
             const auto index = -1;
             if (index >= 0) settings.model = skah::modelChoices()[(std::size_t) index].id;
             settings.save();
+            auto p = skah::pro::Settings::load();
+            p.key = proKey.getText().trim();
+            p.on = proToggle.getToggleState() && p.key.isNotEmpty();
+            p.save();
             showSettings (false);
+            if (proToggle.getToggleState() && p.key.isEmpty())
+                append ("Sk@H", "Sk@H Pro needs a key first. It's free: open Settings, press \"Get a free key\", sign in there and paste it.", theme::colour::textPrimary);
         };
         cancelSettings.onClick = [this] { showSettings (false); };
         for (juce::Component* c : { (juce::Component*) &engineLabel, (juce::Component*) &engineBox, (juce::Component*) &keyHelp, (juce::Component*) &saveSettings,
                                     (juce::Component*) &cancelSettings, (juce::Component*) &musicEngineInfo,
                                     (juce::Component*) &qualityLabel, (juce::Component*) &qualityBox, (juce::Component*) &brainLabel,
                                     (juce::Component*) &brainInfo, (juce::Component*) &brainBox, (juce::Component*) &brainDownload,
-                                    (juce::Component*) &teachToggle, (juce::Component*) &speakToggle, (juce::Component*) &handsFreeToggle })
+                                    (juce::Component*) &teachToggle, (juce::Component*) &speakToggle, (juce::Component*) &handsFreeToggle,
+                                    (juce::Component*) &proLabel, (juce::Component*) &proInfo, (juce::Component*) &proToggle, (juce::Component*) &proKey, (juce::Component*) &proGetKey })
             settingsView.addAndMakeVisible (c);
         owner.addChildComponent (settingsView);
 
@@ -1099,6 +1137,9 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
             speakToggle.setToggleState (settings.speakAll, juce::dontSendNotification);
             handsFreeToggle.setToggleState (settings.handsFree, juce::dontSendNotification);
             refreshBrainInfo();
+            const auto p = skah::pro::Settings::load();
+            proToggle.setToggleState (p.on, juce::dontSendNotification);
+            proKey.setText (p.key, juce::dontSendNotification);
 
             int index = 0;
             for (std::size_t i = 0; i < skah::modelChoices().size(); ++i)
@@ -1373,11 +1414,26 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
 
         settingsView.setBounds (r);
         auto s = settingsView.getLocalBounds();
+        // (what makes the music comes first)
+        proLabel.setBounds (s.removeFromTop (22));
+        proToggle.setBounds (s.removeFromTop (28));
+        {
+            auto line = s.removeFromTop (32);
+            proKey.setBounds (line.removeFromLeft (juce::jmin (380, line.getWidth() - 150)));
+            line.removeFromLeft (8);
+            proGetKey.setBounds (line.withWidth (140));
+        }
+        proInfo.setBounds (s.removeFromTop (54));
+        s.removeFromTop (8);
+        qualityLabel.setBounds (s.removeFromTop (22));
+        qualityBox.setBounds (s.removeFromTop (32).withWidth (juce::jmin (s.getWidth(), 560)));
+        musicEngineInfo.setBounds (s.removeFromTop (38));
+        s.removeFromTop (8);
         engineLabel.setBounds (s.removeFromTop (22));
         engineBox.setBounds (s.removeFromTop (32).withWidth (juce::jmin (440, s.getWidth())));
         s.removeFromTop (10);
         keyHelp.setBounds (s.removeFromTop (54));
-        s.removeFromTop (20);
+        s.removeFromTop (6);
         brainLabel.setBounds (s.removeFromTop (22));
         {
             auto line = s.removeFromTop (32);
@@ -1389,12 +1445,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
         teachToggle.setBounds (s.removeFromTop (26));
         speakToggle.setVisible (false); // (0.7.5: no voice)
         handsFreeToggle.setVisible (false);
-        s.removeFromTop (12);
-        qualityLabel.setBounds (s.removeFromTop (22));
-        qualityBox.setBounds (s.removeFromTop (32).withWidth (juce::jmin (s.getWidth(), 560)));
-        s.removeFromTop (4);
-        musicEngineInfo.setBounds (s.removeFromTop (54));
-        s.removeFromTop (12);
+        s.removeFromTop (10);
         auto buttons = s.removeFromTop (36);
         saveSettings.setBounds (buttons.removeFromLeft (110));
         buttons.removeFromLeft (8);

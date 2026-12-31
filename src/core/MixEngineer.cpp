@@ -103,13 +103,51 @@ const Style& findStyle (const std::string& request)
     return all.front();
 }
 
+double placeOf (const Style& style, const std::string& role, bool voice)
+{
+    if (role == "kick") return 0.0;
+    if (role == "bass") return std::min (style.bass, 1.0);
+    if (role == "vocal") return style.vocal;
+    if (role == "snare") return style.snare - 1.0;
+    if (role == "hats") return style.hats - 3.0;
+    if (role == "perc" || role == "fx") return -9.0;
+    if (voice) return role == "lead" ? style.lead : role == "keys" ? style.keys : role == "pad" ? style.pad : -5.0;
+    // a beat on its own: the melody next to the kick, the chords right behind it
+    if (role == "lead") return std::max (style.lead + 3.0, -0.5);
+    if (role == "keys") return std::max (style.keys + 2.5, -1.5);
+    if (role == "pad") return std::max (style.pad + 5.0, -3.0);
+    return -4.0;
+}
+
+std::vector<std::pair<std::string, double>> settle (const mixanalysis::Report& report, const Style& style)
+{
+    using namespace mixanalysis;
+    std::vector<std::pair<std::string, double>> out;
+    const Measures* kick = nullptr;
+    bool voice = false;
+    for (const auto& m : report.stems)
+    {
+        const auto role = roleOf (m.name);
+        if (role == "kick" && (kick == nullptr || m.lufs > kick->lufs)) kick = &m;
+        voice = voice || (role == "vocal" && m.lufs > -50.0);
+    }
+    if (kick == nullptr) return out;
+    for (const auto& m : report.stems)
+    {
+        if (&m == kick || m.lufs < -50.0) continue;
+        const double d = std::clamp (kick->lufs + placeOf (style, roleOf (m.name), voice) - m.lufs, -14.0, 10.0);
+        if (std::abs (d) >= 0.7) out.push_back ({ m.name, std::round (d * 2.0) / 2.0 });
+    }
+    return out;
+}
+
 Plan plan (const mixanalysis::Report& report, const Style& style)
 {
     using namespace mixanalysis;
     Plan p;
     p.style = style;
     p.masterPreset = style.master;
-    p.targetLufs = style.targetLufs;
+    p.targetLufs = std::min (style.targetLufs, -8.5); // (1.4: louder than this the limiter is heard before the beat is)
 
     // the anchor: the kick (else the 808, else the mix)
     const Measures* kick = nullptr;
@@ -125,18 +163,9 @@ Plan plan (const mixanalysis::Report& report, const Style& style)
     p.anchor = anchor != nullptr ? anchor->name : "the mix";
     const double anchorOffset = anchor == nullptr ? 0.0 : anchor == bass ? -style.bass : 0.0; // the 808 as anchor: where the kick would be
 
-    auto wantFor = [&] (const std::string& role) -> double {
-        if (role == "kick") return 0.0;
-        if (role == "bass") return style.bass;
-        if (role == "vocal") return style.vocal;
-        if (role == "snare") return style.snare;
-        if (role == "hats") return style.hats;
-        if (role == "lead") return style.lead;
-        if (role == "keys") return style.keys;
-        if (role == "pad") return style.pad;
-        if (role == "perc") return -6.0;
-        return -5.0;
-    };
+    bool voice = false;
+    for (const auto& m : report.stems) voice = voice || (roleOf (m.name) == "vocal" && m.lufs > -50.0);
+    auto wantFor = [&] (const std::string& role) -> double { return placeOf (style, role, voice); };
 
     const bool hasBass = bass != nullptr;
     for (const auto& m : report.stems)

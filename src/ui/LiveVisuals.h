@@ -39,6 +39,9 @@ public:
 
     static Options& options(); // shared by the strip and the window
     std::function<void()> onChange; // the strip's height, or shown / hidden
+    std::function<void()> onDisc;   // 1.4: the disc was clicked (it opens Sk@H)
+    bool overDisc (juce::Point<int> at) const { return onDisc != nullptr && ! window && discArea.contains (at.toFloat()); }
+    juce::Rectangle<float> discArea, discPixels; // where it was drawn last: in this component, and in the picture
 
     // 0.11, liquid glass: `behind` draws what lies under the strip, in the strip's coordinates; `behindState` changes when
     // that has to be drawn again. The ground is the blurred, bent picture of it, taken a few times a second at most (less

@@ -3,6 +3,28 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [Releases page](https://github.com/scattah/Scattah-Studio-DAW/releases).
 
+## Scattah Studio 1.4
+
+**Sk@H's beats sound like what you asked for.**
+- Every genre has its own sounds now: supersaws, leads, plucks, strings, choirs, keys, brass and guitars, another pair each
+  beat. (Every trap beat used to be a piano and a bell.) Ask for bells and you still get bells.
+- The melody and the chords sit next to the drums, not under them.
+- Nova: 106 of its 146 sounds played at another sound's loudness since 1.3, a few loud enough to distort. Each has its own again.
+
+**"Mix it" no longer eats the beat.** The 808 was driven twice and ended up far too loud, which crushed everything else into the
+limiter. An 808 that is driven is left alone, Sk@H listens again with the effects on and sets the levels, and a beat without a
+voice isn't mixed as if a rapper were on it. It listens to the hook instead of the whole song, so it is much quicker, and asking
+for a mix right after a beat waits its turn instead of failing.
+
+**Sk@H Pro (optional, off by default).** A much bigger open music model, online, with your own free key (Sk@H's settings).
+- "Flip this sample into a drill beat": the sample is arranged into an intro, hooks and verses first, two takes are made, and
+  the better one is kept.
+- "Make a beat for this acapella": your voice stays as you recorded it, a new beat goes under it.
+- Say "wild" for a wilder take. "Pro off" goes back to Basic, where everything is made on your Mac.
+- With Pro on, what you ask for and the audio you flip are sent to ACE Music (acemusic.ai). With it off, nothing is.
+
+**Also:** click the disc in the live visuals to open Sk@H.
+
 ## Scattah Studio 1.3
 
 **The drums as one.** "Put reverb on the drums", "drums louder", "mute the drums", "Beat Repeat on the drums", "drums

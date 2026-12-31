@@ -133,6 +133,8 @@ struct SampleSongRequest
                                      // percussion, vocals, backing_vocals, brass, woodwinds, fx); empty: from the caption
     std::int64_t seed = -1;
     Quality quality = Quality::high;
+    double weirdness = 0.5;        // 1.4: 0 safe .. 1 wild (Sk@H Pro)
+    bool acapella = false;         // 1.4 (Sk@H Pro): the sample is a voice alone: it stays as it was sung, a beat is made to go under it
 };
 const char* stemDitFile (Quality);
 // the files a sample song needs at this quality (the songwriter, text reader, decoder and the base DiT)

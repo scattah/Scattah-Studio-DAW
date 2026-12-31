@@ -50,7 +50,7 @@ juce::String commandTest (AudioEngine& engine)
 
     log << "== beats\n";
     for (auto s : { "make a dark trap beat in F minor", "make a UK drill beat", "make a house beat", "make a boom bap beat", "make an afrobeats beat",
-                    "make a plugg beat", "make a rage beat", "make a melodic trap beat like Travis Scott", "make a lo-fi beat", "make a dark trap beat at 140" })
+                    "make a plugg beat", "make a rage beat", "make a melodic trap beat like Travis Scott", "make a lo-fi beat", "make a dark trap beat with piano and bells at 140" })
         type (s);
 
     log << "== the beat\n";
@@ -66,8 +66,10 @@ juce::String commandTest (AudioEngine& engine)
 
     log << "== plugins by name (" << (int) plugins::all().size() << ")\n";
     type ("make a dark trap beat in F minor");
+    int stacked = 0;
     for (const auto& p : plugins::all())
     {
+        if (! p.instrument && ++stacked % 15 == 0) type ("808 dry"); // (a mixer track holds 25)
         const auto alias = juce::String (p.aliases.empty() ? p.name : p.aliases.front());
         type (p.instrument ? "use " + alias + " for the melody" : "put " + alias + " on the 808");
         type ("what is " + alias);

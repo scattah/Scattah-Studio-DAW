@@ -348,6 +348,7 @@ MainComponent::MainComponent (AudioEngine& e, bool restoreUserSettings)
     playlistArea.stripFloats = [] { return LiveVisuals::options().glass; };
     liveVisuals.behind = [this] (juce::Graphics& g) { playlistArea.paintUnderStrip (g); };
     liveVisuals.behindState = [this] { return playlistArea.underStripState(); };
+    liveVisuals.onDisc = [this] { showSkah (skahBar == nullptr || ! skahBar->isVisible()); };
     liveVisuals.onChange = [this] { liveVisuals.setFoot (skahFoot()); playlistArea.resized(); placeSkah(); };
     windowAudio = std::make_unique<windowaudio::Link> (engine, windowAudioBar, [this] { resized(); }, [this] { engine.stop(); });
     if (restoreUserSettings && windows::enabled())

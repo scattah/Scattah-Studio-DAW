@@ -78,6 +78,12 @@ struct Plan
 
 Plan plan (const mixanalysis::Report&, const Style&);
 
+// 1.4: what a part's fader still needs once the effects are on (they change how loud it is): the same places as the plan's,
+// against the kick as it is now. `report`: a listen after the plan was applied. dB by stem name, only what is off by 0.7 or more
+std::vector<std::pair<std::string, double>> settle (const mixanalysis::Report& report, const Style&);
+// where a part belongs against the kick (LU). Without a voice in the song the music is the lead: it isn't tucked under one
+double placeOf (const Style&, const std::string& role, bool voice);
+
 // "320 Hz", "2.4 kHz"
 std::string hzText (double hz);
 } // namespace lynx::mixeng

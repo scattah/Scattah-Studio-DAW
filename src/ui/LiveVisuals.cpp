@@ -576,6 +576,7 @@ void LiveVisuals::render (juce::Image& image, float scale, int height, bool onGl
     const auto cx = (float) ringX + (float) ring * 0.5f, cy = (float) bottom - (float) tall * 0.5f, radius = (float) ring * 0.5f + (float) s (4);
     held2.reset(); // (the disc is drawn as a picture)
     drawDisc (image, cx, cy, radius);
+    discPixels = { cx - radius, cy - radius, radius * 2.0f, radius * 2.0f };
     held2 = std::make_unique<juce::Image::BitmapData> (image, juce::Image::BitmapData::readWrite);
     const auto hub = radius * 0.36f;
     {
@@ -713,6 +714,7 @@ void LiveVisuals::paint (juce::Graphics& g)
         }
     }
     render (picture, scale * grow, juce::roundToInt ((float) body * scale), onGlass);
+    discArea = { discPixels.getX() / scale, discPixels.getY() / scale, discPixels.getWidth() / scale, discPixels.getHeight() / scale };
     g.drawImage (picture, getLocalBounds().toFloat());
     if (const auto took = juce::Time::getMillisecondCounterHiRes() - began - (groundAt > began ? glassCost : 0.0); ++drawn > 3)
     {
@@ -776,7 +778,7 @@ void LiveVisuals::openWindow (AudioEngine& engine)
     else w->toFront (true);
 }
 
-void LiveVisuals::mouseMove (const juce::MouseEvent& e) { setMouseCursor (! window && e.y < grab ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::NormalCursor); }
+void LiveVisuals::mouseMove (const juce::MouseEvent& e) { setMouseCursor (! window && e.y < grab ? juce::MouseCursor::UpDownResizeCursor : overDisc (e.getPosition()) ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
 void LiveVisuals::mouseDown (const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu())
@@ -798,19 +800,20 @@ void LiveVisuals::mouseDrag (const juce::MouseEvent& e)
     options().height = juce::jlimit (leastHeight, mostHeight, dragHeight + dragFrom - e.getScreenY());
     if (onChange) onChange();
 }
-void LiveVisuals::mouseUp (const juce::MouseEvent&)
+void LiveVisuals::mouseUp (const juce::MouseEvent& e)
 {
+    if (dragFrom < 0 && ! e.mods.isPopupMenu() && ! e.mouseWasDraggedSinceMouseDown() && e.getNumberOfClicks() == 1 && overDisc (e.getPosition())) { onDisc(); return; }
     if (dragFrom >= 0) options().save();
     dragFrom = -1;
 }
 void LiveVisuals::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    if (! window && e.y >= grab) openWindow (engine);
+    if (! window && e.y >= grab && ! overDisc (e.getPosition())) openWindow (engine);
 }
 ui::Hint LiveVisuals::hintAt (juce::Point<int> at)
 {
     ui::Hint h;
-    h.text = ! window && at.y < grab ? tr ("Drag up: taller live visuals") : tr ("What you hear, live. Double-click: its own window. Right-click: colours and size");
+    h.text = overDisc (at) ? tr ("Sk@H: click, then say what you want") : ! window && at.y < grab ? tr ("Drag up: taller live visuals") : tr ("What you hear, live. Double-click: its own window. Right-click: colours and size");
     return h;
 }
 } // namespace lynx

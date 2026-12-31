@@ -13,6 +13,16 @@ namespace lynx::skah
 namespace
 {
 std::atomic<bool> busy { false };
+// 1.4: asked while one listen is on (a beat that was just made is listened to on its own): it waits its turn. Message thread
+std::vector<std::function<void()>> waiting;
+void next()
+{
+    busy = false;
+    if (waiting.empty()) return;
+    auto go = std::move (waiting.front());
+    waiting.erase (waiting.begin());
+    go();
+}
 
 juce::var obj (std::initializer_list<std::pair<const char*, juce::var>> fields)
 {
@@ -57,15 +67,34 @@ bool listening() { return busy.load(); }
 void listenForReport (AudioEngine& engine, bool pattern, int bars, std::function<void (std::shared_ptr<Heard>, juce::String error)> done)
 {
     auto fail = [&done] (const juce::String& why) { if (done) done (nullptr, why); };
-    if (busy.exchange (true)) return fail ("I'm already listening to it");
+    if (busy.exchange (true))
+    {
+        if (waiting.size() >= 4) return fail ("I'm still listening to it: ask again in a moment");
+        waiting.push_back ([&engine, pattern, bars, done] { listenForReport (engine, pattern, bars, done); });
+        return;
+    }
 
     auto song = engine.getSong();
     if (bars > 0 && ! song.playlist.empty())
     {
-        // the first bars alone (an intro, a hook and the start of a verse say what a beat needs): a third of the time
+        // some of its bars say what it needs, in a part of the time: from its first hook (where everything plays), else from
+        // its start. (1.4: it was from the start, which is an intro.) A clip that runs through that point keeps it at the start
         auto from = song.playlist.front().start;
         for (const auto& c : song.playlist)
             if (! c.muted) from = std::min (from, c.start);
+        auto hook = from;
+        for (const auto& c : song.playlist)
+            if (! c.muted && c.kind == ClipKind::pattern && c.pattern >= 0 && c.pattern < (int) song.patterns.size()
+                && juce::String (song.patterns[(std::size_t) c.pattern].name).containsIgnoreCase ("hook") && (hook == from || c.start < hook)) hook = c.start;
+        bool through = false;
+        for (const auto& c : song.playlist) through = through || (c.start < hook && c.start + c.length > hook);
+        if (hook > from && ! through)
+        {
+            for (auto i = (int) song.playlist.size() - 1; i >= 0; --i)
+                if (song.playlist[(std::size_t) i].start < hook) song.playlist.erase (song.playlist.begin() + i);
+            for (auto& c : song.playlist) c.start -= hook;
+            from = 0;
+        }
         const auto to = from + (std::int64_t) bars * std::max<std::int64_t> (1, song.barTicks());
         for (auto i = (int) song.playlist.size() - 1; i >= 0; --i)
         {
@@ -96,8 +125,8 @@ void listenForReport (AudioEngine& engine, bool pattern, int bars, std::function
     if (plan->items.empty())
     {
         folder.deleteRecursively();
-        busy = false;
-        return fail ("there's nothing to render yet");
+        fail ("there's nothing to render yet");
+        return next();
     }
     // each stem's channel, by its name (the stems are the channels)
     std::vector<int> stemChannel;
@@ -150,8 +179,8 @@ void listenForReport (AudioEngine& engine, bool pattern, int bars, std::function
             for (std::size_t i = 0; i < stems.size(); ++i) heard->channelOf[names[i]] = channelOf[i];
         }
         juce::MessageManager::callAsync ([done, heard, error] {
-            busy = false;
             if (done) done (error.isEmpty() ? heard : nullptr, error);
+            next(); // (after `done`: a mix that listens twice asks for its second listen in there, and waits like the others)
         });
     });
 }

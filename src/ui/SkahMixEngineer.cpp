@@ -145,10 +145,12 @@ void applyPlan (Song& s, const mixeng::Plan& plan, const std::map<std::string, i
             }
             chain.push_back (eq.slot);
         }
-        if (m.saturation > 0.0)
+        // (1.4: an 808 that is driven already isn't driven again: twice is fizz)
+        const bool driven = std::any_of (chain.begin(), chain.end(), [] (const EffectSlot& e) { return e.kind == EffectKind::ember; });
+        if (m.saturation > 0.0 && ! driven)
         {
             Slot sat (EffectKind::ember, "Saturation", bpm, problems);
-            sat.set ("Drive", juce::String (m.saturation * 0.7, 3), true);
+            sat.set ("Drive", juce::String (m.saturation * 0.45, 3), true);
             chain.push_back (sat.slot);
         }
         if (m.comp.on)
@@ -210,7 +212,7 @@ void mixLike (AudioEngine& engine, ToolRunner tool, const juce::String& request,
     if (busy.exchange (true)) return fail ("I'm already mixing it");
     const auto& style = mixeng::findStyle (request.toStdString());
     step ("Listening to every part (" + juce::String (style.name) + " is the target)");
-    listenForReport (engine, pattern, 0, [&engine, tool, step, done, fail, style, pattern] (std::shared_ptr<Heard> heard, juce::String error) {
+    listenForReport (engine, pattern, 8, [&engine, tool, step, done, fail, style, pattern] (std::shared_ptr<Heard> heard, juce::String error) {
         if (heard == nullptr) { busy = false; return fail (error); }
         auto plan = mixeng::plan (heard->report, style);
         step ("Found " + juce::String ((int) heard->report.spots.size()) + " clashes across " + juce::String ((int) heard->report.stems.size()) + " parts; writing the " + juce::String (style.name) + " mix");
@@ -220,11 +222,25 @@ void mixLike (AudioEngine& engine, ToolRunner tool, const juce::String& request,
         juce::StringArray moves, problems;
         step ("Routing each part to its own insert and dialling EQ, compression, saturation, de-essing, room and delay");
         engine.editSong ([&] (Song& s) { applyPlan (s, plan, heard->channelOf, moves, problems); });
+        // 1.4: the effects changed how loud each part is: heard with them on, and put where the style wants it
+        step ("Listening again with the effects on");
+        auto first = std::make_shared<mixanalysis::Report> (heard->report);
+        listenForReport (engine, pattern, 8, [&engine, tool, step, done, plan, moves, problems, first, pattern] (std::shared_ptr<Heard> on, juce::String) mutable {
+        if (on != nullptr)
+        {
+            juce::Array<juce::var> parts;
+            for (const auto& [name, db] : mixeng::settle (on->report, plan.style))
+                if (const auto it = on->channelOf.find (name); it != on->channelOf.end() && it->second >= 0) parts.add (obj ({ { "channel", it->second }, { "db", db } }));
+            if (! parts.isEmpty())
+            {
+                step ("Setting the levels");
+                tool ("level_parts", obj ({ { "parts", parts } }));
+            }
+        }
         step ("Mastering: " + juce::String (plan.masterPreset));
         tool ("master_it", obj ({ { "style", masterStyle (plan.masterPreset) } }));
-        step ("Listening again");
-        auto first = std::make_shared<mixanalysis::Report> (heard->report);
-        listenForReport (engine, pattern, 0, [&engine, tool, done, plan, moves, problems, first] (std::shared_ptr<Heard> again, juce::String error2) {
+        step ("One last listen");
+        listenForReport (engine, pattern, 8, [&engine, tool, done, plan, moves, problems, first] (std::shared_ptr<Heard> again, juce::String error2) {
             busy = false;
             auto card = std::make_shared<MixCard>();
             card->title = "Mixed like " + juce::String (plan.style.name);
@@ -239,6 +255,11 @@ void mixLike (AudioEngine& engine, ToolRunner tool, const juce::String& request,
                 card->clashesAfter = (int) again->report.spots.size();
                 lufs = again->report.mix.lufs;
                 peak = again->report.mix.truePeakDb;
+                // what is still off (a compressor gives some of a fader's move back)
+                juce::Array<juce::var> parts;
+                for (const auto& [name, db] : mixeng::settle (again->report, plan.style))
+                    if (const auto it = again->channelOf.find (name); it != again->channelOf.end() && it->second >= 0) parts.add (obj ({ { "channel", it->second }, { "db", db } }));
+                if (! parts.isEmpty()) tool ("level_parts", obj ({ { "parts", parts } }));
                 // the loudness to the style's target, on the limiter
                 const double push = juce::jlimit (-8.0, 8.0, plan.targetLufs - lufs);
                 if (std::abs (push) > 0.5)
@@ -269,6 +290,7 @@ void mixLike (AudioEngine& engine, ToolRunner tool, const juce::String& request,
                          { "target_lufs", r1 (plan.targetLufs) }, { "clashes_before", card->clashesBefore }, { "clashes_after", card->clashesAfter },
                          { "could_not_set", problems.joinIntoString ("; ") }, { "second_listen_error", err } }),
                   text, card);
+        });
         });
     });
 }

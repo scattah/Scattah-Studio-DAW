@@ -1,8 +1,10 @@
 #include "ui/SkahGen.h"
 #include "ui/SkahHooks.h"
 #include "ui/SkahLibrary.h"
+#include "ui/SkahPro.h"
 #include "ui/StemExtract.h"
 
+#include "core/FlipSong.h"
 #include "core/KeyFollow.h"
 #include "core/Offline.h"
 #include "core/ProjectKey.h"
@@ -196,6 +198,7 @@ bool MusicGen::modelsInstalled()
 
 juce::String MusicGen::about()
 {
+    if (pro::ready()) return "Sk@H Pro is on: songs, flips and remixes are made online by the big model.";
     if (! programsPresent()) return "Sk@H's music engine isn't in this build of Scattah Studio (the ace programs are missing from " + programFolder().getFullPathName() + ").";
     if (modelsInstalled()) return "Sk@H's music engine is ready (ACE-Step 1.5 on this computer, " + juce::String (acegen::qualityName (quality())) + " quality).";
     std::int64_t missing = 0;
@@ -221,6 +224,8 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
         acegen::SampleSongRequest sampleReq;
         acegen::SongRequest songReq;
         acegen::RemixRequest remixReq;
+        bool online = pro::ready(); // 1.4, Sk@H Pro: made by the big model online; else by the engine on this computer
+        pro::Call call;
         juce::File source;    // remix: the file
         bool deleteSource = false; // (a WAV made from another format, removed when the job ends)
         ~Job() override { if (deleteSource) source.deleteFile(); }
@@ -256,6 +261,7 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
         void stopNow()
         {
             signalThreadShouldExit();
+            call.cancel();
             const std::lock_guard<std::mutex> l (lock);
             if (child != nullptr) child->kill();
            #if ! (JUCE_LINUX || JUCE_BSD)
@@ -268,6 +274,14 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
             const auto work = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("scattah-skah-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt64()));
             work.createDirectory();
             struct Cleanup { juce::File f; ~Cleanup() { f.deleteRecursively(); } } cleanup { work };
+
+            if (online)
+            {
+                if (! runOnline (work)) return;
+                setPhase ("Done", 1.0);
+                ok = true;
+                return;
+            }
 
             // 1. the model, once
             const auto list = isSampleSong ? acegen::sampleSongModels (quality) : acegen::models (quality);
@@ -358,10 +372,18 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
                 error = "the engine finished without writing the audio";
                 return;
             }
+            if (! keep (made)) return;
+            setPhase ("Done", 1.0);
+            ok = true;
+        }
+
+        // what was made, finished like a release and kept with its plan; a remix of a library song goes into the library
+        bool keep (const juce::File& made)
+        {
             // 3. kept in Music/Scattah Studio/Sk@H (the project refers to it like any sample)
             const auto folder = musicFolder();
             folder.createDirectory();
-            if (threadShouldExit()) return;
+            if (threadShouldExit()) return false;
             setPhase ("Mastering", 0.98);
             finishFile (made);
             const auto name = safeName (juce::String (acegen::clipName (isSampleSong ? sampleReq.caption : isRemix ? remixReq.caption : songReq.caption, 40)))
@@ -370,7 +392,7 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
             if (! made.copyFileTo (output))
             {
                 error = "can't write " + output.getFullPathName();
-                return;
+                return false;
             }
             if (lmJson.existsAsFile())
             {
@@ -394,8 +416,200 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
                 library::save (s);
                 land (output);
             }
-            setPhase ("Done", 1.0);
-            ok = true;
+            return true;
+        }
+
+        // ---- 1.4, Sk@H Pro: the same jobs, made online (ui/SkahPro) ----
+
+        // One request; the audio as a 24-bit WAV in `to`, and the song's plan beside it. false: `error` says why
+        bool online1 (const pro::Request& q, const juce::File& to, pro::Answer& a)
+        {
+            a = call.run (q, [this] { return threadShouldExit(); }, [this] (const juce::String& p, double f) { const bool two = isSampleSong; setPhase (two ? p + (second ? " (take 2 of 2)" : " (take 1 of 2)") : p, two ? 0.5 * f + (second ? 0.5 : 0.0) : f); });
+            if (threadShouldExit()) return false;
+            if (a.error.isNotEmpty()) { error = a.error; return false; }
+            const auto raw = to.withFileExtension (a.extension().isEmpty() ? juce::String (".mp3") : a.extension()).getSiblingFile ("came" + juce::String (juce::Random::getSystemRandom().nextInt (1 << 30)) + (a.extension().isEmpty() ? juce::String (".mp3") : a.extension()));
+            juce::AudioBuffer<float> b;
+            double rate = 48000.0;
+            const bool good = raw.replaceWithData (a.audio.getData(), a.audio.getSize()) && readAudio (raw, b, rate) && writeAudio (to, b, rate, 24);
+            raw.deleteFile();
+            if (! good) { error = "the audio that came back couldn't be opened"; return false; }
+            auto* o = new juce::DynamicObject();
+            const juce::var plan (o);
+            o->setProperty ("caption", q.prompt);
+            o->setProperty ("lyrics", q.instrumental ? juce::String ("[Instrumental]") : a.lyrics().isNotEmpty() ? a.lyrics() : q.lyrics);
+            o->setProperty ("keyscale", a.key().isNotEmpty() ? a.key() : q.key);
+            o->setProperty ("bpm", q.bpm > 0.0 ? q.bpm : a.bpm());
+            o->setProperty ("duration", (double) b.getNumSamples() / rate);
+            to.withFileExtension (".json").replaceWithText (juce::JSON::toString (plan));
+            return true;
+        }
+
+        // the source as FLAC (a third of a WAV to send), at most as long as the service takes
+        juce::File packed (const juce::File& f, const juce::File& work)
+        {
+            juce::AudioBuffer<float> b;
+            double rate = 48000.0;
+            if (! readAudio (f, b, rate)) return {};
+            b.setSize (2, juce::jmin (b.getNumSamples(), (int) (pro::longest * rate)), true);
+            const auto to = work.getChildFile ("source.flac");
+            juce::FlacAudioFormat flac;
+            auto stream = std::make_unique<juce::FileOutputStream> (to);
+            if (! stream->openedOk()) return {};
+            std::unique_ptr<juce::AudioFormatWriter> w (flac.createWriterFor (stream.get(), rate, 2u, 16, {}, 5));
+            if (w == nullptr) return {};
+            stream.release();
+            const bool good = w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+            w.reset();
+            return good ? to : juce::File();
+        }
+
+        bool runOnline (const juce::File& work)
+        {
+            if (isLyrics)
+            {
+                error = "Sk@H Pro writes the words together with the song: leave them empty and press Create. (Turn Pro off in Sk@H's settings to have them written first.)";
+                return false;
+            }
+            pro::Request q;
+            if (isEdit)
+            {
+                q.task = "repaint";
+                q.prompt = juce::String::fromUTF8 (editReq.caption.c_str());
+                q.lyrics = juce::String::fromUTF8 (editReq.lyrics.c_str());
+                q.instrumental = editReq.instrumental;
+                q.seconds = juce::jmax (editReq.end, editReq.songSeconds);
+                q.bpm = editReq.bpm;
+                q.key = editReq.key;
+                q.from = editReq.start;
+                q.to = editReq.end;
+                q.seed = editReq.seed;
+                if (q.seconds > pro::longest) { error = "Sk@H Pro works on songs up to 4 minutes. Turn it off to do this one on your Mac"; return false; }
+                onlineEdit = q;
+                return editSong (work, work.getChildFile ("request.json"));
+            }
+            if (isRemix)
+            {
+                q.task = "cover";
+                q.prompt = juce::String::fromUTF8 (remixReq.caption.c_str());
+                q.lyrics = juce::String::fromUTF8 (remixReq.lyrics.c_str());
+                q.instrumental = ! remixReq.keepVocals;
+                q.seconds = seconds;
+                q.seed = remixReq.seed;
+                // (0..1 of the person's words "closer" / "wilder" onto the part of the range that still sounds like a remix)
+                q.strength = (remixReq.close ? 0.45 : 0.2) + 0.5 * remixReq.strength;
+                if (seconds > pro::longest) { error = "Sk@H Pro remixes up to 4 minutes. Cut a section out and remix that"; return false; }
+            }
+            else if (isSampleSong)
+            {
+                q.task = "cover";
+                q.prompt = juce::String::fromUTF8 (sampleReq.caption.c_str());
+                q.lyrics = juce::String::fromUTF8 (sampleReq.lyrics.c_str());
+                q.instrumental = sampleReq.instrumental;
+                q.seconds = sampleReq.seconds;
+                q.bpm = sampleReq.bpm;
+                q.key = sampleReq.key;
+                q.seed = sampleReq.seed;
+                q.wild = sampleReq.weirdness;
+                if (sampleReq.acapella) q.strength = q.wild > 0.7 ? 0.15 : 0.25; // (its timing and notes lead; nothing of the voice is wanted in the beat)
+                else q.strength = q.wild > 0.7 ? 0.28 : 0.45; // (the sample's melody and chords stay; the drums, the bass and the sounds are new)
+            }
+            else
+            {
+                q.prompt = juce::String::fromUTF8 (songReq.caption.c_str());
+                if (! songReq.exclude.empty()) q.prompt << ". Without: " << juce::String::fromUTF8 (songReq.exclude.c_str());
+                q.lyrics = juce::String::fromUTF8 (songReq.lyrics.c_str());
+                q.instrumental = songReq.instrumental;
+                q.seconds = songReq.seconds > pro::longest ? pro::longest : songReq.seconds;
+                q.bpm = songReq.bpm;
+                q.key = songReq.key;
+                q.seed = songReq.seed;
+                if (! songReq.language.empty()) q.language = songReq.language;
+                q.wild = songReq.weirdness;
+                q.strict = songReq.styleInfluence;
+            }
+            if (isRemix || isSampleSong)
+            {
+                setPhase ("Getting your audio ready", 0.01);
+                q.source = packed (source, work);
+                if (q.source == juce::File()) { error = "I can't read that audio"; return false; }
+            }
+            pro::Answer a;
+            const auto to = work.getChildFile ("made.wav");
+            if (! toLibrary || isRemix)
+            {
+                if (! online1 (q, to, a)) return false;
+                auto best = to;
+                if (isSampleSong)
+                {
+                    // two takes of a flip: the one that holds the sample's tempo and key and doesn't fall apart is kept
+                    const auto other = work.getChildFile ("other.wav");
+                    pro::Answer b;
+                    q.seed = q.seed >= 0 ? q.seed + 1 : -1;
+                    second = true;
+                    if (online1 (q, other, b))
+                    {
+                        const auto one = worth (to), two = worth (other);
+                        if (two > one) best = other;
+                    }
+                    else if (threadShouldExit()) return false;
+                    else error = {}; // (the first one is good on its own)
+                }
+                if (! isRemix) lmJson = best.withFileExtension (".json");
+                return keep (best);
+            }
+            // Sk@H Studio's Create: each take is a request of its own and lands when it is ready
+            const auto takes = juce::jlimit (1, 4, songReq.takes);
+            int made = 0;
+            for (int i = 0; i < takes; ++i)
+            {
+                if (songReq.seed >= 0) q.seed = songReq.seed + i;
+                if (! online1 (q, to, a)) return made > 0 && ! threadShouldExit();
+                const auto lyrics = juce::JSON::parse (to.withFileExtension (".json"))["lyrics"].toString();
+                auto title = juce::String::fromUTF8 (songReq.title.c_str()).trim();
+                if (title.isEmpty()) title = juce::String (acegen::songTitle (songReq.instrumental ? std::string() : lyrics.toStdString(), songReq.caption));
+                if (title.isEmpty()) title = "Untitled";
+                setPhase ("Mastering", 0.98);
+                finishFile (to);
+                const auto f = songFile (title, "Sk@H Pro");
+                if (! to.copyFileTo (f)) { error = "can't write " + f.getFullPathName(); return made > 0; }
+                to.withFileExtension (".json").copyFileTo (f.withFileExtension (".json"));
+                auto s = library::read (f);
+                s.title = title;
+                s.styles = juce::String::fromUTF8 (songReq.caption.c_str());
+                s.kind = "song";
+                s.take = takes > 1 ? i + 1 : 0;
+                s.made = juce::Time::getCurrentTime();
+                library::save (s);
+                land (f);
+                ++made;
+            }
+            return made > 0;
+        }
+        std::optional<pro::Request> onlineEdit;
+        bool second = false;
+
+        // how well a take came out (0..1): it plays all the way, isn't crushed, and is at the tempo and in the key asked for
+        double worth (const juce::File& f) const
+        {
+            juce::AudioBuffer<float> b;
+            double rate = 48000.0;
+            if (! readAudio (f, b, rate)) return 0.0;
+            const int n = b.getNumSamples(), block = juce::jmax (1, (int) rate);
+            int quiet = 0, blocks = 0, over = 0;
+            for (int at = 0; at + block <= n; at += block, ++blocks) quiet += b.getRMSLevel (0, at, block) < 0.004f;
+            for (int i = 0; i < n; i += 7) over += std::abs (b.getSample (0, i)) > 0.995f;
+            double score = 0.35 * (1.0 - (blocks > 0 ? (double) quiet / blocks : 1.0)) + 0.1 * (1.0 - juce::jmin (1.0, over * 7.0 * 50.0 / juce::jmax (1, n)));
+            const auto t = tempodetect::detect (b.getReadPointer (0), b.getReadPointer (1), n, rate);
+            if (t.bpm > 0.0 && sampleReq.bpm > 0.0)
+            {
+                auto ratio = t.bpm / sampleReq.bpm;
+                while (ratio > 1.42) ratio *= 0.5;
+                while (ratio < 0.71) ratio *= 2.0;
+                score += 0.3 * juce::jmax (0.0, 1.0 - std::abs (ratio - 1.0) * 25.0);
+            }
+            // the song's own length is the last thing: one that stops early is worth less
+            if (seconds > 0.0) score += 0.25 * juce::jmin (1.0, (double) n / rate / seconds);
+            return score;
         }
 
         void land (const juce::File& f)
@@ -507,12 +721,23 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
                 original.setSize (2, juce::jmax (2, (int) std::llround (editReq.start * rate)), true);
             const auto src = work.getChildFile ("song.wav");
             if (! writeAudio (src, original, rate, 24)) { error = "can't write " + src.getFullPathName(); return false; }
-            request.replaceWithText (acegen::editJson (editReq));
-            acegen::Progress p (false, juce::jmax (editReq.end, editReq.songSeconds));
-            if (! runProgram ("ace-synth", { "--request", request.getFullPathName(), "--src-audio", src.getFullPathName() }, p)) return false;
+            juce::File result (acegen::synthOutput (request.getFullPathName().toStdString()));
+            if (onlineEdit)
+            {
+                onlineEdit->source = packed (src, work);
+                result = work.getChildFile ("edited.wav");
+                pro::Answer a;
+                if (! online1 (*onlineEdit, result, a)) return false;
+            }
+            else
+            {
+                request.replaceWithText (acegen::editJson (editReq));
+                acegen::Progress p (false, juce::jmax (editReq.end, editReq.songSeconds));
+                if (! runProgram ("ace-synth", { "--request", request.getFullPathName(), "--src-audio", src.getFullPathName() }, p)) return false;
+            }
             juce::AudioBuffer<float> made;
             double madeRate = 0.0;
-            if (! readAudio (juce::File (acegen::synthOutput (request.getFullPathName().toStdString())), made, madeRate))
+            if (! readAudio (result, made, madeRate))
             {
                 error = "the engine finished without writing the audio";
                 return false;
@@ -753,6 +978,7 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
             say ("I'm already making one. Say \"cancel\" to stop it.");
             return false;
         }
+        if (pro::ready()) return true; // (nothing is needed on this computer)
         if (! programsPresent())
         {
             say ("Sk@H's music engine isn't part of this build of Scattah Studio yet (the ace programs aren't in " + programFolder().getFullPathName()
@@ -770,6 +996,7 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
     // the model's download needs a yes, once
     void withConsent (std::function<void()> go, bool sampleSong = false)
     {
+        if (pro::ready()) { go(); return; }
         const auto q = quality();
         const auto list = sampleSong ? acegen::sampleSongModels (q) : acegen::models (q);
         std::int64_t missing = 0;
@@ -937,7 +1164,9 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
             if (const auto k = keyfollow::detectKey (*data).key) r.key = acegen::keyText (k->root, k->minor);
             else if (const auto pk = projectkey::get (s)) r.key = acegen::keyText (pk->root, projectkey::isMinor (*pk));
         }
-        if (r.seconds <= 0.0) r.seconds = 90.0;
+        r.acapella = r.acapella && pro::ready();
+        if (r.acapella) r.seconds = juce::jlimit (10.0, pro::longest, std::ceil ((double) data->frames() / data->sampleRate * bpm / 240.0) * 240.0 / bpm);
+        else if (r.seconds <= 0.0) r.seconds = 90.0;
         r.seconds = acegen::wholeBars (r.seconds, bpm, 4);
 
         // the sample looped to the song's length: whole bars of it (a one-shot or a long sample: as it is, then silence)
@@ -964,6 +1193,29 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
             if (frames >= (int) bar * 0.9 && n > fade) out.applyGainRamp (at + n - fade, fade, 1.0f, 0.0f);
             if (frames < (int) bar * 0.9) break; // (a one-shot plays once)
         }
+        const bool online = pro::ready();
+        juce::String shape;
+        if (r.acapella)
+        {
+            // the voice from its start to its end, once
+            out.clear();
+            const int n = juce::jmin (total, frames);
+            out.copyFrom (0, 0, data->leftData(), n);
+            out.copyFrom (1, 0, data->isStereo() ? data->rightData() : data->leftData(), n);
+        }
+        else if (online)
+        {
+            // 1.4, Sk@H Pro: the engine follows what it hears, so it hears a flip arranged like a beat, not a loop
+            const flip::Source from { data->leftData(), data->isStereo() ? data->rightData() : nullptr, (std::int64_t) frames, rate, bpm, 0.0 };
+            const auto arranged = flip::arrangeBeat (from, bpm, juce::roundToInt (r.seconds * bpm / 240.0), juce::Random::getSystemRandom().nextInt (10000), rate);
+            const int n = juce::jmin (total, (int) arranged.left.size());
+            out.clear();
+            out.copyFrom (0, 0, arranged.left.data(), n);
+            out.copyFrom (1, 0, arranged.right.data(), n);
+            juce::StringArray names;
+            for (const auto& p : arranged.parts) names.add (juce::String (p.name).toLowerCase());
+            shape = names.joinIntoString (", ");
+        }
         const auto source = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("scattah-skah-sample", ".wav", false);
         {
             juce::WavAudioFormat wav;
@@ -977,6 +1229,13 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
             }
             stream.release();
         }
+        if (r.acapella)
+            say ("Making a beat for your vocal with Sk@H Pro at " + juce::String (bpm, 0) + " BPM" + (r.key.empty() ? juce::String() : " in " + juce::String (r.key))
+                 + ". Your voice stays exactly as you recorded it; the beat goes under it on its own track. (Wrong tempo? Say \"cancel\", set the right one and ask again.)");
+        else if (online)
+            say ("Turning your sample into a " + juce::String (r.instrumental ? "beat" : "song") + " with Sk@H Pro at " + juce::String (bpm, 0) + " BPM" + (r.key.empty() ? juce::String() : " in " + juce::String (r.key))
+                 + ". I chopped it into a real arrangement first (" + shape + "), and the big model plays a new record from it" + (stems ? "; then I split it into stems" : "") + ". Keep working: I'll say when it's in.");
+        else
         say ("Building a whole " + juce::String (juce::roundToInt (r.seconds)) + "-second song around your sample at " + juce::String (bpm, 0) + " BPM"
              + (r.key.empty() ? juce::String() : " in " + juce::String (r.key)) + ": " + juce::String (r.instrumental ? "an instrumental" : "with vocals")
              + (stems ? ", then I'll split it into stems for you" : juce::String()) + ". This is the heavy one: on an Intel Mac it takes a while "
@@ -1187,16 +1446,19 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
             // the song was made at the sample's tempo: the project takes it; the sample's own clip goes quiet
             const double songBpm = j.sampleReq.bpm;
             const int src = sourceClip;
-            engine.editSong ([songBpm, src] (Song& s) {
+            engine.editSong ([songBpm, src, voice = j.sampleReq.acapella] (Song& s) {
                 if (songBpm > 0.0) s.bpm = songBpm;
-                if (src >= 0 && src < (int) s.playlist.size()) s.playlist[(std::size_t) src].muted = true;
+                if (! voice && src >= 0 && src < (int) s.playlist.size()) s.playlist[(std::size_t) src].muted = true;
             });
         }
         if (! j.isRemix)
         {
             const auto bpm = engine.getSong().bpm;
             const auto length = juce::jmax<std::int64_t> (ppq, (std::int64_t) std::llround (seconds * bpm / 60.0 * ppq));
-            engine.editSong ([path, label, length] (Song& s) {
+            std::int64_t at = 0; // (a beat for a voice starts with it)
+            if (const auto& clips = engine.getSong().playlist; j.isSampleSong && j.sampleReq.acapella && sourceClip >= 0 && sourceClip < (int) clips.size())
+                at = juce::jmax<std::int64_t> (0, clips[(std::size_t) sourceClip].start - clips[(std::size_t) sourceClip].offset);
+            engine.editSong ([path, label, length, at] (Song& s) {
                 int track = 0;
                 for (const auto& c : s.playlist) track = juce::jmax (track, c.track + 1);
                 ChannelDef c;
@@ -1210,7 +1472,7 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
                 clip.kind = ClipKind::audio;
                 clip.channel = (int) s.channels.size() - 1;
                 clip.track = track;
-                clip.start = 0;
+                clip.start = at;
                 clip.length = length;
                 s.playlist.push_back (clip);
                 s.mode = PlayMode::song;
@@ -1265,7 +1527,9 @@ struct MusicGen::Impl : std::enable_shared_from_this<MusicGen::Impl>, private ju
                     text << "\n(All the lyrics are saved next to the audio, in " << j.lmJson.getFileName() << ".)";
                 }
             }
-            if (j.isSampleSong)
+            if (j.isSampleSong && j.sampleReq.acapella)
+                text << "\nIt's under your vocal. Now say \"rap vocal\" or \"R&B vocal\" for a chain on your voice, or \"wild version\" for another beat.";
+            else if (j.isSampleSong)
                 text << "\nIt's built around your sample (I muted the sample's own clip so you hear the song; unmute it to layer them).";
             text << "\n\nIt's an audio clip: drag it, chop it, slice it to pads (\"slice it\"), or say \"make another\", \"remix it as drill\" or \"split it into stems\".";
         }

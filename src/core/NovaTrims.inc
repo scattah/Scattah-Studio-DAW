@@ -32,6 +32,10 @@
 -1.5f, // Broken Rhodes
 9.2f, // Harp Of Light
 11.4f, // Dub Chord Keys
+2.7f, // Tape Flute
+6.8f, // Tape Strings
+5.4f, // Tape Choir
+9.6f, // Funk Clavinet
 12.6f, // Trapwave Pluck
 14.5f, // Toronto Pluck
 12.8f, // Melodic Rap Pluck
@@ -105,6 +109,8 @@
 2.9f, // Silk Horn
 7.0f, // Stadium Stab
 4.9f, // Soul Sample Brass
+-2.9f, // Brass Ensemble
+-0.0f, // Brass Swell
 2.8f, // Velvet Strings
 2.2f, // Solina Haze
 4.4f, // Weird Strings
@@ -112,6 +118,8 @@
 -0.0f, // Film Score Low
 -0.8f, // Kamancheh Section
 1.2f, // Disco Strings
+2.0f, // Chamber Ensemble
+-1.1f, // Grand Ensemble
 3.3f, // Ghost Choir
 -0.9f, // Angel Ah
 0.9f, // Talk Box Robot

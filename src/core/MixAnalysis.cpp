@@ -226,7 +226,8 @@ std::string roleOf (const std::string& channelName)
     if (has (n, { "vocal", "vox", "voice", "sing", "rap", "adlib" })) return "vocal";
     if (has (n, { "key", "piano", "rhodes", "organ", "chord", "epiano" })) return "keys";
     if (has (n, { "pad", "string", "choir", "atmos" })) return "pad";
-    if (has (n, { "lead", "melod", "bell", "pluck", "synth", "guitar", "flute", "arp" })) return "lead";
+    if (has (n, { "transition", "riser", "impact", "sfx" })) return "fx";
+    if (has (n, { "lead", "melod", "bell", "pluck", "synth", "guitar", "flute", "arp", "supersaw", "brass", "stab", "harp", "kalimba", "marimba", "music box", "vibraphone", "sitar", "santoor", "oud" })) return "lead";
     return "other";
 }
 

@@ -457,6 +457,14 @@ namespace juce::detail { bool dispatchNextMessageOnSystemQueue (bool returnIfNoP
 #include "ui/ToolsGuide.h" // round 190vg: --round190vgtest
 #include "core/SessionDrummer.h" // Scattah 0.8: --scattah080test
 #include "core/NovaSynth.h" // Scattah 0.10: --scattah100test
+#include "core/FlipSong.h" // Scattah 1.4: --skahprotest
+#include "ui/SkahGen.h"
+#include "ui/SkahLibrary.h"
+#include "ui/SkahPro.h"
+#include "ui/SkahListen.h"
+#include "ui/SkahLocal.h"
+#include "ui/SkahMixEngineer.h"
+#include "ui/SkahTools.h"
 #include "ui/ScattahEditors.h"
 #include "ui/FirePlayhead.h"
 #include "core/WorldInstrument.h"
@@ -3063,6 +3071,64 @@ public:
                 auto image = ui.createComponentSnapshot (ui.getLocalBounds(), true, zoom);
                 savePng (image, args[i + 1].unquoted());
             }
+            quit();
+            return;
+        }
+        if (args.contains ("--skahbeat"))
+        {
+            // --skahbeat out.lynx "make a dark trap beat" ["mix it like trap" ...] (Scattah 1.4): what Sk@H's quick engine makes of
+            // these messages, one after another, saved as a project (then --render it): how its beats are listened to and measured
+            using namespace lynx;
+            const auto i = args.indexOf ("--skahbeat");
+            AudioEngine engine (false);
+            engine.setSong (Song::makeDefault());
+            engine.dispatchPendingMessages();
+            skah::Tools tools (engine);
+            juce::String said;
+            skah::LocalBrain::Callbacks cb;
+            cb.text = [&said] (const juce::String& t) { said << t << "\n"; };
+            cb.error = [&said] (const juce::String& t) { said << "ERROR " << t << "\n"; };
+            skah::LocalBrain brain ([&tools] (const juce::String& n, const juce::var& in) { return tools.run (n, in); }, cb);
+            brain.runImmediately = true;
+            int waiting = 0;
+            const auto pump = [&] {
+               #if JUCE_LINUX
+                for (int k = 0; k < 90000 && (waiting > 0 || k < 60); ++k, juce::Thread::sleep (2))
+                    while (juce::detail::dispatchNextMessageOnSystemQueue (true)) {}
+               #endif
+                engine.dispatchPendingMessages();
+            };
+            brain.hearBeat = [&] (std::function<void (juce::var, juce::String)> then) { ++waiting; skah::listenToMix (engine, false, [&waiting, then] (juce::var v, juce::String t) { then (v, t); --waiting; }, 8); };
+            brain.mixLike = [&] (const juce::String& style, std::function<void (juce::var, juce::String)> then) {
+                ++waiting;
+                skah::mixLike (engine, [&tools] (const juce::String& n, const juce::var& in) { return tools.run (n, in); }, style, false, [] (const juce::String&) {},
+                               [&waiting, then] (juce::var v, juce::String t, std::shared_ptr<skah::MixCard>) { then (v, t); --waiting; });
+            };
+            for (int k = i + 2; k < args.size() && ! args[k].startsWith ("--"); ++k)
+            {
+                said << "> " << args[k].unquoted() << "\n";
+                brain.send (args[k].unquoted());
+                engine.dispatchPendingMessages();
+                pump();
+                juce::File (args[i + 1].unquoted()).getSiblingFile (juce::File (args[i + 1].unquoted()).getFileNameWithoutExtension() + "-" + juce::String (k - i - 1) + ".lynx").replaceWithText (ProjectFile::toJson (engine.getSong()));
+            }
+            // each part on its own, and all of it, as Sk@H hears them
+            ++waiting;
+            skah::listenToMix (engine, false, [&] (juce::var v, juce::String) { said << "HEARD " << juce::JSON::toString (v, true) << "\n"; --waiting; }, 16);
+            pump();
+            const juce::File out (args[i + 1].unquoted());
+            out.replaceWithText (ProjectFile::toJson (engine.getSong()));
+            out.withFileExtension (".txt").replaceWithText (said);
+            quit();
+            return;
+        }
+        if (args.contains ("--skahprotest"))
+        {
+            // --skahprotest report.txt (Scattah 1.4): src/SkahProCheck.inc
+            juce::String log;
+            const auto result = skahProCheck (log);
+            juce::File (args[args.indexOf ("--skahprotest") + 1].unquoted()).replaceWithText (log + "skahpro=" + result + "\n");
+            setApplicationReturnValue (result == "OK" ? 0 : 1);
             quit();
             return;
         }
@@ -24614,6 +24680,7 @@ private:
 #include "Round190voCheck.inc" // round 190vo (rollup 0.1.34): Save a copy for LYNX SHARE 0.1.33
 #include "Round190vkCheck.inc" // round 190vk (issue #398): Diptych, the dimension chorus
 #include "Scattah090Check.inc" // Scattah 0.9: Sk@H Studio
+#include "SkahProCheck.inc"
 #include "Scattah100Check.inc" // Scattah 0.10: --scattah100test
 #include "Scattah080Check.inc" // Scattah 0.8: the Session Drummer, Scattah World, Beat Repeat, Rotary Speaker, Sk@H's tools for them
 #include "Round190uvCheck.inc" // round 190uv: #393 every text naming a key shows the platform's key

@@ -74,6 +74,9 @@ public:
     // old instant MIDI builder.
     std::function<bool()> aiBeats;
     std::function<void (const juce::var& request)> makeAiBeat;
+    // 1.4, Sk@H Pro: on and ready; and turning it on or off (false: it has no key yet, its settings were opened)
+    std::function<bool()> pro;
+    std::function<bool (bool on)> setPro;
     // 0.10: the last AI beat on the Playlist into stems and notes on Scattah's instruments, the audio staying (asked for only)
     std::function<void()> midiCopy;
 
@@ -122,6 +125,7 @@ private:
     bool trying = false, notSure = false; // (sendIfSure)
     bool handling = false; // inside send(): send() starts the queued steps itself
     bool planThisTurn = false;
+    bool wildThisTurn = false;     // 1.4: "wild", "experimental": the engine picks more freely
     bool aiAudioThisTurn = false;  // 0.10: "AI version", "real audio": the music engine; everything else is built at once
     juce::String aiOffer() const;  // the line that offers it under a beat
     bool midiOnlyThisTurn = false; // "midi beat", "quick beat": the instant builder, not the music engine

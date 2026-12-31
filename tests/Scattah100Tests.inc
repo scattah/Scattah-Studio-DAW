@@ -73,6 +73,18 @@ TEST (scattah100_nova_plays_in_tune_and_every_sound_is_clean)
     }
 }
 
+// Every sound has its own line in core/NovaTrims.inc, in the same order: one sound added without its line gives every
+// sound after it another sound's loudness (1.3 did that to 106 of them).
+TEST (scattah140_every_nova_sound_has_its_own_loudness_line)
+{
+    static const char* const lines =
+#include "core/NovaTrimNames.inc"
+        ;
+    std::string want;
+    for (const auto& s : lynx::nova::sounds()) want += std::string (s.name) + "\n";
+    CHECK (want == lines);
+}
+
 TEST (scattah100_nova_is_the_same_in_any_block_size_and_ends)
 {
     auto c = *lynx::banks::defaultChannel (lynx::InstrumentKind::nova, "Nova");
