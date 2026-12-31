@@ -3067,6 +3067,21 @@ public:
                 }
                 if (args.contains ("fire")) // (the playhead as it burns while the song plays, at a beat of the song)
                     ui.getPlaylistForSnapshot().burnForSnapshot (args[args.indexOf ("fire") + 1].getDoubleValue() * lynx::ppq, 7.3 + args[args.indexOf ("fire") + 1].getDoubleValue());
+                if (args.contains ("find")) // (1.5: the Browser's box with these words)
+                    if (auto* box = ui.browserPanelForSnapshot().mangoBoxForSnapshot()) box->setText (args[args.indexOf ("find") + 1].unquoted());
+                if (args.contains ("mango")) // (the mango finder, its pictures read)
+                {
+                    ui.mangoFinderForSnapshot (args[args.indexOf ("mango") + 1].unquoted());
+                    for (int k = 0; k < 12; ++k)
+                    {
+                        ui.createComponentSnapshot (ui.getLocalBounds(), true, 0.5f);
+                        juce::Thread::sleep (120);
+                       #if JUCE_LINUX
+                        while (juce::detail::dispatchNextMessageOnSystemQueue (true)) {}
+                       #endif
+                        offline.dispatchPendingMessages();
+                    }
+                }
                 const auto zoom = args.contains ("2x") ? 2.0f : 1.0f;
                 auto image = ui.createComponentSnapshot (ui.getLocalBounds(), true, zoom);
                 savePng (image, args[i + 1].unquoted());
@@ -6830,20 +6845,16 @@ public:
 
         // the rest once the card's first frame is on the screen (round 190go: before, a fixed 40 ms), at the latest
         // after 40 ms
+        // 1.5: the opening plays first (nothing else runs, so not a frame is lost): the disc turns, stops and opens into the
+        // mango. The mango then holds still while the studio loads behind it, the bar going up with each step that is done
         const auto goOn = [this, started = std::make_shared<bool> (false)] {
             if (std::exchange (*started, true) || splash == nullptr) // (once; or quit meanwhile)
                 return;
-            startEngine();
-            if (splash == nullptr) // quit meanwhile
-                return;
-            createMainWindow();
-            if (splash == nullptr || mainWindow == nullptr)
-                return;
-            if (startupOptions.sound)
-                openAudioDevice (false); // (else after the splash: nothing waits for it)
-            // one turn of the message loop before the drop: what fell due while the window was built (JUCE's timers,
-            // the window's own async work) runs now, on the still card, not in the drop's first frames
-            juce::MessageManager::callAsync ([this] { startDrop(); });
+            splashDuration = lynx::SplashScreen::showTime;
+            splash->setBarDuration (splashDuration);
+            splash->setProgress (0.0, "Opening Scattah Studio...");
+            splash->startClock();
+            splash->whenLanded (splashDuration, [this] { loadBehindTheMango (0); });
         };
         splash->onFirstFrame = goOn;
         juce::Timer::callAfterDelay (40, goOn);
@@ -6892,6 +6903,23 @@ public:
         });
     }
 
+    // 1.5: the loading, a step at a time: the bar moves to where the next step starts, is drawn, and the step runs
+    void loadBehindTheMango (int step)
+    {
+        if (splash == nullptr) return; // (quit meanwhile)
+        static constexpr double before[] { 0.12, 0.42, 0.62, 1.0 };
+        static const char* const saying[] { "Starting the audio engine...", "Opening your sound output...", "Loading the workspace...", "Ready" };
+        splash->setProgress (before[step], step == 3 ? lynx::tr ("Ready") : juce::String (saying[step]));
+        juce::Timer::callAfterDelay (step == 3 ? 420 : 170, [this, step] {
+            if (splash == nullptr) return;
+            if (step == 0) startEngine();
+            else if (step == 1) { if (engine != nullptr && startupOptions.sound) openAudioDevice (false); } // (else after the window)
+            else if (step == 2) { if (engine != nullptr) createMainWindow(); }
+            else { showStudio(); return; }
+            if (splash != nullptr) loadBehindTheMango (step + 1);
+        });
+    }
+
     // the logo's drop and the start-up sound together; the window shows the moment the logo has landed
     void startDrop()
     {
@@ -6905,12 +6933,18 @@ public:
         // the card stays for the logo's drop, then the window shows (round 190hd: a card on its own thread; round 190rn:
         // the card on the message thread too, so Linux and macOS no longer hold a window that is ready for a 2.1 s
         // minimum counted from the process start: the window was built at 0.15 s and the audio device open at 0.87 s)
-        splashDuration = landingSeconds;
+        splashDuration = lynx::SplashScreen::showTime; // (1.5: the disc turns, then the mango comes out of it; a click skips it)
         splash->setBarDuration (splashDuration);
 
-        splash->whenLanded (splashDuration, [this] {
+        splash->whenLanded (splashDuration, [this] { showStudio(); });
+    }
+
+    // the window shows and the opening fades
+    void showStudio()
+    {
             if (splash == nullptr || mainWindow == nullptr)
                 return;
+            playStartupSound();
 
             if (startupTrace.on)
                 startupTrace.mark (("splash: the drop in " + juce::String (splash->getDropFrames()) + " frames, longest gap "
@@ -6937,7 +6971,6 @@ public:
             });
             if (deviceOpen)
                 mainWindow->whenPainted ([this] { startAfterWindow (true); });
-        });
     }
 
     // what follows the window's first frame (the audio device is open): the notice of an unclean end, the start-up
@@ -44517,9 +44550,10 @@ private:
         lynx::SplashScreen splash;
         splash.setStatus (lynx::tr ("Loading the workspace..."));
         splash.setTimeForSnapshot (1.6);
+        splash.setBarDuration (lynx::SplashScreen::showTime);
         writePng (lynx::shot::snapshot (splash), prefix + "-splash.png");
 
-        const double times[] = { 0.10, 0.22, 0.29, 0.40, 0.58, 0.75, 1.00, 1.30 };
+        const double times[] = { 0.0, 0.5, 1.0, 1.8, 2.3, 2.6, 2.95, 3.4 };
         const auto w = lynx::SplashScreen::width / 2, h = lynx::SplashScreen::height / 2;
         auto strip = lynx::shot::canvas (4 * (w + 8) + 8, 2 * (h + 8) + 8);
         {

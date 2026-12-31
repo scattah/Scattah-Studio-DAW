@@ -118,6 +118,7 @@
 #include "ui/QuickPick.h"
 #include "core/FolderWatcher.h"
 #include "ui/PluginPickerView.h"
+#include "ui/MangoFinder.h"
 #include "ui/ProjectPickerView.h"
 #include "ui/PatcherEditor.h"
 #include "ui/ToolWindow.h"
@@ -1746,6 +1747,7 @@ void MainComponent::paint (juce::Graphics& g)
 void MainComponent::resized()
 {
     // issue #322 (round 190sw): with the menus in macOS's menu bar, every layout below leaves the window's row out
+    if (mangoFinder != nullptr) mangoFinder->setBounds (getLocalBounds());
     const juce::ScopeGuard hideMenuRow { [this] { if (menuRowHidden) menuBar.setVisible (false); } };
     placeTouchSuggestion(); // (round 190pm)
     using toolbarlayout::Group;
@@ -4466,6 +4468,7 @@ void MainComponent::connectBrowser (BrowserComponent& b)
     b.onAnalyseSample = [this] (const juce::File& file) { openAnalyseSample (file); }; // round 190vj
     b.onGetFromLink = [this] { analysesample::openForLink (engine); };
     b.onToggleSampleBrowser = [this] { toggleSampleBrowser(); };
+    b.onOpenFinder = [this] (juce::String text) { openMangoFinder (text); }; // 1.5
 }
 
 // Round 190vj: the Analyse sample panel on a file (none: the panel opens empty, to drop or open one)
@@ -6921,6 +6924,30 @@ void MainComponent::addPanelMenuItems (Panel panel, juce::PopupMenu& menu)
 }
 
 // --- quick-add palette and history -------------------------------------------------------------
+
+void MainComponent::openMangoFinder (const juce::String& text)
+{
+    if (mangoFinder != nullptr) return;
+    mango::Targets targets;
+    const auto safe = juce::Component::SafePointer<MainComponent> (this);
+    targets.addInstrument = [safe] (ChannelDef c) { if (safe != nullptr && safe->browser.onAddInstrument) safe->browser.onAddInstrument (std::move (c)); };
+    targets.addEffect = [safe] (EffectSlot s) { if (safe != nullptr && safe->browser.onAddEffect) safe->browser.onAddEffect (std::move (s)); };
+    targets.close = [safe] { if (safe != nullptr) safe->closeMangoFinder(); };
+    // the window as it is now, small: it is only seen blurred
+    const auto behind = createComponentSnapshot (getLocalBounds(), true, 0.25f);
+    mangoFinder = mango::makeFinder (engine, std::move (targets), behind, text);
+    addAndMakeVisible (*mangoFinder);
+    mangoFinder->setBounds (getLocalBounds());
+    mangoFinder->toFront (true);
+}
+
+void MainComponent::closeMangoFinder()
+{
+    if (mangoFinder == nullptr) return;
+    auto old = std::move (mangoFinder);
+    old->setVisible (false);
+    juce::MessageManager::callAsync ([keep = std::shared_ptr<juce::Component> (std::move (old))] {}); // (it may be on the stack)
+}
 
 void MainComponent::togglePluginPicker()
 {
@@ -13596,6 +13623,7 @@ juce::PopupMenu MainComponent::buildBarMenu (int barIndex, const juce::String&)
         menu.addItem (tr ("Undo history...") + shortcutText ("edit.history"), [this] { showHistory(); });
         menu.addItem (tr ("Audio editor..."), [this] { openAudioEditor (engine); });
         menu.addSeparator();
+        menu.addItem (tr ("Mango finder"), [this] { openMangoFinder(); });
         menu.addItem (tr ("Plugin picker") + shortcutText ("view.pluginPicker"), [this] { togglePluginPicker(); });
         menu.addItem (tr ("Quick-add palette...") + shortcutText ("panel.quickAdd"), [this] { showQuickAdd(); });
         menu.addItem (tr ("Search the Browser") + shortcutText ("browser.search"), [this] {

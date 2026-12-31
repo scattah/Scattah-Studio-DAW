@@ -20,6 +20,7 @@
 #include "core/HotSwap.h"
 #include "engine/AudioEngine.h"
 #include "ui/Icons.h"
+#include "ui/MangoFinder.h"
 
 namespace lynx::search
 {
@@ -137,6 +138,8 @@ public:
     // The Plugin database (round 142): double-click a generator = a new channel, an effect = into the selected insert
     std::function<void (ChannelDef)> onAddInstrument;
     std::function<void (EffectSlot)> onAddEffect;
+    std::function<void (juce::String)> onOpenFinder; // 1.5: the mango finder, with these words in its search
+    mango::Box* mangoBoxForSnapshot() const noexcept { return mangoBox.get(); }
     std::function<void (const juce::File&)> onSendToPlaylist; // a sample's "Send to the Playlist as an audio clip"
     // round 190vj: a sample's "Analyse sample..." and Recent downloads' Analyse button; "Get audio from a link..."
     std::function<void (const juce::File&)> onAnalyseSample;
@@ -581,6 +584,8 @@ private:
     std::unique_ptr<PreviewStrip> strip;
     std::unique_ptr<DetailsBox> details;
     std::unique_ptr<TabBar> tabs;
+    std::unique_ptr<mango::Button> mangoButton; // 1.5: the mango finder, and its box at the bottom (the main Browser)
+    std::unique_ptr<mango::Box> mangoBox;
     // round 190iz
     std::unique_ptr<TagsPanel> tagsPanel;
     std::unique_ptr<LiveSidebar> sidebar;

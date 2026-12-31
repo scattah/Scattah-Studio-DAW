@@ -3,6 +3,18 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [Releases page](https://github.com/scattah/Scattah-Studio-DAW/releases).
 
+## Scattah Studio 1.5
+
+- **The mango finder:** the mango at the top of the Browser opens everything you have over the blurred studio: every plugin,
+  every sound inside every built-in instrument and every preset of every built-in effect, with pictures, in folders on the
+  left (808 & Bass, Bells, Reverb...). Click a sound to hear it, double-click to load it.
+- **Search that knows what's inside:** the box at the bottom of the Browser finds the same things as you type and loads them
+  from there. Ask for a plugin you don't have ("Serum") and it shows the sounds here that do its job.
+- **New opening:** the disc by itself on the screen turns, stops, and opens into the mango, which holds still while the studio
+  loads. Nothing black is behind it: your desktop shows through. The bar under it is a sound seen by a heat camera and goes from 0 to 100 % with what is really loaded. A click skips
+  the turning.
+- The final logo: the app icon, the disc, and the mango in its ring on every project file and plugin window.
+
 ## Scattah Studio 1.4.2
 
 - The official Scattah Studio logo: the mango in the cracked disc. It is the app's icon, and in Sk@H's visuals the mango stays

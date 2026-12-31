@@ -5,6 +5,7 @@
 #include <optional>
 #include <thread>
 
+#include "ScattahArt.h"
 #include "core/StartupSound.h"
 #include "engine/PluginHost.h"
 #include "ui/I18n.h"
@@ -30,44 +31,6 @@ namespace lynx
 namespace
 {
 double clamp01 (double x) { return juce::jlimit (0.0, 1.0, x); }
-double easeOutCubic (double u) { return 1.0 - std::pow (1.0 - clamp01 (u), 3.0); }
-
-double easeOutBack (double u)
-{
-    u = clamp01 (u);
-    constexpr double c1 = 1.5, c3 = c1 + 1.0;
-    return 1.0 + c3 * std::pow (u - 1.0, 3.0) + c1 * std::pow (u - 1.0, 2.0);
-}
-
-// a ball dropped on the floor: 0 = up, 1 = resting; it touches the floor at u = 1/2.75, 2/2.75, 2.5/2.75, 1
-double easeOutBounce (double u)
-{
-    u = clamp01 (u);
-    constexpr double n1 = 7.5625, d1 = 2.75;
-
-    if (u < 1.0 / d1)
-        return n1 * u * u;
-    auto arc = [] (double v, double centre, double floor) { return n1 * (v - centre) * (v - centre) + floor; };
-    if (u < 2.0 / d1)
-        return arc (u, 1.5 / d1, 0.75);
-    if (u < 2.5 / d1)
-        return arc (u, 2.25 / d1, 0.9375);
-    return arc (u, 2.625 / d1, 0.984375);
-}
-
-// the drop lasts so that its first touch is the sound's landing "pop"
-constexpr double dropTime = startup::impactTime * 2.75;
-constexpr double touches[] = { dropTime / 2.75, dropTime * 2.0 / 2.75, dropTime * 2.5 / 2.75 };
-constexpr double touchStrength[] = { 1.0, 0.35, 0.12 };
-
-double impactAt (double t)
-{
-    double k = 0.0;
-    for (int i = 0; i < 3; ++i)
-        if (t >= touches[i])
-            k += touchStrength[i] * std::exp (-(t - touches[i]) / 0.07);
-    return k;
-}
 } // namespace
 
 // --- options --------------------------------------------------------------------------------------
@@ -160,6 +123,29 @@ void SplashScreen::finish (std::function<void()> whenGone)
         startTimerHz (60);
 }
 
+void SplashScreen::whenLanded (double seconds, std::function<void()> then)
+{
+    onLanded = std::move (then);
+    juce::Timer::callAfterDelay (juce::roundToInt (seconds * 1000.0), [safe = juce::Component::SafePointer<SplashScreen> (this)] {
+        if (safe != nullptr)
+            if (auto landed = std::exchange (safe->onLanded, nullptr)) landed();
+    });
+}
+
+void SplashScreen::setProgress (double done, const juce::String& text)
+{
+    wanted = done;
+    status = text;
+    repaint();
+}
+
+void SplashScreen::mouseUp (const juce::MouseEvent&)
+{
+    if (onLanded != nullptr) // (straight to the mango: the loading starts now)
+        clockStartMs = juce::Time::getMillisecondCounterHiRes() - barDuration * 1000.0;
+    if (auto landed = std::exchange (onLanded, nullptr)) landed();
+}
+
 void SplashScreen::setTimeForSnapshot (double seconds)
 {
     time = seconds;
@@ -169,6 +155,7 @@ void SplashScreen::setTimeForSnapshot (double seconds)
 void SplashScreen::timerCallback()
 {
     time = getElapsed();
+    if (wanted >= 0.0) shown += (wanted - shown) * (wanted >= 1.0 ? 0.24 : 0.12);
 
     if (fadeStartMs >= 0.0)
     {
@@ -207,6 +194,7 @@ void SplashScreen::paint (juce::Graphics& g)
     SplashFrame frame;
     frame.t = time;
     frame.barDuration = barDuration;
+    frame.progress = wanted >= 0.0 ? shown : -1.0;
     frame.status = status;
     frame.subtitle = juce::String ("The floor is your canvas");
     frame.version = tr ("Version {0}", { JUCE_APPLICATION_VERSION_STRING });
@@ -223,160 +211,217 @@ void SplashScreen::paint (juce::Graphics& g)
 std::array<juce::Font, 4> makeSplashFonts()
 {
     std::array<juce::Font, 4> fonts { juce::Font (juce::FontOptions (78.0f, juce::Font::bold)), juce::Font (juce::FontOptions (30.0f, juce::Font::bold)),
-                                      juce::Font (theme::font (theme::type::title)), juce::Font (theme::font (theme::type::small)) };
+                                      juce::Font (theme::font (theme::type::title)), juce::Font (theme::font (theme::type::small, true)) };
     for (auto& f : fonts)
         f.getTypefacePtr(); // (looked up here, once)
     return fonts;
 }
 
+namespace
+{
+// the loading bar: a drum loop as a heat camera would see it (time to the right, low notes at the bottom)
+// (quiet is see-through; then electric blue, crimson, orange-red, orange, yellow)
+juce::Colour heat (float v)
+{
+    static const std::pair<float, juce::Colour> steps[] { { 0.00f, juce::Colour (0x000a3cff) }, { 0.10f, juce::Colour (0x3a0a3cff) }, { 0.24f, juce::Colour (0xe60648ff) },
+                                                          { 0.36f, juce::Colour (0xff1e8bff) }, { 0.45f, juce::Colour (0xffc4123a) }, { 0.57f, juce::Colour (0xffff3a16) },
+                                                          { 0.68f, juce::Colour (0xffff8a1a) }, { 0.80f, juce::Colour (0xffffc91f) }, { 1.00f, juce::Colour (0xfffff59a) } };
+    const auto x = juce::jlimit (0.0f, 1.0f, v);
+    size_t k = 0;
+    while (k + 2 < std::size (steps) && x > steps[k + 1].first) ++k;
+    return steps[k].second.interpolatedWith (steps[k + 1].second, (x - steps[k].first) / (steps[k + 1].first - steps[k].first));
+}
+struct Hit { float at, tall, loud, fade; }; // where (0 ... 1), how high up it reaches, how strong, how long it rings
+const Hit hits[] { { 0.0f, 0.95f, 1.0f, 0.10f }, { 0.125f, 0.80f, 0.62f, 0.05f }, { 0.25f, 0.88f, 0.95f, 0.09f }, { 0.375f, 0.82f, 0.60f, 0.045f }, { 0.4375f, 0.70f, 0.74f, 0.06f },
+                   { 0.5f, 0.97f, 1.0f, 0.11f }, { 0.625f, 0.80f, 0.62f, 0.05f }, { 0.6875f, 0.76f, 0.80f, 0.06f }, { 0.75f, 0.92f, 1.0f, 0.10f }, { 0.875f, 0.84f, 0.66f, 0.05f }, { 0.9375f, 0.86f, 0.72f, 0.04f } };
+constexpr int heatW = 1040, heatH = 128;
+
+float loudAt (float x)
+{
+    float v = 0.0f;
+    for (const auto& h : hits)
+        if (x >= h.at) v = juce::jmax (v, h.loud * std::exp (-(x - h.at) / h.fade));
+    return v;
+}
+juce::Image makeHeat()
+{
+    juce::Image image (juce::Image::ARGB, heatW, heatH, true, juce::SoftwareImageType());
+    juce::Image::BitmapData to (image, juce::Image::BitmapData::writeOnly);
+    juce::Random dice (27);
+    for (int y = 0; y < heatH; ++y)
+    {
+        const auto up = 1.0f - (float) y / (float) heatH;
+        float smear = 0.0f; // (a note's streak lasts a few pixels to the right)
+        for (int x = 0; x < heatW; ++x)
+        {
+            const auto u = (float) x / (float) heatW;
+            float v = 0.0f;
+            for (const auto& h : hits)
+            {
+                if (u < h.at) continue;
+                const auto age = (u - h.at) / h.fade;
+                const auto top = h.tall * (1.0f - 0.16f * juce::jmin (1.0f, age));
+                const auto edge = juce::jlimit (0.0f, 1.0f, (top - up) * 9.0f + 0.5f);
+                v = juce::jmax (v, h.loud * edge * (0.34f * std::exp (-age * 0.35f) + 0.72f * std::exp (-age * (0.7f + up * 1.1f))));
+            }
+            v += up < 0.05f ? 0.30f : 0.0f; // (the bass never quite stops)
+            if (dice.nextInt (5) == 0) smear = dice.nextFloat();
+            v *= 0.62f + 0.30f * dice.nextFloat() + 0.28f * smear;
+            to.setPixelColour (x, y, heat (v));
+        }
+    }
+    return image;
+}
+} // namespace
+
 void drawSplashFrame (juce::Graphics& g, const SplashFrame& frame)
 {
-    using namespace theme;
-    const auto t = frame.t;
     std::optional<std::array<juce::Font, 4>> made;
-    if (frame.fonts == nullptr)
-        made = makeSplashFonts();
+    if (frame.fonts == nullptr) made = makeSplashFonts();
     const auto* fonts = frame.fonts != nullptr ? frame.fonts : made->data();
-    const juce::Image noLogo; // (an empty image: nothing to free)
-    const auto& logoMark = frame.logo != nullptr ? *frame.logo : noLogo;
-    const auto card = juce::Rectangle<float> (0.0f, 0.0f, (float) SplashScreen::width, (float) SplashScreen::height).reduced (0.5f);
-    juce::Path cardShape;
-    cardShape.addRoundedRectangle (card, 14.0f);
+    const auto disc = juce::ImageCache::getFromMemory (scattahart::scattahdischd_png, scattahart::scattahdischd_pngSize);
+    const auto centre = juce::ImageCache::getFromMemory (scattahart::scattahcenter_png, scattahart::scattahcenter_pngSize);
+    const auto mango = juce::ImageCache::getFromMemory (scattahart::scattahmangohd_png, scattahart::scattahmangohd_pngSize);
+    const auto all = juce::jmax (0.5, frame.barDuration);
+    const auto t = frame.t;
+    const auto u = clamp01 (t / all);
+    const auto ease = [] (double x) { x = clamp01 (x); return (float) (x * x * (3.0 - 2.0 * x)); };
 
-    // card: dark, a touch lighter at the top
-    g.setGradientFill (juce::ColourGradient (colour::bg3, 0.0f, 0.0f, colour::bg0, 0.0f, card.getBottom(), false));
-    g.fillPath (cardShape);
-
-    juce::Graphics::ScopedSaveState clip (g);
-    g.reduceClipRegion (cardShape);
-
-    // the logo's resting place, and its drop
-    const auto markHeight = 184.0f;
-    const auto markWidth = markHeight * (float) logoMark.getWidth() / (float) juce::jmax (1, logoMark.getHeight());
-    const auto restX = 168.0f, restBottom = 270.0f;
-    const auto fall = 300.0f;
-    const auto lift = (float) (1.0 - easeOutBounce (t / dropTime)) * fall;
-    const auto impact = (float) impactAt (t);
-    const auto settled = (float) easeOutCubic ((t - touches[0]) / 0.5);
-
-    // warm glow behind it: wakes up with the first touch and stays
+    // ---- the disc, and the way into its middle: it turns, slows down and stops upright (55 %), then opens (by 88 %)
+    const juce::Point<float> c ((float) SplashScreen::width * 0.5f, 290.0f);
+    constexpr float radius = 262.0f;
+    const auto in = ease ((u - 0.56) / 0.32);
+    const auto open = in * in * (2.0f - in);           // (it starts slowly and ends softly)
+    const auto zoom = 1.0f + 2.90f * open;
+    const auto pulse = 1.0f;
+    const auto gone = ease ((u - 0.82) / 0.12);        // the disc's black middle clears, and the mango is by itself
+    const auto spin = 1.0 - clamp01 (u / 0.54);
+    const auto turn = (float) (-juce::MathConstants<double>::twoPi * 2.0 * spin * spin * spin); // (two turns, ending exactly upright)
+    g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+    if (disc.isValid() && gone < 1.0f)
     {
-        const auto glow = juce::jlimit (0.0f, 0.5f, (t < touches[0] ? 0.05f * (float) clamp01 (t / touches[0]) : 0.05f + 0.13f * settled) + 0.2f * impact);
-        juce::ColourGradient grad (colour::accent.withAlpha (glow), restX, restBottom - 90.0f, colour::accent.withAlpha (0.0f), restX + 210.0f,
-                                   restBottom - 90.0f, true);
-        g.setGradientFill (grad);
-        g.fillRect (card);
+        juce::Graphics::ScopedSaveState s (g);
+        g.setOpacity (1.0f - gone);
+        juce::Path round;
+        round.addEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (c));
+        // (the black middle clears as it opens: what is behind the disc shows through)
+        const auto hub = radius * pulse * zoom * 0.222f;
+        const auto clear = ease ((in - 0.08) / 0.25);
+        if (clear > 0.0f)
+        {
+            round.setUsingNonZeroWinding (false);
+            round.addEllipse (juce::Rectangle<float> (hub * 2.0f, hub * 2.0f).withCentre (c));
+        }
+        g.reduceClipRegion (round);
+        const auto k = 2.0f * radius * pulse * zoom / (float) disc.getWidth();
+        g.beginTransparencyLayer (1.0f - gone);
+        g.setOpacity (1.0f);
+        g.drawImageTransformed (disc, juce::AffineTransform::translation (-(float) disc.getWidth() * 0.5f, -(float) disc.getHeight() * 0.5f).scaled (k).rotated (turn).translated (c.x, c.y));
+        // its middle stays upright
+        if (clear <= 0.0f)
+        {
+            g.setColour (juce::Colours::black);
+            g.fillEllipse (juce::Rectangle<float> (hub * 2.0f, hub * 2.0f).withCentre (c));
+        }
+        if (centre.isValid() && in < 0.35f)
+        {
+            g.setOpacity (1.0f - ease ((in - 0.08) / 0.25));
+            const auto r = radius * pulse * zoom * 0.279f;
+            g.drawImage (centre, juce::Rectangle<float> (r * 2.0f, r * 2.0f).withCentre (c.translated (-0.0082f * radius * zoom, 0.0041f * radius * zoom)));
+        }
+        // a light that goes round the glass
+        g.setOpacity (1.0f);
+        const auto a = (float) (t * 1.7);
+        const auto far = c.translated (std::cos (a) * radius * 0.7f, std::sin (a) * radius * 0.7f);
+        juce::ColourGradient shine (juce::Colours::white.withAlpha (0.26f * (1.0f - in)), far, juce::Colours::white.withAlpha (0.0f), far.translated (radius * 0.55f, 0.0f), true);
+        g.setGradientFill (shine);
+        g.fillEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (c));
+        g.endTransparencyLayer();
     }
-
-    // a ripple on the floor at the first touch
-    if (t > touches[0] && t < touches[0] + 0.7)
+    if (const auto black = 1.0f - ease ((in - 0.08) / 0.25); in > 0.08f && black > 0.0f)
     {
-        const auto s = (float) ((t - touches[0]) / 0.7);
-        const auto r = 24.0f + 150.0f * (float) easeOutCubic (s);
-        g.setColour (colour::accent.withAlpha (0.4f * (1.0f - s)));
-        g.drawEllipse (restX - r, restBottom - r * 0.16f, 2.0f * r, r * 0.32f, 1.5f);
+        const auto hub = juce::jmin (radius, radius * zoom * 0.222f);
+        g.setColour (juce::Colours::black.withAlpha (black));
+        g.fillEllipse (juce::Rectangle<float> (hub * 2.0f, hub * 2.0f).withCentre (c));
     }
-
-    // shadow: grows and darkens as the logo comes down
+    if (mango.isValid() && in > 0.08f)
     {
-        const auto near = 1.0f - juce::jlimit (0.0f, 1.0f, lift / fall);
-        const auto w = 0.62f * markWidth * (0.35f + 0.65f * near) * (1.0f + 0.15f * impact);
-        g.setColour (juce::Colours::black.withAlpha (0.55f * near * (float) clamp01 (t / 0.15)));
-        g.fillEllipse (restX - w / 2.0f, restBottom - 7.0f, w, 12.0f);
-    }
-
-    // the logo: fades in, falls tilted, squashes a little on each touch and settles upright
-    if (logoMark.isValid() && t > 0.0)
-    {
-        const auto angle = juce::degreesToRadians ((float) (-26.0 * (1.0 - easeOutBack (t / 0.95))));
-        const auto squashY = 1.0f - 0.10f * impact, squashX = 1.0f + 0.06f * impact;
-        const auto transform = juce::AffineTransform::scale (markWidth / (float) logoMark.getWidth() * squashX,
-                                                             markHeight / (float) logoMark.getHeight() * squashY)
-                                   .translated (-markWidth * squashX / 2.0f, -markHeight * squashY)
-                                   .rotated (angle)
-                                   .translated (restX, restBottom - lift);
-        g.setOpacity ((float) clamp01 (t / 0.18));
-        g.drawImageTransformed (logoMark, transform, false);
+        // the mango of the middle grows into the whole drawing (the small one is a little wider)
+        const auto land = ease ((u - 0.90) / 0.10);
+        const auto bob = 1.0f + 0.05f * std::sin (land * juce::MathConstants<float>::pi);
+        const auto high = 2.0f * radius * pulse * 0.2386f * zoom * bob;
+        const auto kY = high / (float) mango.getHeight(), kX = kY * (1.0f - 0.034f * (1.0f - ease ((in - 0.1) / 0.8)));
+        if (gone > 0.0f)
+        {
+            juce::ColourGradient glow (juce::Colour (0xffffb22e).withAlpha (0.55f * gone), c, juce::Colour (0x00ff8a1a), c.translated (radius * 0.98f, 0.0f), true);
+            glow.addColour (0.45, juce::Colour (0xffff8a1a).withAlpha (0.32f * gone));
+            g.setGradientFill (glow);
+            g.fillEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (c));
+        }
+        g.setOpacity (ease ((in - 0.08) / 0.25));
+        g.drawImageTransformed (mango, juce::AffineTransform::translation (-(float) mango.getWidth() * 0.5f, -(float) mango.getHeight() * 0.5f)
+                                           .scaled (kX, kY)
+                                           .translated (c.x - 0.0115f * radius * zoom * (1.0f - gone), c.y - 0.0230f * radius * zoom * (1.0f - gone)));
         g.setOpacity (1.0f);
     }
 
-    // "Scattah Studio" (v0.1.20 rename): "LYNX" big, "SHARE" under it in the accent colour, spaced out to the same
-    // width; the letters slide in one after another
+    // ---- the loading bar
+    static const auto heatMap = makeHeat();
+    const auto box = juce::Rectangle<float> (60.0f, 574.0f, (float) SplashScreen::width - 120.0f, 104.0f);
+    const auto part = frame.progress >= 0.0 ? (float) (frame.progress > 0.995 ? 1.0 : frame.progress) : t <= 0.0 ? 0.0f : (float) clamp01 (0.04 + 0.96 * ease (u / 0.97));
+    const auto text = box.withTrimmedLeft (16.0f).withTrimmedRight (16.0f).withHeight (26.0f).translated (0.0f, 3.0f);
+    g.setFont (fonts[3].withHeight (15.0f));
+    // (no card behind it: a soft dark edge keeps the words readable on any desktop picture)
+    const auto say = [&] (const juce::String& words, juce::Colour colour, juce::Justification side) {
+        g.setColour (juce::Colours::black.withAlpha (0.30f));
+        for (const auto& d : { juce::Point<float> (-1.5f, 0.0f), juce::Point<float> (1.5f, 0.0f), juce::Point<float> (0.0f, -1.5f), juce::Point<float> (0.0f, 1.8f),
+                               juce::Point<float> (-1.0f, -1.0f), juce::Point<float> (1.0f, -1.0f), juce::Point<float> (-1.0f, 1.0f), juce::Point<float> (1.0f, 1.0f) })
+            g.drawText (words, text + d, side, true);
+        g.setColour (colour);
+        g.drawText (words, text, side, true);
+    };
+    say (part >= 1.0f ? tr ("Ready") : frame.status, juce::Colours::white, juce::Justification::centredLeft);
+    say (juce::String (juce::roundToInt (part * 100.0f)) + "%", juce::Colour (0xffffc91f), juce::Justification::centredRight);
+
+    const auto map = juce::Rectangle<float> (box.getX() + 14.0f, box.getY() + 31.0f, box.getWidth() - 28.0f, 46.0f);
+    const auto wave = juce::Rectangle<float> (map.getX(), map.getBottom() + 4.0f, map.getWidth(), 16.0f);
+    const auto at = map.getX() + map.getWidth() * part;
     {
-        const juce::String word ("SCATTAH"), word2 ("STUDIO");
-        // (the longer name is made to fit the card's right part: 236 px from x = 300)
-        auto bigWidth = 0.0f;
-        for (int i = 0; i < word.length(); ++i)
-            bigWidth += juce::GlyphArrangement::getStringWidth (fonts[0], word.substring (i, i + 1)) + 3.0f;
-        const auto fit = juce::jmin (1.0f, 236.0f / juce::jmax (1.0f, bigWidth - 3.0f));
-        const auto big = fonts[0].withHeight (fonts[0].getHeight() * fit);
-        const auto& small = fonts[1];
-        const auto left = 300.0f;
-        const auto baseline = 150.0f, baseline2 = 188.0f;
-
-        auto lynxWidth = 0.0f;
-        for (int i = 0; i < word.length(); ++i)
-            lynxWidth += juce::GlyphArrangement::getStringWidth (big, word.substring (i, i + 1)) + 3.0f;
-        lynxWidth -= 3.0f;
-        auto shareWidth = 0.0f;
-        for (int i = 0; i < word2.length(); ++i)
-            shareWidth += juce::GlyphArrangement::getStringWidth (small, word2.substring (i, i + 1));
-        const auto tracking = juce::jmax (2.0f, (lynxWidth - shareWidth) / (float) juce::jmax (1, word2.length() - 1));
-
-        const auto drawWord = [&] (const juce::String& w, const juce::Font& f, float y, float gap, double start, juce::Colour c)
+        juce::Graphics::ScopedSaveState s (g);
+        juce::Path round;
+        round.addRoundedRectangle (map, 5.0f);
+        g.reduceClipRegion (round);
+        g.setOpacity (0.20f); // (what is still to come: only just there)
+        g.drawImage (heatMap, map, juce::RectanglePlacement::stretchToFit);
+        g.setOpacity (1.0f);
         {
-            g.setFont (f);
-            auto x = left;
-            for (int i = 0; i < w.length(); ++i)
-            {
-                const auto letter = w.substring (i, i + 1);
-                const auto p = (float) easeOutCubic ((t - start - 0.075 * i) / 0.30);
-                if (p > 0.0f)
-                {
-                    g.setColour (c.withMultipliedAlpha (p));
-                    g.drawSingleLineText (letter, juce::roundToInt (x + (1.0f - p) * 26.0f), juce::roundToInt (y));
-                }
-                x += juce::GlyphArrangement::getStringWidth (f, letter) + gap;
-            }
-        };
-        drawWord (word, big, baseline, 3.0f, 0.50, colour::textPrimary);
-        drawWord (word2, small, baseline2, tracking, 0.68, colour::accent);
-
-        // an accent underline that grows after the words
-        const auto line = (float) easeOutCubic ((t - 0.95) / 0.35);
-        if (line > 0.0f)
-        {
-            g.setColour (colour::accent);
-            g.fillRoundedRectangle (302.0f, baseline2 + 12.0f, 54.0f * line, 4.0f, 2.0f);
+            juce::Graphics::ScopedSaveState done (g);
+            g.reduceClipRegion (map.withRight (at).toNearestInt());
+            g.drawImage (heatMap, map, juce::RectanglePlacement::stretchToFit);
         }
-
-        const auto info = (float) easeOutCubic ((t - 1.05) / 0.35);
-        if (info > 0.0f)
+        for (const auto& h : hits) // the beats, marked
         {
-            g.setColour (colour::textSecondary.withAlpha (info));
-            g.setFont (fonts[2]);
-            g.drawText (frame.subtitle, 302, (int) baseline2 + 24, 240, 22, juce::Justification::centredLeft);
-            g.setColour (colour::textSecondary.withAlpha (info)); // (round 190je: 7:1; textDisabled read 3.0:1 on the card)
-            g.setFont (fonts[3]);
-            g.drawText (frame.version, 302, (int) baseline2 + 48, 240, 18, juce::Justification::centredLeft);
+            g.setColour (juce::Colour (0xffffd48a).withAlpha (h.at <= part ? 0.75f : 0.16f));
+            g.fillRect (map.getX() + map.getWidth() * h.at, map.getY(), 1.0f, map.getHeight());
         }
+        juce::ColourGradient warm (juce::Colour (0xffff7a1a).withAlpha (0.65f), at, 0.0f, juce::Colour (0x00ff7a1a), at - 34.0f, 0.0f, false);
+        g.setGradientFill (warm);
+        g.fillRect (at - 34.0f, map.getY(), 34.0f, map.getHeight());
     }
-
-    // status and progress along the bottom
+    // the same loop as a wave
+    for (int i = 0; i < 128; ++i)
     {
-        const auto bar = juce::Rectangle<float> (24.0f, card.getBottom() - 20.0f, card.getWidth() - 48.0f, 3.0f);
-        g.setColour (colour::bg4);
-        g.fillRoundedRectangle (bar, 1.5f);
-        g.setColour (colour::accent);
-        g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * (float) easeOutCubic (juce::jmin (1.0, t / juce::jmax (0.1, frame.barDuration)))), 1.5f);
-        g.setColour (colour::textSecondary); // (round 190je, design190ia SG-23: was textDisabled, 3.1:1)
-        g.setFont (fonts[3]);
-        g.drawText (frame.status, juce::Rectangle<float> (24.0f, bar.getY() - 24.0f, card.getWidth() - 48.0f, 18.0f), juce::Justification::centredLeft);
+        const auto x = (float) i / 128.0f;
+        const auto loud = juce::jlimit (0.06f, 1.0f, loudAt (x) * (0.72f + 0.28f * std::abs (std::sin ((float) i * 2.7f))));
+        const auto lit = x <= part;
+        g.setColour (lit ? heat (0.42f + 0.55f * loud) : juce::Colours::white.withAlpha (0.30f));
+        g.fillRoundedRectangle (juce::Rectangle<float> (2.2f, wave.getHeight() * loud).withCentre ({ wave.getX() + wave.getWidth() * x + 1.6f, wave.getCentreY() }), 1.1f);
     }
-
-    // hairline border on top of everything
-    g.setColour (colour::borderStrong);
-    g.strokePath (cardShape, juce::PathStrokeType (1.0f));
+    if (part > 0.0f)
+    {
+        g.setColour (juce::Colour (0xfffff2b0));
+        g.fillRoundedRectangle (at - 1.0f, map.getY() - 2.0f, 2.0f, map.getHeight() + 22.0f, 1.0f);
+    }
 }
 // --- the card on a thread of its own (Windows, round 190hd) --------------------------------------
 //
@@ -770,7 +815,7 @@ juce::Array<juce::File> writeSplashShots (const juce::File& folder)
     juce::lynxSoftwareImagesOnThisThread (false);
 #endif
     for (const auto scale : { 1.0f, 1.5f })
-        for (const auto t : { 0.0, 0.29, 0.58, 1.0, 1.6 })
+        for (const auto t : { 0.0, 0.7, 1.8, 2.45, 2.85, 3.4 })
             for (const auto cpu : { false, true })
             {
                 const juce::SoftwareImageType software;
@@ -782,7 +827,7 @@ juce::Array<juce::File> writeSplashShots (const juce::File& folder)
                     g.addTransform (juce::AffineTransform::scale (scale));
                     SplashFrame frame;
                     frame.t = t;
-                    frame.barDuration = 1.05;
+                    frame.barDuration = SplashScreen::showTime;
                     frame.status = tr ("Loading the workspace...");
                     frame.subtitle = juce::String ("The floor is your canvas");
                     frame.version = tr ("Version {0}", { JUCE_APPLICATION_VERSION_STRING });

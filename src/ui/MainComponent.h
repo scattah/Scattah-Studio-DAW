@@ -323,6 +323,8 @@ public:
     juce::Component& windowAudioBarForSnapshot() { return windowAudioBar; }
     TouchStrip& touchStripForCheck() { if (touchStrip == nullptr) makeTouchStrip(); return *touchStrip; }
     LiveVisuals& liveVisualsForSnapshot() { return liveVisuals; }
+    void mangoFinderForSnapshot (const juce::String& text) { openMangoFinder (text); }
+    BrowserComponent& browserPanelForSnapshot() { return browser; }
     void showSkah (bool show);
     SkahPanel* skahForSnapshot() { return skahBar.get(); }
     // a message from another LYNX SHARE window (ui/LynxWindows.h): activate, the audio device's hand-over, hello / bye
@@ -684,6 +686,9 @@ private:
     bool pickerPanelOn = true;
     void setPickerPanelOn (bool on);
     std::unique_ptr<toolbar::EditOverlay> toolbarEditor;
+    void openMangoFinder (const juce::String& text = {}); // 1.5: ui/MangoFinder.h, over the whole window
+    void closeMangoFinder();
+    std::unique_ptr<juce::Component> mangoFinder;
     std::unique_ptr<juce::Component> pluginPickerView; // FL's Plugin picker (F8), its own window over the screen (rounds 169k, 175b)
     std::unique_ptr<juce::Component> projectPickerView; // FL's Project picker (Ctrl+F8; round 190my)
     // round 184a, S16: the game controller, made only while Settings › MIDI › "Use a game controller" is on (no timer

@@ -12,7 +12,7 @@ STAGE="$(mktemp -d)/Scattah Studio"
 mkdir -p "$STAGE" "$OUTDIR"
 
 ditto "$APP" "$STAGE/Scattah Studio.app"
-# project files get their own icon (the mango on a sheet) instead of the app's
+# project files get their own icon (the mango in its ring) instead of the app's
 cp resources/macos/ScattahProject.icns "$STAGE/Scattah Studio.app/Contents/Resources/"
 for i in 0 1 2 3; do
     /usr/libexec/PlistBuddy -c "Set :CFBundleDocumentTypes:$i:CFBundleTypeIconFile ScattahProject" "$STAGE/Scattah Studio.app/Contents/Info.plist" 2>/dev/null || true

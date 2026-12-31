@@ -3738,6 +3738,7 @@ public:
     void mouseEnter (const juce::MouseEvent&) override { updateControls(); }
     void mouseExit (const juce::MouseEvent&) override { updateControls(); }
 
+    bool hasSample() const { return isAudio (file) || isMidiFile190qi (file); }
     void togglePlay()
     {
         if (isPlaying())
@@ -4208,6 +4209,19 @@ BrowserComponent::BrowserComponent (AudioEngine& e, Role r)
     : engine (e), role (r)
 {
     tabs = std::make_unique<TabBar> (*this);
+    if (role == Role::main)
+    {
+        mangoButton = std::make_unique<mango::Button>();
+        mangoButton->onClick = [this] { if (onOpenFinder) onOpenFinder ({}); };
+        ui::setHint (*mangoButton, tr ("Mango finder: every plugin and every sound you have, with pictures"));
+        addAndMakeVisible (*mangoButton);
+        mangoBox = std::make_unique<mango::Box> (engine);
+        mangoBox->targets.addInstrument = [this] (ChannelDef c) { if (onAddInstrument) onAddInstrument (std::move (c)); };
+        mangoBox->targets.addEffect = [this] (EffectSlot s) { if (onAddEffect) onAddEffect (std::move (s)); };
+        mangoBox->openFinder = [this] (juce::String text) { if (onOpenFinder) onOpenFinder (text); };
+        mangoBox->changed = [this] { resized(); };
+        addAndMakeVisible (*mangoBox);
+    }
     addAndMakeVisible (*tabs);
     // round 190iz: FL's TAGS button and tags panel, Live's sidebar (the Clip-launch layout shows it)
     tagsButton = std::make_unique<TagsButton> (*this);
@@ -6183,6 +6197,12 @@ void BrowserComponent::resized()
     tabs->setVisible (! liveLayout);
     if (! liveLayout)
     {
+        if (mangoButton != nullptr) // 1.5: the mango over the tabs' left, two rows high
+        {
+            auto top = area.withHeight (TabBar::preferredHeight + 2 + 24);
+            mangoButton->setBounds (top.removeFromLeft (42));
+            area = area.withTrimmedLeft (46);
+        }
         tabs->setBounds (area.removeFromTop (TabBar::preferredHeight));
         area.removeFromTop (2);
     }
@@ -6199,10 +6219,23 @@ void BrowserComponent::resized()
         }
         searchBox.setBounds (row);
     }
+    if (! liveLayout && mangoButton != nullptr) area.setLeft (4);
+    if (mangoButton != nullptr) mangoButton->setVisible (! liveLayout);
     // indexing progress / what the search found (round 162)
     statusArea = statusLine.isNotEmpty() ? area.removeFromTop (16).withTrimmedLeft (2) : juce::Rectangle<int>();
     area.removeFromTop (4);
-    strip->setBounds (getLocalBounds().removeFromBottom (juce::jmin (64, getHeight() / 4)));
+    auto foot = getLocalBounds();
+    if (mangoBox != nullptr) // 1.5: the finder's box; its answers open upwards over the list
+    {
+        foot.removeFromBottom (4);
+        const auto tall = mangoBox->wantedHeight (juce::jmax (120, getHeight() * 3 / 5));
+        mangoBox->setBounds (foot.withTop (foot.getBottom() - tall).reduced (3, 0));
+        foot.removeFromBottom (mango::Box::boxHeight);
+        mangoBox->toFront (false);
+    }
+    const auto playing = mangoBox == nullptr || strip->hasSample(); // (nothing chosen: no empty strip)
+    strip->setVisible (playing);
+    strip->setBounds (foot.removeFromBottom (playing ? juce::jmin (64, getHeight() / 4) : 0));
     area.setBottom (strip->getY() - 2);
     // FL's details box (date, size / version, folder) just above the preview strip, while something is selected
     details->setVisible (details->hasFile() && area.getHeight() > 120);
@@ -6303,6 +6336,7 @@ void BrowserComponent::fileSelected (const juce::File& file, bool preview)
             startMidiPreview (file);
         }
         strip->show (file, preview);
+        if (strip->isVisible() != strip->hasSample()) resized();
         tree->repaint();
         results->repaint();
         return;
@@ -6325,6 +6359,7 @@ void BrowserComponent::fileSelected (const juce::File& file, bool preview)
     }
 
     strip->show (file, preview, startFraction, full);
+    if (strip->isVisible() != strip->hasSample()) resized();
     tree->repaint();
     results->repaint();
 }

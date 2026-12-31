@@ -9,8 +9,8 @@
 
 #include "core/Instruments.h"
 
-// The start-up splash screen: the app icon (logo by w3teal) drops in with a bounce on a dark card, "LYNX" and the
-// version slide in, a thin accent bar fills while the app initialises, then it fades out. It is shown
+// The start-up splash screen (1.5): Scattah's disc by itself on the screen, big and turning; it opens into the mango in its
+// middle, over a loading bar drawn as a sound seen by a heat camera; then it fades out. It is shown
 // only by the normal UI start (never in the command-line modes) and can be turned off, as can the
 // start-up sound, in Options (stored in %APPDATA%\LYNX\ui-options.txt).
 namespace lynx
@@ -43,6 +43,8 @@ public:
     virtual void setStatus (const juce::String& text) = 0;
     // the progress bar fills over this (default SplashScreen::minimumDuration)
     virtual void setBarDuration (double seconds) = 0;
+    // 1.5: how much of the loading is done (0 ... 1) and what it does now; the bar goes there
+    virtual void setProgress (double, const juce::String& text) { setStatus (text); }
     // above every other window again, without taking the focus
     virtual void raise() = 0;
     // Fades out, removes itself from the desktop and calls `whenGone` (on the message thread).
@@ -83,6 +85,7 @@ struct SplashFrame
 {
     double t = 0.0;              // seconds of the clock (0: the still card before the drop)
     double barDuration = 2.1;    // the progress bar fills over this
+    double progress = -1.0;      // the loading, 0 ... 1 (negative: the bar goes with the time)
     juce::String status, subtitle, version;
     const juce::Image* logo = nullptr;
     const juce::Font* fonts = nullptr; // [4]: "LYNX", "SHARE", the subtitle, the small text (nullptr: made here)
@@ -103,7 +106,9 @@ public:
     SplashScreen();
     ~SplashScreen() override;
 
-    static constexpr int width = 560, height = 340;
+    static constexpr int width = 640, height = 690;
+    static constexpr double showTime = 3.4; // 1.5: seconds of its clock: the disc turns, stops upright and opens into the mango,
+                                           // which then holds still for as long as the loading takes
     // seconds from the start of the process before it may close (round 121: counted from the process start, not from
     // when the card appeared — the window comes ~1 s sooner)
     static constexpr double minimumDuration = 2.1;
@@ -117,7 +122,10 @@ public:
     double getElapsed() const override;
     void setStatus (const juce::String& text) override;
     void setBarDuration (double seconds) override { barDuration = seconds; }
+    void setProgress (double done, const juce::String& text) override;
     void raise() override { toFront (false); }
+    void whenLanded (double seconds, std::function<void()> then) override;
+    void mouseUp (const juce::MouseEvent&) override; // (a click: straight to the studio)
     void finish (std::function<void()> whenGone) override;
 
     // --snapshot: draws the frame at `seconds` (no desktop, no timer).
@@ -140,7 +148,8 @@ private:
     int dropFrames = 0;
     double longestDropGapMs = 0.0, lastDropPaintMs = -1.0;
     std::chrono::steady_clock::time_point firstFrameTime;
-    std::function<void()> onGone;
+    std::function<void()> onGone, onLanded;
+    double wanted = -1.0, shown = 0.0; // the loading: where the bar goes, where it is
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SplashScreen)
 };
