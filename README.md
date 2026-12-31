@@ -8,7 +8,8 @@
   <p><a href="../../releases/latest"><b>Download for Mac (Intel)</b></a></p>
 </div>
 
-<p align="center"><img src="docs/scattah/wallpaper.jpg" width="640" alt="Scattah Studio's red wallpaper"></p>
+<p align="center"><a href="https://scattah.github.io/Scattah-Studio-DAW/#hear"><img src="docs/app-glass-s.webp" width="820" alt="Scattah Studio: neon tracks, the flame playhead, the live visuals and the Sk@H bar"></a></p>
+<p align="center"><a href="https://scattah.github.io/Scattah-Studio-DAW/#hear"><b>Hear beats Sk@H made</b></a> · <a href="CHANGELOG.md">What's new</a></p>
 
 ## Install on a Mac
 
@@ -22,11 +23,12 @@
 * **Pattern layout** (the FL Studio workflow): Channel Rack, Piano Roll, Playlist and Mixer
 * **Clip-launch layout** (the Ableton Live workflow) and a **simple one-window layout**; switch in *View › Layout style*
 * Opens **.flp**, **.als**, **.flm**, **.dawproject** and MIDI; saves back to FL Studio, Ableton Live, DAWproject and MIDI
-* **Sk@H**, the AI producer that runs on your Mac: beats, whole songs, sample flips, mixing and vocals from plain words
+* **Sk@H**, the AI producer that runs on your Mac: beats, whole songs, sample flips, mixing and vocals
+  from plain words. "Make a beat for this acapella" keeps your voice whole. Free, with no online service
 * **Sk@H Studio**: create songs, upload audio, extend, replace a part, remix, stems, covers
 * Built-in instruments and effects; hosts **VST3**, **CLAP** and **Audio Units**
 * **MIDI controllers** such as pad controllers and keyboards
-* **Scattah theme**: red accents on a maroon black, with the Scattah wallpaper behind the workspace
+* **2027 theme**: liquid glass and neon, a flame playhead and live visuals; or the classic red Scattah theme
   (change it in *Options › Theme*)
 
 ## How new versions are built

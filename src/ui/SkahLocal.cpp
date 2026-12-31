@@ -566,6 +566,7 @@ struct Spec
     juce::String chordSound, melodySound; // sound ids, empty = the style's
     bool noMelody = false, wantMelody = false;
     bool noChords = false; // (a beat around a sample: the sample is the harmony)
+    bool voice = false;    // 1.4.1: `around` is a voice alone: it is never chopped, pitched or stretched; the beat follows it
     int around = -1;       // the Playlist audio clip the beat is built around (looped under the arrangement), -1 none
     int hatDensity = 1;
     float swing = -1.0f;
@@ -1832,13 +1833,10 @@ void LocalBrain::handle (const juce::String& message)
             return;
         }
 
-        // 1.4: "use pro", "basic mode"
-        if (! howQ && setPro != nullptr && tokensOf (n) <= 7 && hasAny (n, { "use pro", "pro mode", "pro on", "turn on pro", "go pro", "skah pro", "sk h pro", "switch to pro", "pro off", "turn off pro", "basic mode", "use basic", "switch to basic" }))
+        // 1.4.1: "use pro": there is one Sk@H, and it is free
+        if (! howQ && tokensOf (n) <= 7 && hasAny (n, { "use pro", "pro mode", "pro on", "turn on pro", "go pro", "skah pro", "sk h pro", "switch to pro", "pro off", "turn off pro", "basic mode", "use basic", "switch to basic" }))
         {
-            const bool on = ! hasAny (n, { "pro off", "turn off pro", "basic mode", "use basic", "switch to basic" });
-            if (! setPro (on)) say ("Sk@H Pro needs a key first. It's free: press \"Get a free key\" here, sign in, paste it and Save.");
-            else say (on ? "Sk@H Pro is on: songs, sample flips and remixes are made online by the big model. Say \"flip this sample into a drill beat\"."
-                         : "Sk@H Basic it is: everything is made on this computer, nothing goes online.");
+            say ("There's no Pro to buy or turn on: everything I do is free and made right here on your Mac. For the richest full songs, say \"best quality\"; for a beat, just tell me the style.");
             return;
         }
 
@@ -1916,8 +1914,9 @@ void LocalBrain::handle (const juce::String& message)
             if (const auto a = findArtist (n); a.isNotEmpty()) styleText << (styleText.isEmpty() ? "" : ", ") << "like " << a;
             if (const auto bpm = readTempo (n)) tool ("set_tempo", obj ({ { "bpm", *bpm } }));
             const bool online = pro != nullptr && pro() && makeAiBeat != nullptr && ! midiOnlyThisTurn;
-            withClip ([this, styleText, st, online] (int clip) {
-                if (! online) { beatAround (clip, st, true); return; }
+            const auto asked = readTempo (n);
+            withClip ([this, styleText, st, online, asked] (int clip) {
+                if (! online) { beatAround (clip, st, true, true, asked.value_or (0.0)); return; }
                 makeAiBeat (obj ({ { "caption", (styleText.isEmpty() ? juce::String ("hard modern hip hop") : styleText) + ", instrumental beat, full production, punchy drums, deep 808, room for a lead vocal, no vocals" },
                                    { "seconds", 0.0 }, { "clip", clip }, { "how", "sample" }, { "acapella", true }, { "wild", wildThisTurn } }));
             }, "Pick the acapella (WAV, MP3, AIFF, FLAC).");
@@ -3217,7 +3216,7 @@ bool LocalBrain::handleProducerTools (const juce::String& message, const juce::S
                 }
             }
             tool ("arrange", obj ({ { "clips", clips }, { "clear_existing", clear } }));
-            if (mm.spec.around >= 0) tool ("loop_clip", obj ({ { "clip", mm.spec.around }, { "until_bar", bar } }));
+            if (mm.spec.around >= 0 && ! mm.spec.voice) tool ("loop_clip", obj ({ { "clip", mm.spec.around }, { "until_bar", bar } }));
             tool ("play", obj ({ { "what", "song" } }));
         });
         queue ({}, [this, clear = m.arrangeStartBar == 0] {
@@ -3602,7 +3601,7 @@ void LocalBrain::build (bool fresh)
                     at += bars;
                 }
             }
-            else if (mem->spec.around >= 0)
+            else if (mem->spec.around >= 0 && ! mem->spec.voice)
                 tool ("loop_clip", obj ({ { "clip", mem->spec.around }, { "until_bar", bar } }));
         });
     queue ("Playing it", [this] { tool ("play", obj ({ { "what", "song" } })); });
@@ -3623,8 +3622,8 @@ void LocalBrain::build (bool fresh)
         else text << "\n- 808 / bass following " << describeProgression (chords, sharpKey (sp.root, isMinorScale (sp.scale))) << " in the sample's key.";
         if (sp.melodySound.isNotEmpty()) text << "\n- Melody on " << juce::String (soundById (sp.melodySound).channelName).toLowerCase() << ".";
         if (sp.around >= 0)
-            text << "\n- Built around \"" << mm.aroundName << "\": " << (mm.flipChannel >= 0 ? "I flipped it: chops in the hooks, a dark version under the verses" : "it's warped to the grid and loops under the whole song")
-                 << (sp.noChords ? ", and it carries the harmony (say \"add chords\" for keys too)." : ".");
+            text << "\n- Built around \"" << mm.aroundName << "\": " << (sp.voice ? "your voice, untouched, with the beat under it" : mm.flipChannel >= 0 ? "I flipped it: chops in the hooks, a dark version under the verses" : "it's warped to the grid and loops under the whole song")
+                 << (sp.voice ? "." : sp.noChords ? ", and it carries the harmony (say \"add chords\" for keys too)." : ".");
         text << "\n- Arranged: " << (mm.plan.empty() ? juce::String ("Intro, Hook, Verse, Hook, Verse, Hook, Outro (48 bars)") : planText (mm.plan)) << ". Playing now.";
         if (mm.errors > 0) text << "\n(Some steps didn't go through: " << mm.lastError << ")";
         text << "\n\nWant the hats busier, the 808 louder, new chords, a new melody, or a different key? Say \"check my mix\" and I'll listen to it. Cmd+Z undoes anything.";
@@ -4197,7 +4196,7 @@ void LocalBrain::renderParts (const juce::StringArray& roles)
             });
 }
 
-void LocalBrain::beatAround (int clip, const juce::String& style, bool chords)
+void LocalBrain::beatAround (int clip, const juce::String& style, bool chords, bool voice, double askedBpm)
 {
     auto& m = *mem;
     const auto info = tool ("analyse_clip", clip >= 0 ? obj ({ { "clip", clip } }) : obj ({}));
@@ -4221,7 +4220,35 @@ void LocalBrain::beatAround (int clip, const juce::String& style, bool chords)
         spec.root = (int) info["root"];
         spec.scale = (bool) info["minor"] ? minor : major;
     }
-    if (info.hasProperty ("bpm"))
+    spec.voice = voice;
+    if (voice)
+    {
+        // the beat goes to the voice: at the tempo asked for, or the voice's own (doubled or halved into the style's range)
+        const auto& st = styleById (spec.style);
+        auto bpm = askedBpm > 0.0 ? askedBpm : info.hasProperty ("bpm") ? (double) info["bpm"] : 0.0;
+        if (askedBpm <= 0.0 && bpm > 0.0)
+        {
+            while (bpm < st.bpmLo * 0.8) bpm *= 2.0;
+            while (bpm > st.bpmHi * 1.25) bpm *= 0.5;
+        }
+        spec.bpm = bpm > 0.0 ? bpm : st.bpm;
+        // a song as long as the voice, and four bars out
+        const auto bars = (int) std::ceil ((double) info["seconds"] * spec.bpm / 240.0 / 4.0 - 0.05) * 4;
+        std::vector<std::pair<juce::String, int>> plan;
+        const std::pair<const char*, int> shape[] { { "Verse", 8 }, { "Hook", 8 }, { "Verse", 16 }, { "Hook", 8 } };
+        int covered = 0;
+        for (int k = 0; covered < juce::jlimit (8, 200, bars); ++k)
+        {
+            const auto& [name, length] = shape[k % 4];
+            const auto now = juce::jmin (length, juce::jlimit (8, 200, bars) - covered);
+            plan.emplace_back (name, now);
+            covered += now;
+        }
+        plan.emplace_back ("Outro", 4);
+        m.plan = plan;
+        planThisTurn = true;
+    }
+    else if (info.hasProperty ("bpm"))
     {
         const auto& st = styleById (spec.style);
         const auto own = (double) info["bpm"];
@@ -4258,6 +4285,9 @@ void LocalBrain::beatAround (int clip, const juce::String& style, bool chords)
     if (info.hasProperty ("bpm")) intro << " (" << juce::String ((double) info["bpm"], 0) << " BPM";
     if (info.hasProperty ("key")) intro << (info.hasProperty ("bpm") ? ", " : " (") << info["key"].toString();
     if (info.hasProperty ("bpm") || info.hasProperty ("key")) intro << ")";
+    if (voice)
+        say (intro + ": your voice stays exactly as you recorded it. The beat runs at " + juce::String (spec.bpm, 0) + " BPM in its key, as long as the voice is. If it drifts from the voice, tell me the tempo: \"make a beat for this acapella at 140\".");
+    else
     say (intro + (m.flipChannel >= 0 ? ": I'm chopping it for the hooks and darkening it for the verses, with drums and an 808 in its new key at " + juce::String (spec.bpm, 0) + " BPM." : juce::String (": drums and an 808 in its key, arranged under it.")));
     build (true);
     if (! handling) startSteps();

@@ -3,6 +3,13 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [Releases page](https://github.com/scattah/Scattah-Studio-DAW/releases).
 
+## Scattah Studio 1.4.1
+
+- "Make a beat for this acapella" (or "for my vocals"): your voice stays exactly as you recorded it, never chopped or stretched,
+  and the beat is as long as the voice. Add a tempo if you know it: "make a drill beat for this acapella at 140".
+- Sk@H Pro is gone. The free online service it used was shut down by its makers and the new one costs money. Scattah Studio
+  is free only: everything Sk@H makes is made on your Mac, and nothing you make is sent anywhere.
+
 ## Scattah Studio 1.4
 
 **Sk@H's beats sound like what you asked for.**
@@ -15,13 +22,6 @@ The short version of each release. The full notes, with measurements, known issu
 limiter. An 808 that is driven is left alone, Sk@H listens again with the effects on and sets the levels, and a beat without a
 voice isn't mixed as if a rapper were on it. It listens to the hook instead of the whole song, so it is much quicker, and asking
 for a mix right after a beat waits its turn instead of failing.
-
-**Sk@H Pro (optional, off by default).** A much bigger open music model, online, with your own free key (Sk@H's settings).
-- "Flip this sample into a drill beat": the sample is arranged into an intro, hooks and verses first, two takes are made, and
-  the better one is kept.
-- "Make a beat for this acapella": your voice stays as you recorded it, a new beat goes under it.
-- Say "wild" for a wilder take. "Pro off" goes back to Basic, where everything is made on your Mac.
-- With Pro on, what you ask for and the audio you flip are sent to ACE Music (acemusic.ai). With it off, nothing is.
 
 **Also:** click the disc in the live visuals to open Sk@H.
 

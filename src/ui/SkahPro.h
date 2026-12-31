@@ -23,9 +23,15 @@ struct Settings
     void save() const;   // (readable by its owner only: the key is a credential)
     static juce::File file();
 };
+// 1.4.1: the free online service this spoke to was shut down by its makers (HTTP 410, December 2026) and what replaced it is
+// paid. Scattah Studio is free only, so this is switched off for everyone: no settings, no commands, nothing is ever sent.
+#ifdef SCATTAH_PRO_TEST
+inline constexpr bool available = true;
+#else
+inline constexpr bool available = false;
+#endif
 // on, with a key, and Scattah Studio isn't in offline mode
 bool ready();
-inline constexpr const char* keyPage = "https://acemusic.ai/api-key";
 inline constexpr double longest = 240.0; // seconds
 
 struct Request

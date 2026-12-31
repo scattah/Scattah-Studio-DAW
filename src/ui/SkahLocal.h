@@ -96,7 +96,7 @@ public:
 
     // Keep a sample playing and build a beat around it (beat_around_sample): its tempo and key are read, it's warped to
     // the grid and looped, and drums, 808 and optionally chords in its key are written and arranged under it.
-    void beatAround (int clip, const juce::String& style, bool chords);
+    void beatAround (int clip, const juce::String& style, bool chords, bool voice = false, double askedBpm = 0.0);
 
     // A sample was dropped on the chat window and put on the Playlist as clip `clip`: Sk@H says what it found and what
     // it can do with it, and the next "remix it" / "beat around it" / "slice it" works on it.

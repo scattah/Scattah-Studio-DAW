@@ -3107,7 +3107,9 @@ public:
             for (int k = i + 2; k < args.size() && ! args[k].startsWith ("--"); ++k)
             {
                 said << "> " << args[k].unquoted() << "\n";
-                brain.send (args[k].unquoted());
+                if (const auto f = juce::File::getCurrentWorkingDirectory().getChildFile (args[k].unquoted()); f.existsAsFile()) // (a sample dropped on Sk@H)
+                    brain.sampleAdded (skah::placeSampleOnPlaylist (engine, f, true, nullptr));
+                else brain.send (args[k].unquoted());
                 engine.dispatchPendingMessages();
                 pump();
                 juce::File (args[i + 1].unquoted()).getSiblingFile (juce::File (args[i + 1].unquoted()).getFileNameWithoutExtension() + "-" + juce::String (k - i - 1) + ".lynx").replaceWithText (ProjectFile::toJson (engine.getSong()));

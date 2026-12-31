@@ -42,7 +42,7 @@ void Settings::save() const
 
 bool ready()
 {
-    if (offline::enabled()) return false;
+    if (! available || offline::enabled()) return false;
     const auto s = Settings::load();
     return s.on && s.key.isNotEmpty();
 }
@@ -159,7 +159,7 @@ double Answer::bpm() const { return text.fromFirstOccurrenceOf ("**BPM:**", fals
 
 juce::String problem (int status, const juce::String& detail)
 {
-    if (status == 401 || status == 403) return "Sk@H Pro's key wasn't accepted. Check it in Sk@H's settings (a new one is free at acemusic.ai/api-key)";
+    if (status == 401 || status == 403) return "Sk@H Pro's key wasn't accepted. Check it in Sk@H's settings";
     if (status == 429) return "the online service is full right now. Try again in a few minutes, or turn Sk@H Pro off to make it on this computer";
     if (status == 413) return "that audio is too long to send. Cut it shorter and try again";
     if (status == 504 || status == 408) return "the online service took too long. Try a shorter one";
