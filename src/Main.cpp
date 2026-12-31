@@ -3069,6 +3069,14 @@ public:
                     ui.getPlaylistForSnapshot().burnForSnapshot (args[args.indexOf ("fire") + 1].getDoubleValue() * lynx::ppq, 7.3 + args[args.indexOf ("fire") + 1].getDoubleValue());
                 if (args.contains ("find")) // (1.5: the Browser's box with these words)
                     if (auto* box = ui.browserPanelForSnapshot().mangoBoxForSnapshot()) box->setText (args[args.indexOf ("find") + 1].unquoted());
+                if (args.contains ("hub")) ui.startHubForSnapshot (args[args.indexOf ("hub") + 1].getIntValue()); // (1.6: the start page)
+                if (args.contains ("strip")) // (1.6: the Touch Bar's pages, <name>-song.png, -visuals.png, -keys.png)
+                    for (const auto& [page, name] : { std::pair { lynx::TouchStrip::Page::song, "song" }, std::pair { lynx::TouchStrip::Page::visuals, "visuals" }, std::pair { lynx::TouchStrip::Page::keys, "keys" } })
+                    {
+                        auto& strip = ui.touchStripForCheck();
+                        strip.page = page;
+                        savePng (strip.frame (args.contains ("short") ? 660 : 1004), args[args.indexOf ("strip") + 1].unquoted() + "-" + name + ".png");
+                    }
                 if (args.contains ("mango")) // (the mango finder, its pictures read)
                 {
                     ui.mangoFinderForSnapshot (args[args.indexOf ("mango") + 1].unquoted());
@@ -3096,7 +3104,11 @@ public:
             using namespace lynx;
             const auto i = args.indexOf ("--skahbeat");
             AudioEngine engine (false);
-            engine.setSong (Song::makeDefault());
+            {
+                auto empty = Song::makeDefault();
+                if (args.contains ("--bare")) empty.channels.clear(); // (the start page's beats: only what Sk@H adds)
+                engine.setSong (std::move (empty));
+            }
             engine.dispatchPendingMessages();
             skah::Tools tools (engine);
             juce::String said;

@@ -71,6 +71,7 @@
 #include "ui/UiTrace.h"
 #include "core/LoadTrace.h"
 #include "ui/MainComponent.h"
+#include "ui/StartHub.h"
 #include "ui/MenuCustomUi.h" // round 190tr (#300)
 #include "core/MarkerJump.h" // round 190so (#312)
 #include "core/MixerRows.h" // round 190so
@@ -1748,6 +1749,7 @@ void MainComponent::resized()
 {
     // issue #322 (round 190sw): with the menus in macOS's menu bar, every layout below leaves the window's row out
     if (mangoFinder != nullptr) mangoFinder->setBounds (getLocalBounds());
+    if (startHub != nullptr) startHub->setBounds (getLocalBounds());
     const juce::ScopeGuard hideMenuRow { [this] { if (menuRowHidden) menuBar.setVisible (false); } };
     placeTouchSuggestion(); // (round 190pm)
     using toolbarlayout::Group;
@@ -6949,6 +6951,76 @@ void MainComponent::closeMangoFinder()
     juce::MessageManager::callAsync ([keep = std::shared_ptr<juce::Component> (std::move (old))] {}); // (it may be on the stack)
 }
 
+// 1.6: the start page
+void MainComponent::openStartHub (onboarding::Choice from)
+{
+    if (startHub != nullptr) return;
+    if (next3Card != nullptr) hideGettingStarted(); // (the page has its three things and more)
+    const auto safe = juce::Component::SafePointer<MainComponent> (this);
+    // (each closes the page first, then runs once its click is over)
+    const auto after = [safe] (std::function<void (MainComponent&)> fn) {
+        juce::MessageManager::callAsync ([safe, fn = std::move (fn)] {
+            if (safe == nullptr) return;
+            safe->closeStartHub();
+            if (fn) fn (*safe);
+        });
+    };
+    starthub::Host host;
+    host.close = [after] { after ({}); };
+    host.play = [after] (const starthub::Demo& d) {
+        after ([&d] (MainComponent& m) {
+            m.confirmDiscard ([self = juce::Component::SafePointer<MainComponent> (&m), &d] {
+                if (self == nullptr) return;
+                auto song = starthub::open (d);
+                if (! song) return;
+                song->mode = PlayMode::song;
+                self->startNewProject (std::move (*song), {});
+                self->showPanel (Panel::playlist);
+                self->engine.seek (0.0);
+                if (! self->engine.getTransport().playing.load()) self->playStop();
+                self->updateEmptyHint();
+            });
+        });
+    };
+    host.go = [after] (starthub::Go go) {
+        after ([go] (MainComponent& m) {
+            using starthub::Go;
+            switch (go)
+            {
+                case Go::openFile: m.chooseFileToOpen(); break;
+                case Go::record: m.next3Act (onboarding::Item::recordVoice); break;
+                case Go::loops: m.showLoopsDock(); break;
+                case Go::channelRack: m.showPanel (Panel::channelRack); break;
+                case Go::clipGrid: m.showPanel (Panel::browser); break;
+                case Go::mixer: m.showPanel (Panel::mixer); break;
+                case Go::instrument: m.next3Act (onboarding::Item::instrumentTrack); break;
+                case Go::tour: m.startFirstSongTourAnywhere(); break;
+                case Go::toolsTour: m.startToolsTour(); break;
+                case Go::finder: m.openMangoFinder(); break;
+                case Go::skah: m.showSkah (true); break;
+                case Go::touchBar:
+                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Play the Touch Bar",
+                                                            "On a MacBook that has one, the bar shows Scattah Studio by itself while the app is in front.\n\n"
+                                                            "The disc opens Sk@H. The button after Record changes the page: your whole song, the live visuals, or keys in your song's key.");
+                    break;
+            }
+        });
+    };
+    const auto behind = createComponentSnapshot (getLocalBounds(), true, 0.25f);
+    startHub = starthub::make (from, std::move (host), behind);
+    addAndMakeVisible (*startHub);
+    startHub->setBounds (getLocalBounds());
+    startHub->toFront (true);
+}
+
+void MainComponent::closeStartHub()
+{
+    if (startHub == nullptr) return;
+    auto old = std::move (startHub);
+    old->setVisible (false);
+    juce::MessageManager::callAsync ([keep = std::shared_ptr<juce::Component> (std::move (old))] {});
+}
+
 void MainComponent::togglePluginPicker()
 {
     // FL's ShowPluginPickerAction (F8): opens the picker over the main window, or closes it (REA_rodada169k §2.5)
@@ -11776,10 +11848,10 @@ void MainComponent::showWhatsNewNotice()
     ui::Notice n;
     n.kind = ui::Notice::Kind::info;
     n.id = "whatsNew";
-    n.text = tr ("New: every window's menu has How to use this..., and Settings has Reset this page");
-    n.detail = tr ("The ? palette finds any setting too: type a few words, Enter shows it in Settings.");
-    n.actionText = tr ("How to use Settings");
-    n.action = [] { howto::show (howto::Window::settings, nullptr); };
+    n.text = tr ("New in Scattah Studio {0}: twelve beats to take apart, and the mango finder", { version });
+    n.detail = tr ("The start page has them, with your projects one click away. It stays in the Help menu.");
+    n.actionText = tr ("Show me");
+    n.action = [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->openStartHub (onboarding::chosen (safe->onboard)); };
     n.holdMs = 12000;
     ui::notify (std::move (n));
 }
@@ -13833,6 +13905,7 @@ juce::PopupMenu MainComponent::buildBarMenu (int barIndex, const juce::String&)
     {
         // round 190np: the welcome card, the first-song tour and Getting started in every layout (round 190dv had the tour
         // and the Simple Welcome screen in the Simple layout only)
+        menu.addItem (tr ("Start page: beats, your projects, what's new"), [this] { openStartHub (onboarding::chosen (onboard)); });
         menu.addItem (tr ("Welcome..."), [this] { showWelcomeCard (false); });
         menu.addItem (simpleWorkflow != nullptr && simpleWorkflow->tourCanContinue()
                           ? tr ("Continue the first-song tour (step {0} of {1})", { juce::String (simpleWorkflow->tourStep() + 1), juce::String (tour::stepCount) })
@@ -13868,11 +13941,7 @@ juce::PopupMenu MainComponent::buildBarMenu (int barIndex, const juce::String&)
         menu.addItem (tr ("Tutorials (lynx-share.com/learn)..."), [] { juce::URL (howto::siteUrl ("learn/")).launchInDefaultBrowser(); });
         menu.addItem (tr ("Manual (wiki)..."), [] { juce::URL (howto::siteUrl ("wiki/")).launchInDefaultBrowser(); });
         menu.addItem (tr ("FAQ and troubleshooting..."), [] { juce::URL (howto::siteUrl ("faq/")).launchInDefaultBrowser(); });
-        menu.addItem (tr ("What's new in this version..."), [] {
-            // (round 190vr: the Updates page's anchor is the release tag, "v0.1.34-beta"; the stage comes from CMake)
-            juce::URL (howto::siteUrl ("updates/") + "#" + juce::String (lynx::update::releaseTag (JUCE_APPLICATION_VERSION_STRING, LYNX_RELEASE_STAGE)))
-                .launchInDefaultBrowser();
-        });
+        menu.addItem (tr ("What's new in this version..."), [this] { openStartHub (onboarding::chosen (onboard)); });
         menu.addSeparator();
         // #228 (round 190nq); round 190rs (G-12): in Live's look "?" toggles the Info View, so the item shows the key that
         // opens the search there (Ctrl+Shift+Y)

@@ -3,6 +3,15 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [Releases page](https://github.com/scattah/Scattah-Studio-DAW/releases).
 
+## Scattah Studio 1.6
+
+- **The start page:** say where you come from (FL Studio, Ableton, Logic, BandLab or none of them) and it shows what to open and
+  do first: your .flp, .als, .band, BandLab, .dawproject or MIDI file is one click away. It opens after the welcome question and
+  stays in the Help menu.
+- **Twelve beats to take apart:** dark trap, melodic trap, rage, UK drill, plugg, phonk, Jersey club, boom bap, lo-fi, R&B,
+  Afrobeats and house. Each is a whole arranged, mixed song made with Sk@H, and every note and knob is yours to change.
+- "What's new" in the Help menu now shows what is new in Scattah Studio, with pictures.
+
 ## Scattah Studio 1.5
 
 - **The mango finder:** the mango at the top of the Browser opens everything you have over the blurred studio: every plugin,
@@ -11,8 +20,8 @@ The short version of each release. The full notes, with measurements, known issu
 - **Search that knows what's inside:** the box at the bottom of the Browser finds the same things as you type and loads them
   from there. Ask for a plugin you don't have ("Serum") and it shows the sounds here that do its job.
 - **New opening:** the disc by itself on the screen turns, stops, and opens into the mango, which holds still while the studio
-  loads. Nothing black is behind it: your desktop shows through. The bar under it is a sound seen by a heat camera and goes from 0 to 100 % with what is really loaded. A click skips
-  the turning.
+  loads. Nothing black is behind it: your desktop shows through. The bar under it is a sound seen by a heat camera and goes
+  from 0 to 100 % with what is really loaded. A click skips the turning.
 - The final logo: the app icon, the disc, and the mango in its ring on every project file and plugin window.
 
 ## Scattah Studio 1.4.2

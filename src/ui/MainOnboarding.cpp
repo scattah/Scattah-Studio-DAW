@@ -103,7 +103,7 @@ void MainComponent::showWelcomeCard (bool firstRun)
             // round 190vg: the tour of the main windows, offered once after a first-run answer (not after Skip, nor with
             // "I'm new to making music": that one starts the first-song tour)
             if (firstRun && safe->persistent && choice != Choice::none && choice != Choice::newcomer)
-                safe->offerToolsTour();
+                safe->openStartHub (choice); // (1.6: the page has the tour too)
             if (safe->isShowing())
                 safe->grabKeyboardFocus();
         });
@@ -532,10 +532,7 @@ void MainComponent::updateEmptyHint()
         {
             buttons.push_back ({ tr ("Channel Rack (F6)"), later ([] (MainComponent& m) { m.showPanel (Panel::channelRack); }), "empty.channelRack" });
             buttons.push_back ({ tr ("Open a demo song"), later ([] (MainComponent& m) {
-                                     m.confirmDiscard ([safe = juce::Component::SafePointer<MainComponent> (&m)] {
-                                         if (safe != nullptr)
-                                             safe->startNewProject (demos::make (1), {});
-                                     });
+                                     m.openStartHub (onboarding::chosen (m.onboard));
                                  }),
                                  "empty.demo" });
             buttons.push_back ({ tr ("Open an .flp project..."), later ([] (MainComponent& m) { m.chooseFileToOpen(); }), "empty.open" });

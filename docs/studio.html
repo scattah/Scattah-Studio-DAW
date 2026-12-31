@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Scattah Studio in your browser</title>
+<meta name="description" content="Make a beat, record your voice and mix it, free, right in your browser. No account, nothing to install.">
+<meta name="theme-color" content="#120f1d"><link rel="icon" href="scattah/icon-64.png"><link rel="apple-touch-icon" href="scattah/icon-180.png">
+<link rel="stylesheet" href="studio/studio.css"></head><body>
+<header id="top">
+  <a class="logo" href="index.html" title="Back to the Scattah Studio website"><img src="scattah/disc-160.webp" alt=""><b>SCATTAH<i>STUDIO</i></b></a>
+  <input id="pname" aria-label="Song name" spellcheck="false">
+  <div class="seg"><button id="undo" title="Undo">↶</button><button id="redo" title="Redo">↷</button></div>
+  <div class="trans"><button id="tostart" title="Back to the start"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button><button id="play" title="Play / stop (Space)"><svg viewBox="0 0 24 24"><path id="playicon" d="M7 4l13 8-13 8z"/></svg></button><button id="rec" title="Record on the selected track (R)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></svg></button><button id="loop" title="Loop the marked part (L)"><svg viewBox="0 0 24 24" class="ln"><path d="M17 3l4 4-4 4M21 7H8a5 5 0 0 0 0 10h1M7 21l-4-4 4-4M3 17h13a5 5 0 0 0 0-10"/></svg></button><button id="metro" title="Metronome (M)"><svg viewBox="0 0 24 24" class="ln"><path d="M8 3h8l4 18H4zM12 15l6-9M6 15h12"/></svg></button></div>
+  <span class="lcd" id="pos">1.1</span>
+  <label class="num">BPM<input id="bpm" type="number" min="50" max="200"></label>
+  <label class="num">Key<select id="key"></select></label>
+  <canvas id="meter" width="120" height="26" aria-hidden="true"></canvas>
+  <span class="sp"></span><small id="saved">Saved here</small>
+  <button class="glass" id="songs">Songs</button><button class="gold" id="export">Export</button>
+</header>
+<main>
+  <div id="arr">
+    <div id="corner"><button id="addtrack">+ Track</button><span><button id="zout" aria-label="Zoom out">−</button><button id="zin" aria-label="Zoom in">+</button></span></div>
+    <div id="rulerw"><canvas id="ruler"></canvas></div>
+    <div id="heads"></div>
+    <div id="lanesw"><div id="lanes"></div><div id="ph"></div></div>
+  </div>
+  <aside id="lib">
+    <div class="lh"><b>Loops</b><small id="libn"></small><button id="libx" aria-label="Close the loops">×</button></div>
+    <input id="libq" type="search" placeholder="Search: dark trap bells…" aria-label="Search the loops">
+    <div id="libg"></div><div id="libk"></div><div id="libl"></div>
+    <p class="libt">Drag a loop onto the timeline, or press +. Loops follow your key and tempo. Drop in your own audio files too.</p>
+  </aside>
+</main>
+<section id="clipbar" hidden><b id="cbname"></b><button data-a="edit">Edit</button><button data-a="dup">Duplicate</button><button data-a="split">Split</button><button data-a="up" class="nt">+1</button><button data-a="down" class="nt">−1</button><button data-a="oct" class="nt">Octave</button><button data-a="del" class="bad">Delete</button></section>
+<footer id="dock">
+  <div id="tabs"><button data-t="edit">Editor</button><button data-t="mix">Track sound</button><button data-t="keys">Keys</button><button data-t="loops" id="tloops">Loops</button><span class="sp"></span><button id="dockx" aria-label="Close the lower panel">▾</button></div>
+  <div id="panel"></div>
+</footer>
+<div id="modal" hidden><div id="card"></div></div><div id="toast" role="status"></div><input id="file" type="file" accept="audio/*" multiple hidden>
+<script src="studio/engine.js"></script><script src="studio/studio.js"></script>
+</body></html>
