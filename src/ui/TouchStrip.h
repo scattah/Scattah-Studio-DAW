@@ -31,6 +31,7 @@ public:
         std::function<void (double)> seek;
         std::function<void (int key, bool on)> note;
         std::function<const Song&()> song;
+        std::function<void (int page)> paged;               // the person chose a page
         std::function<juce::int64()> songState;             // changes when the song does
         LiveVisuals* visuals = nullptr;
     };

@@ -3,6 +3,12 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [Releases page](https://github.com/scattah/Scattah-Studio-DAW/releases).
 
+## Scattah Studio 1.7.1
+
+- The live visuals sit lower and smaller, and Sk@H's bar has its own place under them instead of lying on them, so that the
+  tracks, the visuals and the bar all show. Drag their top edge for another height, as before.
+- The Touch Bar opens on the live visuals. The dots at its right end change to the song or the keys, and it remembers your choice.
+
 ## Scattah Studio 1.7
 
 - **The Fruit Feature Finder** (it was the mango finder) now searches the whole studio: every sound, plugin and preset, every command,

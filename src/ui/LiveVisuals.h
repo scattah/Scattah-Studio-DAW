@@ -26,7 +26,8 @@ public:
     {
         bool shown = true;
         bool glass = true; // 0.11: liquid glass over the tracks (off: the black ground)
-        int height = 118;
+        int height = 118;  // the visuals alone (1.7.1: Sk@H's bar has its own room under them)
+        int barPage = 1;   // 1.7.1: the Touch Bar's page (TouchStrip::Page): it opens on the visuals, and stays where it was left
         Colours colours = Colours::scattah;
         static Options load();
         void save() const;

@@ -135,8 +135,8 @@ void TouchStrip::touch (int finger, float x, Phase phase)
         case Part::skah: hooks.skah(); break;
         case Part::play: hooks.play(); break;
         case Part::record: hooks.record(); break;
-        case Part::pager: letGo(); page = (Page) (((int) page + 1) % (int) Page::count); layout (width); break;
-        case Part::visuals: letGo(); page = page == Page::visuals ? Page::song : Page::visuals; layout (width); break;
+        case Part::pager: letGo(); page = (Page) (((int) page + 1) % (int) Page::count); layout (width); if (hooks.paged) hooks.paged ((int) page); break;
+        case Part::visuals: letGo(); page = page == Page::visuals ? Page::song : Page::visuals; layout (width); if (hooks.paged) hooks.paged ((int) page); break;
         case Part::lower: octave = juce::jmax (-3, octave - 1); layout (width); break;
         case Part::higher: octave = juce::jmin (4, octave + 1); layout (width); break;
         case Part::none: case Part::map: case Part::keys: break;

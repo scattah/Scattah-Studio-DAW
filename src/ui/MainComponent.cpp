@@ -339,7 +339,7 @@ MainComponent::MainComponent (AudioEngine& e, bool restoreUserSettings)
     rug::follow (picker, [this] { return picker.getLocalBounds(); });
     rug::setBusyTest ([safe = juce::Component::SafePointer<MainComponent> (this)] { return safe != nullptr && safe->engine.getDeviceManager().getCpuUsage() > 0.55; });
     // Scattah 0.10: the live visuals along the bottom of the Playlist (never more than two fifths of it)
-    playlistArea.setLiveVisuals (&liveVisuals, [this] (int h) { return LiveVisuals::options().shown && h > 260 ? juce::jmin (LiveVisuals::options().height, LiveVisuals::options().glass ? h * 7 / 10 : h * 2 / 5) : 0; });
+    playlistArea.setLiveVisuals (&liveVisuals, [this] (int h) { return LiveVisuals::options().shown && h > 260 ? juce::jmin (LiveVisuals::options().height + skahFoot(), LiveVisuals::options().glass ? h * 7 / 10 : h * 2 / 5) : 0; });
     if (persistent) // (the app itself, not a check's or a picture's window)
     {
         makeTouchStrip();
@@ -2569,12 +2569,14 @@ void MainComponent::makeTouchStrip()
                 }
                 else ++it;
     };
+    h.paged = [] (int page) { LiveVisuals::options().barPage = page; LiveVisuals::options().save(); };
     touchStrip = std::make_unique<TouchStrip> (std::move (h));
+    touchStrip->page = (TouchStrip::Page) LiveVisuals::options().barPage; // (1.7.1: the visuals first)
 }
 
 // 0.11: Sk@H's bar, over whatever is open; the live visuals make room for it along their foot
-// (at its usual size the strip stays as it is and the bar lies on it; pulled up taller, the visuals keep clear of the bar)
-int MainComponent::skahFoot() const { return skahBar != nullptr && skahBar->isVisible() && LiveVisuals::options().height >= 190 ? 66 : 0; }
+// (1.7.1: at every size the visuals keep clear of the bar, which has its own room under them)
+int MainComponent::skahFoot() const { return skahBar != nullptr && skahBar->isVisible() ? 66 : 0; }
 
 void MainComponent::showSkah (bool show)
 {

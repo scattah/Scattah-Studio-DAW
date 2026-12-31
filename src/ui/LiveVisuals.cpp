@@ -100,6 +100,8 @@ LiveVisuals::Options LiveVisuals::Options::load()
         o.glass = (bool) v.getProperty ("glass", true);
         o.height = juce::jlimit (leastHeight, mostHeight, (int) v.getProperty ("height", o.height));
         o.colours = (Colours) juce::jlimit (0, (int) Colours::count - 1, (int) v.getProperty ("colours", 0));
+        o.barPage = juce::jlimit (0, 2, (int) v.getProperty ("barPage", o.barPage));
+        if ((int) v.getProperty ("format", 1) < 2 && o.height >= 190) o.height = 166; // (1.7.1, once: a tall one had the bar's room in it; smaller, so that the tracks show)
     }
     return o;
 }
@@ -110,6 +112,8 @@ void LiveVisuals::Options::save() const
     o->setProperty ("glass", glass);
     o->setProperty ("height", height);
     o->setProperty ("colours", (int) colours);
+    o->setProperty ("barPage", barPage);
+    o->setProperty ("format", 2);
     const auto f = platform::settingsFile ("live-visuals.json");
     f.getParentDirectory().createDirectory();
     f.replaceWithText (juce::JSON::toString (juce::var (o)), false, false, "\n");
