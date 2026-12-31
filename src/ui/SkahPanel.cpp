@@ -555,7 +555,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
 
         go.solid = true;
         go.onClick = [this] {
-            if (busy() || gen->running()) { brain->stop(); local->stop(); gen->cancel(); skah::LocalMind::get().cancel(); setStatus ("Stopping after this step..."); }
+            if (busy() || (gen->running() && input.getText().trim().isEmpty())) { brain->stop(); local->stop(); gen->cancel(); skah::LocalMind::get().cancel(); setStatus ("Stopping after this step..."); }
             else submit();
         };
         plus.onClick = [this] { showPlusMenu(); };
@@ -895,6 +895,13 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
 
     void setStatus (const juce::String& s) { if (status.getText() == s) return; status.setText (s, juce::dontSendNotification); news(); }
 
+    // the round button: Stop while something runs, but Send as soon as there are words (1.4.2: a download was cancelled by it)
+    void showGo (bool busy)
+    {
+        const auto cooking = busy || (gen != nullptr && gen->running() && input.getText().trim().isEmpty());
+        go.setShape (cooking ? GlassButton::Shape::stop : GlassButton::Shape::send);
+        go.setTooltip (cooking ? "Stop" : "Send");
+    }
     bool countedBusy = false;
     void setBusy (bool busy)
     {
@@ -905,9 +912,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
         }
         chat.getProperties().set ("working", busy);
         chat.repaint();
-        const auto cooking = busy || (gen != nullptr && gen->running());
-        go.setShape (cooking ? GlassButton::Shape::stop : GlassButton::Shape::send);
-        go.setTooltip (cooking ? "Stop" : "Send");
+        showGo (busy);
         input.setReadOnly (false);
         setStatus (busy ? (useMind() || waitingForMind ? "Sk@H is thinking on this Mac..." : "Sk@H is working...")
                         : (settings.engine != "local" && skah::LocalMind::programPresent() && ! skah::LocalMind::installed()
@@ -1466,7 +1471,7 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
         }
     }
 
-    void textEditorTextChanged (juce::TextEditor&) override { if (input.getTextHeight() != inputHeight) { inputHeight = input.getTextHeight(); owner.resized(); owner.repaint(); } }
+    void textEditorTextChanged (juce::TextEditor&) override { showGo (busy()); if (input.getTextHeight() != inputHeight) { inputHeight = input.getTextHeight(); owner.resized(); owner.repaint(); } }
     int inputHeight = 0;
     void textEditorEscapeKeyPressed (juce::TextEditor&) override
     {

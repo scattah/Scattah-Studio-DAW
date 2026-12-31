@@ -3,6 +3,14 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [Releases page](https://github.com/scattah/Scattah-Studio-DAW/releases).
 
+## Scattah Studio 1.4.2
+
+- The official Scattah Studio logo: the mango in the cracked disc. It is the app's icon, and in Sk@H's visuals the mango stays
+  upright in the middle while the disc turns round it and the sound plays round its edge.
+- The mango is on every project file in Finder, and it is the badge on Scattah's own plugin windows.
+- Typing to Sk@H while a song is made or a model downloads now sends what you typed. The round button used to stop the
+  download instead; it is Stop only while the box is empty.
+
 ## Scattah Studio 1.4.1
 
 - "Make a beat for this acapella" (or "for my vocals"): your voice stays exactly as you recorded it, never chopped or stretched,

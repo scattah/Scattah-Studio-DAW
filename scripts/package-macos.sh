@@ -12,6 +12,12 @@ STAGE="$(mktemp -d)/Scattah Studio"
 mkdir -p "$STAGE" "$OUTDIR"
 
 ditto "$APP" "$STAGE/Scattah Studio.app"
+# project files get their own icon (the mango on a sheet) instead of the app's
+cp resources/macos/ScattahProject.icns "$STAGE/Scattah Studio.app/Contents/Resources/"
+for i in 0 1 2 3; do
+    /usr/libexec/PlistBuddy -c "Set :CFBundleDocumentTypes:$i:CFBundleTypeIconFile ScattahProject" "$STAGE/Scattah Studio.app/Contents/Info.plist" 2>/dev/null || true
+done
+/usr/libexec/PlistBuddy -c "Set :CFBundleDocumentTypes:0:CFBundleTypeName Scattah Studio project" "$STAGE/Scattah Studio.app/Contents/Info.plist" 2>/dev/null || true
 ./scripts/fetch-onnxruntime.sh macos "$STAGE/Scattah Studio.app/Contents/Frameworks"
 # ad-hoc signature over the whole bundle: Apple Silicon refuses to run unsigned code, and a consistent bundle
 # signature turns "LYNX is damaged" into the normal "unidentified developer" prompt

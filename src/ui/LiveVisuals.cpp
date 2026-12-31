@@ -578,7 +578,7 @@ void LiveVisuals::render (juce::Image& image, float scale, int height, bool onGl
     drawDisc (image, cx, cy, radius);
     discPixels = { cx - radius, cy - radius, radius * 2.0f, radius * 2.0f };
     held2 = std::make_unique<juce::Image::BitmapData> (image, juce::Image::BitmapData::readWrite);
-    const auto hub = radius * 0.36f;
+    const auto hub = radius * 0.40f;
     {
         // the rainbow light round the hub, wider on a kick
         const auto reach = radius * (0.10f + 0.16f * push), most = hub + reach;
@@ -670,13 +670,13 @@ void LiveVisuals::drawDisc (juce::Image& image, float cx, float cy, float radius
         g.setOpacity (0.86f);
         g.drawImageTransformed (discAt, juce::AffineTransform::translation (-(float) side * 0.5f, -(float) side * 0.5f).rotated (turned).scaled (grown).translated (cx, cy));
     }
-    const auto hub = radius * 0.36f;
+    const auto hub = radius * 0.40f;
     const juce::Point<float> c (cx, cy);
     g.setColour (juce::Colour (0xff020204));
     g.fillEllipse (juce::Rectangle<float> (hub * 2.0f, hub * 2.0f).withCentre (c));
     // the fine lines round the centre: the spectrum three times over, low to high and back, in the disc's own rainbow
     const int lines = juce::jlimit (36, 108, (int) (hub * 2.2f));
-    const auto inner = hub * 0.32f, room = hub * 0.64f, thick = juce::jmax (1.0f, hub * 6.2831853f * 0.45f / (float) lines);
+    const auto inner = hub * 0.60f, room = hub * 0.36f, thick = juce::jmax (1.0f, hub * 6.2831853f * 0.45f / (float) lines);
     for (int k = 0; k < lines; ++k)
     {
         const auto u = (float) k / (float) lines, part = std::fmod (u * 3.0f, 1.0f), there = part < 0.5f ? part * 2.0f : (1.0f - part) * 2.0f;
@@ -685,6 +685,14 @@ void LiveVisuals::drawDisc (juce::Image& image, float cx, float cy, float radius
         const juce::Point<float> way (std::cos (a), std::sin (a));
         g.setColour (juce::Colour::fromHSV (std::fmod (u + turned / 3.14159265f, 1.0f), 0.85f, 1.0f, 0.6f + 0.4f * v));
         g.drawLine ({ c + way * inner, c + way * (inner + room * juce::jlimit (0.06f, 1.0f, v * 1.15f)) }, thick);
+    }
+    // 1.4.2: Scattah's mango in the middle: it stays upright while the disc turns, and grows with the kick
+    if (const auto mango = juce::ImageCache::getFromMemory (scattahart::scattahcenter_png, scattahart::scattahcenter_pngSize); mango.isValid())
+    {
+        const auto m = hub * (0.57f + 0.05f * push);
+        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        g.setOpacity (1.0f);
+        g.drawImage (mango, juce::Rectangle<float> (m * 2.0f, m * 2.0f).withCentre (c));
     }
     g.setColour (juce::Colours::white.withAlpha (0.25f + 0.4f * push));
     g.drawEllipse (juce::Rectangle<float> (hub * 2.0f, hub * 2.0f).withCentre (c), juce::jmax (1.0f, radius * 0.012f));

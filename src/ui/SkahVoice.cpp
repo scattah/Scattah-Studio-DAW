@@ -658,7 +658,7 @@ void SkahOrb::paint (juce::Graphics& g)
     }
 
     // the centre: a black circle
-    const float holeR = discR * 0.34f;
+    const float holeR = discR * 0.40f;
     const auto hole = juce::Rectangle<float> (holeR * 2.0f, holeR * 2.0f).withCentre (c);
     auto rainbow = [this] (float u, float alpha) { // round the ring, turning with the disc
         auto h = std::fmod (u + angle / juce::MathConstants<float>::twoPi + 1.0f, 1.0f);
@@ -692,7 +692,7 @@ void SkahOrb::paint (juce::Graphics& g)
         // the ring of lines: 96 of them round a circle, each as long as its part of the voice's spectrum (low notes
         // to high and back, three times round); quiet, a fine resting ring
         const int lines = big ? 96 : 48;
-        const auto inner = holeR * 0.34f, room = holeR * 0.56f;
+        const auto inner = holeR * 0.60f, room = holeR * 0.36f;
         for (int k = 0; k < lines; ++k)
         {
             const auto u = (float) k / (float) lines;
@@ -710,6 +710,14 @@ void SkahOrb::paint (juce::Graphics& g)
             const juce::Point<float> dir (std::cos (a), std::sin (a));
             g.setColour (rainbow (u, 0.55f + 0.45f * v));
             g.drawLine ({ c + dir * inner, c + dir * (inner + len) }, big ? 1.8f : 1.0f);
+        }
+        // 1.4.2: Scattah's mango in the middle, upright while the disc turns
+        if (const auto mango = juce::ImageCache::getFromMemory (scattahart::scattahcenter_png, scattahart::scattahcenter_pngSize); mango.isValid())
+        {
+            const auto m = holeR * (0.57f + 0.03f * voiceLevel);
+            g.setOpacity (1.0f);
+            g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+            g.drawImage (mango, juce::Rectangle<float> (m * 2.0f, m * 2.0f).withCentre (c));
         }
         // a faint inner circle the lines rise from
         g.setColour (juce::Colours::white.withAlpha (0.12f + 0.25f * voiceLevel));
