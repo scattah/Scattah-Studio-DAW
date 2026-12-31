@@ -3107,6 +3107,11 @@ public:
             {
                 auto empty = Song::makeDefault();
                 if (args.contains ("--bare")) empty.channels.clear(); // (the start page's beats: only what Sk@H adds)
+                if (args.contains ("--from")) // (a project that was opened: Sk@H didn't make it)
+                {
+                    juce::String problem;
+                    if (auto opened = ProjectFile::load (juce::File (args[args.indexOf ("--from") + 1].unquoted()), problem)) empty = std::move (*opened);
+                }
                 engine.setSong (std::move (empty));
             }
             engine.dispatchPendingMessages();

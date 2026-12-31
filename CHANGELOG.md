@@ -3,6 +3,17 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [Releases page](https://github.com/scattah/Scattah-Studio-DAW/releases).
 
+## Scattah Studio 1.7
+
+- **The Fruit Feature Finder** (it was the mango finder) now searches the whole studio: every sound, plugin and preset, every command,
+  window and setting, and a dictionary of 77 words producers use. "What is sidechain" gives the meaning and what does it here.
+- **For this beat:** open the Fruit Feature Finder with a song and it looks at the tempo, the key and the parts, and suggests what fits:
+  a sound that is missing, an effect for a part (it goes on that part's mixer track), or something Sk@H can do. Each one says why.
+- Its search is called Scattah Search. The box at the bottom of the Browser is the same search.
+- Sk@H can add hi-hat rolls and 808 glides to a beat you opened, not only to one it made. It also no longer takes a vibraphone for
+  a vocal or a marimba for a rimshot when it mixes.
+- The mango no longer blinks for a moment in the opening as the disc starts to open.
+
 ## Scattah Studio 1.6
 
 - **The start page:** say where you come from (FL Studio, Ableton, Logic, BandLab or none of them) and it shows what to open and
@@ -14,7 +25,7 @@ The short version of each release. The full notes, with measurements, known issu
 
 ## Scattah Studio 1.5
 
-- **The mango finder:** the mango at the top of the Browser opens everything you have over the blurred studio: every plugin,
+- **The Fruit Feature Finder:** the mango at the top of the Browser opens everything you have over the blurred studio: every plugin,
   every sound inside every built-in instrument and every preset of every built-in effect, with pictures, in folders on the
   left (808 & Bass, Bells, Reverb...). Click a sound to hear it, double-click to load it.
 - **Search that knows what's inside:** the box at the bottom of the Browser finds the same things as you type and loads them

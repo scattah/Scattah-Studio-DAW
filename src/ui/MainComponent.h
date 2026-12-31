@@ -689,6 +689,8 @@ private:
     std::unique_ptr<toolbar::EditOverlay> toolbarEditor;
     void openMangoFinder (const juce::String& text = {}); // 1.5: ui/MangoFinder.h, over the whole window
     void closeMangoFinder();
+    void addFinderTargets (mango::Targets&); // 1.7: commands, settings, Sk@H
+    std::vector<mango::Item> studioItems();
     std::unique_ptr<juce::Component> mangoFinder;
     void openStartHub (onboarding::Choice from); // 1.6: ui/StartHub.h, over the whole window
     void closeStartHub();

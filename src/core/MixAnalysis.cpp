@@ -218,6 +218,7 @@ int leadRank (const std::string& role, int region)
 std::string roleOf (const std::string& channelName)
 {
     const auto n = lower (channelName);
+    if (has (n, { "marimba", "vibraphone", "vibes", "trap bell", "trap lead", "trap pluck" })) return "lead"; // (not a "rap" vocal)
     if (has (n, { "808", "sub", "bass", "reese" })) return "bass";
     if (has (n, { "kick", "bd", "bassdrum" })) return "kick";
     if (has (n, { "snare", "clap", "rim", "snap" })) return "snare";

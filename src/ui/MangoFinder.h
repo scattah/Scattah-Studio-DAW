@@ -1,8 +1,10 @@
 #pragma once
 
-// The mango finder (Scattah Studio 1.5): everything that can be loaded, in one place. A search that reads like a dictionary:
+// The Fruit Feature Finder (Scattah Studio 1.5; 1.7: the whole studio): everything there is, in one place. A search that reads like a dictionary:
 // plugins (built in and installed), every sound inside every built-in instrument, every preset of every built-in effect, and
 // the well-known plugins by name (core/PluginKnowledge.h: "Serum" finds the installed Serum, or what does its job here).
+//  - 1.7: also every command, window and setting (the command palette's list), a dictionary of what producers say
+//    (core/FruitWords.h), and "For this beat": what fits the song that is open, and why
 //  - the mango at the top of the Browser opens it over the whole window, which blurs behind it: folders on the left, a card
 //    with a picture for everything on the right
 //  - the box at the bottom of the Browser finds the same things without leaving the Browser
@@ -18,7 +20,7 @@
 
 namespace lynx::mango
 {
-enum class Kind { instrument, sound, effect, effectPreset };
+enum class Kind { instrument, sound, effect, effectPreset, command, word };
 
 struct Item
 {
@@ -29,6 +31,12 @@ struct Item
     Kind kind = Kind::instrument;
     bool native = true;          // false = a hosted plugin (its picture is a captured one)
     bool yours = false;          // the person installed it
+    juce::String about;          // what it is, in a sentence (or what a word means)
+    juce::String why;            // "For this beat": the reason it is there
+    juce::String keys;           // a command's shortcut
+    juce::String look;           // a word's own search
+    int track = -1;              // the mixer track a suggested effect goes on (-1: the selected one)
+    std::function<bool()> run;   // a command
     std::function<std::optional<ChannelDef>()> makeChannel;
     std::function<std::optional<EffectSlot>()> makeEffect;
     bool isEffect() const noexcept { return kind == Kind::effect || kind == Kind::effectPreset; }
@@ -42,13 +50,20 @@ struct Found
 
 // Everything there is, made on the first use and again when the installed plugins changed
 const std::vector<Item>& all (AudioEngine& engine);
-Found find (AudioEngine& engine, const juce::String& text, int limit = 400);
+// `studio`: the commands and settings to look through too (they must outlive the answer)
+Found find (AudioEngine& engine, const juce::String& text, int limit = 400, const std::vector<Item>* studio = nullptr);
+const std::vector<Item>& dictionary();
+struct ForBeat { juce::String about; std::vector<Item> items; }; // "142 BPM, F minor: kick, clap, 808..."
+ForBeat suggest (AudioEngine& engine); // empty while the song has no notes
 
 struct Targets
 {
     std::function<void (ChannelDef)> addInstrument;
     std::function<void (EffectSlot)> addEffect;
     std::function<void()> close;
+    std::function<void (int, EffectSlot)> addEffectTo; // on this mixer track
+    std::function<void (juce::String)> ask;            // Sk@H
+    std::function<std::vector<Item>()> studio;         // the commands and settings
 };
 bool load (const Item& item, const Targets& targets); // false = it can't load on this computer
 
@@ -101,6 +116,8 @@ private:
     AudioEngine& engine;
     juce::TextEditor input;
     Found found;
+    std::vector<Item> studio;
+    bool studioRead = false;
     int over = -1;
 };
 } // namespace lynx::mango

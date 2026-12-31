@@ -2611,6 +2611,22 @@ void LocalBrain::handle (const juce::String& message)
         return;
     }
 
+    // 1.7: the hats and the 808 of a beat Sk@H didn't make (a project that was opened, a demo, an .flp)
+    if (! m.built && ! hasAny (n, { "make a", "make me", "beat with" }))
+    {
+        const auto rolls = hasAny (n, { "hat rolls", "hihat rolls", "hi hat rolls", "roll the hats", "add rolls", "more rolls" });
+        const auto glide = ! rolls && hasAny (n, { "slide", "slides", "glide", "glides" }) && hasAny (n, { "808", "808s", "bass", "sub" });
+        if (rolls || glide)
+        {
+            const auto done = tool (rolls ? "roll_hats" : "slide_bass", obj ({}));
+            if (done.hasProperty ("changed"))
+                say (rolls ? "Done: rolls on the hats at the end of every second bar. Undo takes them back." : "Done: the 808 glides up at the end of every second bar. Undo takes it back.");
+            else
+                say (done["error"].toString().isNotEmpty() ? done["error"].toString() + "." : juce::String (rolls ? "I don't find hats to roll in this project." : "I don't find an 808 to glide in this project."));
+            return;
+        }
+    }
+
     // edits of the beat
     if (m.built)
     {

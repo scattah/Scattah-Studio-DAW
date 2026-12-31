@@ -323,9 +323,8 @@ void drawSplashFrame (juce::Graphics& g, const SplashFrame& frame)
             g.setColour (juce::Colours::black);
             g.fillEllipse (juce::Rectangle<float> (hub * 2.0f, hub * 2.0f).withCentre (c));
         }
-        if (centre.isValid() && in < 0.35f)
+        if (centre.isValid() && clear <= 0.0f)
         {
-            g.setOpacity (1.0f - ease ((in - 0.08) / 0.25));
             const auto r = radius * pulse * zoom * 0.279f;
             g.drawImage (centre, juce::Rectangle<float> (r * 2.0f, r * 2.0f).withCentre (c.translated (-0.0082f * radius * zoom, 0.0041f * radius * zoom)));
         }
@@ -343,6 +342,16 @@ void drawSplashFrame (juce::Graphics& g, const SplashFrame& frame)
         const auto hub = juce::jmin (radius, radius * zoom * 0.222f);
         g.setColour (juce::Colours::black.withAlpha (black));
         g.fillEllipse (juce::Rectangle<float> (hub * 2.0f, hub * 2.0f).withCentre (c));
+        if (centre.isValid()) // (the small mango stays until the big one is there: the disc's clip has a hole now)
+        {
+            juce::Graphics::ScopedSaveState s (g);
+            juce::Path round;
+            round.addEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (c));
+            g.reduceClipRegion (round);
+            g.setOpacity (black);
+            const auto r = radius * zoom * 0.279f;
+            g.drawImage (centre, juce::Rectangle<float> (r * 2.0f, r * 2.0f).withCentre (c.translated (-0.0082f * radius * zoom, 0.0041f * radius * zoom)));
+        }
     }
     if (mango.isValid() && in > 0.08f)
     {

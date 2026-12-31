@@ -55,7 +55,7 @@ const char* nameOf (Choice c)
 
 std::vector<Do> work (Choice c)
 {
-    const Do finder { Go::finder, "Find a sound", "The mango finder: every plugin and every sound inside it, by name or by what it sounds like." };
+    const Do finder { Go::finder, "Find anything", "The Fruit Feature Finder: sounds, plugins, commands and what words mean. It also suggests what fits your beat." };
     const Do skah { Go::skah, "Tell Sk@H the beat in your head", "Type \"dark drill in C# minor with strings\" and it builds the whole beat, every note yours to edit." };
     switch (c)
     {
@@ -272,11 +272,11 @@ private:
         words.removeFromTop (10);
         g.setColour (juce::Colours::white);
         g.setFont (theme::font (15.5f, true));
-        g.drawText (s.index == 0 ? "Play the Touch Bar" : "Find it by what it sounds like", words.removeFromTop (20), juce::Justification::centredLeft, true);
+        g.drawText (s.index == 0 ? "Play the Touch Bar" : "The Fruit Feature Finder", words.removeFromTop (20), juce::Justification::centredLeft, true);
         g.setColour (juce::Colours::white.withAlpha (0.72f));
         g.setFont (theme::font (13.0f));
         g.drawFittedText (s.index == 0 ? "Your whole song on the MacBook's bar: slide through it, watch the visuals, or play keys that stay in your key."
-                                       : "Click the mango for every plugin and sound in the studio, or type \"dark bell\" at the foot of the Browser.",
+                                       : "Click the fruit to search the whole studio, and to see which sounds and effects fit the beat you have open.",
                           words, juce::Justification::topLeft, 3, 0.94f);
     }
 

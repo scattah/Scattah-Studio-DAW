@@ -1,5 +1,6 @@
 #include "ui/SkahTools.h"
 
+#include "core/MixAnalysis.h"
 #include "engine/AudioEngine.h"
 #include "engine/RemoteControl.h"
 #include "engine/RemoteNotes.h"
@@ -644,6 +645,72 @@ juce::var Tools::runTool (const juce::String& name, const juce::var& in)
         const auto amount = (float) numArg (in, "amount", 0.0, 0.0, 1.0);
         engine.editSong ([amount] (Song& s) { s.swing = amount; });
         return obj ({ { "swing", amount } });
+    }
+
+    if (name == "roll_hats" || name == "slide_bass") // 1.7: in any beat, also one that was opened (Sk@H didn't make it)
+    {
+        const auto hats = name == "roll_hats";
+        std::set<int> parts;
+        const auto& now = engine.getSong();
+        for (int c = 0; c < (int) now.channels.size(); ++c)
+        {
+            const auto& called = now.channels[(std::size_t) c].name;
+            if (mixanalysis::roleOf (called) == (hats ? "hats" : "bass") && ! juce::String (called).containsIgnoreCase ("open") && ! juce::String (called).containsIgnoreCase ("ride")) parts.insert (c);
+        }
+        if (parts.empty()) fail (hats ? "I don't find any hats in this project" : "I don't find an 808 or a bass in this project");
+        int changed = 0;
+        engine.editSong ([&parts, &changed, hats] (Song& s) {
+            const auto bar = s.barTicks();
+            for (auto& p : s.patterns)
+            {
+                std::vector<Note*> own;
+                for (auto& n : p.notes)
+                    if (parts.count (n.channel) && ! n.muted) own.push_back (&n);
+                if (own.empty()) continue;
+                if (hats)
+                {
+                    // the last beat of every second bar: four 32nds that climb, then two triplets
+                    const auto length = p.effectiveLength (s.meter());
+                    const auto proto = *own.front();
+                    std::vector<Note> rolls;
+                    for (std::int64_t end = bar * 2; end <= length; end += bar * 2)
+                    {
+                        const auto from = end - ppq;
+                        auto played = false; // (hats that rest there stay resting)
+                        for (const auto* n : own) played = played || (n->start >= from - ppq && n->start < end);
+                        if (! played) continue;
+                        p.notes.erase (std::remove_if (p.notes.begin(), p.notes.end(), [&] (const Note& n) { return n.channel == proto.channel && n.start >= from && n.start < end; }), p.notes.end());
+                        const auto add = [&] (std::int64_t at, std::int64_t len, float v) { auto n = proto; n.start = at; n.length = len; n.velocity = v; n.repeat = 0; rolls.push_back (n); };
+                        for (int k = 0; k < 4; ++k) add (from + k * ppq / 8, ppq / 8, 0.42f + 0.09f * (float) k);
+                        for (int k = 0; k < 3; ++k) add (from + ppq / 2 + k * ppq / 6, ppq / 6, 0.76f - 0.08f * (float) k);
+                        ++changed;
+                    }
+                    p.notes.insert (p.notes.end(), rolls.begin(), rolls.end());
+                }
+                else
+                {
+                    // the last long note of every second bar glides up a fifth or an octave at its end
+                    std::map<std::int64_t, Note*> last;
+                    for (auto* n : own)
+                        if (! n->slide && n->length >= ppq / 2 && (n->start / bar) % 2 == 1) { auto& l = last[n->start / bar]; if (l == nullptr || n->start > l->start) l = n; }
+                    std::vector<Note> glides;
+                    for (const auto& [b, n] : last)
+                    {
+                        auto g = *n;
+                        g.slide = true;
+                        g.length = std::max<std::int64_t> (ppq / 4, n->length / 3);
+                        g.start = n->start + n->length - g.length;
+                        g.key = juce::jmin (108, n->key + ((b / 2) % 2 == 0 ? 12 : 7));
+                        glides.push_back (g);
+                        ++changed;
+                    }
+                    p.notes.insert (p.notes.end(), glides.begin(), glides.end());
+                }
+                std::stable_sort (p.notes.begin(), p.notes.end(), [] (const Note& a, const Note& b) { return a.start < b.start; });
+            }
+        });
+        if (changed == 0) fail (hats ? "The hats rest at the end of every phrase, so there was nothing to roll" : "The 808's notes are too short to glide");
+        return obj ({ { "changed", changed } });
     }
 
     if (name == "beat_key") // 0.11: the key of the beat Sk@H is making becomes the project's (its own; one the person chose stays)

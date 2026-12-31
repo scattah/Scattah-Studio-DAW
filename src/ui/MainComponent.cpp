@@ -72,6 +72,9 @@
 #include "core/LoadTrace.h"
 #include "ui/MainComponent.h"
 #include "ui/StartHub.h"
+#include "ui/MangoFinder.h"
+#include "core/ToolsGuide.h"
+#include <set>
 #include "ui/MenuCustomUi.h" // round 190tr (#300)
 #include "core/MarkerJump.h" // round 190so (#312)
 #include "core/MixerRows.h" // round 190so
@@ -4471,6 +4474,7 @@ void MainComponent::connectBrowser (BrowserComponent& b)
     b.onGetFromLink = [this] { analysesample::openForLink (engine); };
     b.onToggleSampleBrowser = [this] { toggleSampleBrowser(); };
     b.onOpenFinder = [this] (juce::String text) { openMangoFinder (text); }; // 1.5
+    if (auto* box = b.mangoBoxForSnapshot()) addFinderTargets (box->targets); // 1.7
 }
 
 // Round 190vj: the Analyse sample panel on a file (none: the panel opens empty, to drop or open one)
@@ -6935,12 +6939,75 @@ void MainComponent::openMangoFinder (const juce::String& text)
     targets.addInstrument = [safe] (ChannelDef c) { if (safe != nullptr && safe->browser.onAddInstrument) safe->browser.onAddInstrument (std::move (c)); };
     targets.addEffect = [safe] (EffectSlot s) { if (safe != nullptr && safe->browser.onAddEffect) safe->browser.onAddEffect (std::move (s)); };
     targets.close = [safe] { if (safe != nullptr) safe->closeMangoFinder(); };
+    addFinderTargets (targets);
     // the window as it is now, small: it is only seen blurred
     const auto behind = createComponentSnapshot (getLocalBounds(), true, 0.25f);
     mangoFinder = mango::makeFinder (engine, std::move (targets), behind, text);
     addAndMakeVisible (*mangoFinder);
     mangoFinder->setBounds (getLocalBounds());
     mangoFinder->toFront (true);
+}
+
+// 1.7: what the Fruit Feature Finder can do besides loading: every command, window and setting, and Sk@H
+std::vector<mango::Item> MainComponent::studioItems()
+{
+    std::vector<mango::Item> out;
+    std::set<std::string> have;
+    const juce::Component::SafePointer<MainComponent> safe (this);
+    // the windows and tools, with what each is for
+    for (const auto& t : toolsguide::items())
+    {
+        const std::string open (t.open);
+        mango::Item i;
+        i.kind = mango::Kind::command;
+        i.name = tr (t.name);
+        i.inside = tr (toolsguide::groupName (t.group));
+        i.about = tr (t.what) + (*t.when != 0 ? " " + tr (t.when) : juce::String());
+        i.words = (i.name + " " + i.inside + " " + i.about + " open show").toLowerCase();
+        static const std::pair<const char*, Panel> panels[] { { "panel:playlist", Panel::playlist }, { "panel:channelRack", Panel::channelRack }, { "panel:pianoRoll", Panel::pianoRoll },
+                                                              { "panel:mixer", Panel::mixer }, { "panel:browser", Panel::browser } };
+        for (const auto& [id, panel] : panels)
+            if (open == id) i.run = [safe, p = panel] { if (safe != nullptr) safe->showPanel (p); return safe != nullptr; };
+        if (open.rfind ("action:", 0) == 0) i.run = [safe, id = open.substr (7)] { return safe != nullptr && safe->runAction (id); };
+        if (! i.run) continue;
+        have.insert (i.name.toLowerCase().toStdString());
+        out.push_back (std::move (i));
+    }
+    // the command palette's list
+    for (auto& p : commandPaletteItems())
+    {
+        const auto& e = p.entry;
+        if (p.run == nullptr || ! e.enabled || e.kind == actionsearch::Kind::recent || e.id == "help.searchActions" || e.id == "view.commandPalette") continue;
+        mango::Item i;
+        i.kind = mango::Kind::command;
+        i.name = juce::String::fromUTF8 (e.text.c_str());
+        const auto where = juce::String::fromUTF8 (e.where.c_str());
+        i.inside = e.kind == actionsearch::Kind::setting ? "Setting" : e.kind == actionsearch::Kind::extra ? "Switch" : "Command";
+        if (where.contains (" > ") && (i.name.length() < 6 || i.name.startsWith ("Custom") || i.name.containsOnly ("0123456789%./+- "))) i.name = where.fromLastOccurrenceOf (" > ", false, false) + ": " + i.name; // ("25%" says nothing by itself)
+        i.about = (where == "Everywhere" ? juce::String ("Works everywhere.") : where.isNotEmpty() ? "In " + where + "." : juce::String()) + (e.state.empty() ? juce::String() : " It is " + juce::String::fromUTF8 (e.state.c_str()) + " now.");
+        i.keys = juce::String::fromUTF8 (e.keys.c_str());
+        if (i.name.isEmpty() || ! have.insert (i.name.toLowerCase().toStdString()).second) continue; // (the same thing in two menus)
+        i.words = (i.name + " " + juce::String::fromUTF8 (e.english.c_str()) + " " + where).toLowerCase();
+        i.run = std::move (p.run);
+        out.push_back (std::move (i));
+    }
+    return out;
+}
+
+void MainComponent::addFinderTargets (mango::Targets& targets)
+{
+    const juce::Component::SafePointer<MainComponent> safe (this);
+    targets.addEffectTo = [safe] (int track, EffectSlot s) {
+        if (safe == nullptr) return;
+        safe->mixer.selectTrack (track);
+        if (safe->browser.onAddEffect) safe->browser.onAddEffect (std::move (s));
+    };
+    targets.ask = [safe] (juce::String words) {
+        if (safe == nullptr) return;
+        safe->showSkah (true);
+        if (safe->skahBar != nullptr) safe->skahBar->sendForTest (words);
+    };
+    targets.studio = [safe]() -> std::vector<mango::Item> { return safe != nullptr ? safe->studioItems() : std::vector<mango::Item>(); };
 }
 
 void MainComponent::closeMangoFinder()
@@ -11848,8 +11915,8 @@ void MainComponent::showWhatsNewNotice()
     ui::Notice n;
     n.kind = ui::Notice::Kind::info;
     n.id = "whatsNew";
-    n.text = tr ("New in Scattah Studio {0}: twelve beats to take apart, and the mango finder", { version });
-    n.detail = tr ("The start page has them, with your projects one click away. It stays in the Help menu.");
+    n.text = tr ("New in Scattah Studio {0}: the Fruit Feature Finder searches the whole studio, and knows your beat", { version });
+    n.detail = tr ("Click the fruit at the top of the Browser. The start page has twelve beats to try it on.");
     n.actionText = tr ("Show me");
     n.action = [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->openStartHub (onboarding::chosen (safe->onboard)); };
     n.holdMs = 12000;
@@ -13695,7 +13762,7 @@ juce::PopupMenu MainComponent::buildBarMenu (int barIndex, const juce::String&)
         menu.addItem (tr ("Undo history...") + shortcutText ("edit.history"), [this] { showHistory(); });
         menu.addItem (tr ("Audio editor..."), [this] { openAudioEditor (engine); });
         menu.addSeparator();
-        menu.addItem (tr ("Mango finder"), [this] { openMangoFinder(); });
+        menu.addItem (tr ("Fruit Feature Finder: search the whole studio"), [this] { openMangoFinder(); });
         menu.addItem (tr ("Plugin picker") + shortcutText ("view.pluginPicker"), [this] { togglePluginPicker(); });
         menu.addItem (tr ("Quick-add palette...") + shortcutText ("panel.quickAdd"), [this] { showQuickAdd(); });
         menu.addItem (tr ("Search the Browser") + shortcutText ("browser.search"), [this] {

@@ -4213,7 +4213,7 @@ BrowserComponent::BrowserComponent (AudioEngine& e, Role r)
     {
         mangoButton = std::make_unique<mango::Button>();
         mangoButton->onClick = [this] { if (onOpenFinder) onOpenFinder ({}); };
-        ui::setHint (*mangoButton, tr ("Mango finder: every plugin and every sound you have, with pictures"));
+        ui::setHint (*mangoButton, tr ("Fruit Feature Finder: search the whole studio, and see what fits this beat"));
         addAndMakeVisible (*mangoButton);
         mangoBox = std::make_unique<mango::Box> (engine);
         mangoBox->targets.addInstrument = [this] (ChannelDef c) { if (onAddInstrument) onAddInstrument (std::move (c)); };

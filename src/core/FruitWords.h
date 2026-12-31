@@ -1,0 +1,95 @@
+#pragma once
+
+// The Fruit Feature Finder's dictionary (Scattah Studio 1.7): the words producers use, what they mean in a sentence, and what to look
+// for here. Written for Scattah Studio. No JUCE.
+
+namespace lynx::fruit
+{
+struct Word
+{
+    const char* word;
+    const char* means;
+    const char* look;  // the search a click on it runs ("" = none)
+    const char* also;  // other ways to say it
+};
+
+inline constexpr Word words[] {
+    { "808", "A long, tuned bass drum. It is the bass line of trap, drill and rage: write it on the same rhythm as the kick, in the song's key.", "808", "eight oh eight sub bass" },
+    { "Ad-lib", "The small shouts and echoes behind the main vocal. Pan them wide, thin them out and give them more reverb than the lead.", "vocal", "adlib ad libs backing" },
+    { "Arpeggio", "The notes of a chord played one after another instead of together.", "arp", "arp arpeggiator" },
+    { "Arrangement", "The order of the song: intro, hook, verse, bridge, outro. In the Playlist, clips from left to right.", "playlist", "structure song form" },
+    { "Attack", "How quickly a sound starts, or how quickly a compressor reacts. Slow attack on a drum lets its punch through.", "transient", "fast slow envelope" },
+    { "Automation", "A knob that moves by itself while the song plays: a filter that opens, a volume that fades.", "automation", "automate envelope clip move knob" },
+    { "Bar", "Four beats in most music. Loops are usually 4 or 8 bars long.", "", "measure bars" },
+    { "Bitcrusher", "Makes a sound rough and digital by lowering its quality on purpose.", "bitcrush", "crush lofi sample rate" },
+    { "Bounce", "The groove that makes heads nod: swing, ghost notes, and the space between the kick and the snare. Also: to export audio.", "swing", "groove pocket render" },
+    { "BPM", "Beats per minute, the speed of the song. Trap sits near 140, drill 142, boom bap 90, house 124, lo-fi 75 to 85.", "tempo", "tempo speed fast slow" },
+    { "Bus", "One mixer track that several others play into, so that you can treat the drums or vocals together.", "send", "group submix" },
+    { "Chop", "Cutting a sample into pieces and playing them in a new order.", "slice", "chops slice flip sample" },
+    { "Chord", "Three or more notes together. Minor chords sound sad or dark, major ones happy or open.", "chord", "chords triad harmony" },
+    { "Chorus", "An effect that thickens a sound with slightly detuned copies. Also the hook of a song.", "chorus", "thick wide detune" },
+    { "Clipping", "What happens above 0 dB: the tops of the wave are cut off and it distorts. Soft clipping does it gently, for loudness.", "clip", "clip distort too loud red" },
+    { "Compression", "Turns down the loud moments so that the whole part can be louder and steadier.", "compressor", "compressor squeeze glue dynamics" },
+    { "Counter melody", "A second, quieter melody that answers the main one in its gaps.", "flute", "countermelody second melody answer" },
+    { "Cutoff", "Where a filter starts to work. A low cutoff on a low-pass makes a sound dark and muffled.", "filter", "filter frequency muffled" },
+    { "Decay", "How a sound dies away after it is hit. Short decay is tight, long decay rings.", "", "ring tail envelope" },
+    { "De-esser", "Softens harsh S sounds in a voice.", "deesser", "deess sibilance harsh s" },
+    { "Delay", "An echo. In time with the song it fills the gaps after a line without washing it out the way reverb does.", "delay", "echo repeat ping pong" },
+    { "Detune", "Moving copies of a sound slightly out of tune with each other, for width. The secret of a supersaw.", "supersaw", "unison thick" },
+    { "Distortion", "Adds grit and overtones. On an 808 it is what makes the bass audible on a phone.", "distortion", "drive fuzz saturation overdrive grit" },
+    { "Double", "A second take of the same vocal, tucked under or beside the first to make it bigger.", "vocal", "doubles stack layer vocals" },
+    { "Drop", "The moment everything comes in after a build or a silence.", "riser", "build buildup" },
+    { "Dry and wet", "Dry is the sound without the effect, wet is only the effect. The mix knob sits between them.", "", "mix knob wet dry" },
+    { "EQ", "Turns parts of the sound up or down: lows, mids, highs. Cut what gets in the way before you boost.", "eq", "equalizer equaliser frequencies tone" },
+    { "Fill", "A short change at the end of a phrase, a drum roll or a stop, that leads into the next part.", "beat repeat", "drum fill transition roll" },
+    { "Formant", "The character of a voice. Move it down for a deeper person, up for a smaller one, without changing the note.", "formant", "deep voice chipmunk gender" },
+    { "Gain staging", "Keeping each part at a sensible level from the start, so that nothing clips and the master has room.", "gain", "headroom levels volume" },
+    { "Ghost note", "A very quiet extra hit. It is felt more than heard, and gives drums their groove.", "", "ghost notes velocity" },
+    { "Glide", "A note that slides into the next one. Drill 808s live on it.", "slide", "slide portamento 808 slide bend" },
+    { "Half time", "Drums that feel half as fast as the tempo. Trap at 140 has its snare where a 70 BPM beat would.", "halftime", "halftime half speed" },
+    { "Harmony", "A second voice singing other notes of the same key along with the lead.", "harmony", "harmonies backing vocals" },
+    { "Headroom", "The space between your loudest moment and 0 dB. Leave about 6 dB before mastering.", "limiter", "room master level" },
+    { "Hi-hat roll", "Fast repeated hats, 32nds or triplets, at the end of a bar. A trap signature.", "beat repeat", "hat rolls triplets stutter" },
+    { "High pass", "Removes the low end and lets the highs pass. Use it on everything that isn't the kick or the bass.", "filter", "low cut highpass hpf rumble" },
+    { "Hook", "The part people remember and sing back. Everything usually plays here.", "", "chorus refrain" },
+    { "Humanize", "Small random changes in time and strength, so that a pattern doesn't sound like a machine.", "humanize", "random velocity timing feel" },
+    { "Key", "The family of notes the song uses. If the 808 and the melody disagree about it, it sounds wrong.", "scale", "scale root note minor major" },
+    { "Layering", "Stacking two sounds to make one: a clap for the body and a snap for the top.", "clap", "layer stack" },
+    { "LFO", "A slow wave that moves a knob up and down: wobble, tremolo, vibrato.", "lfo", "wobble modulation movement" },
+    { "Limiter", "A wall the sound can't go over. Last on the master, it makes a song loud without clipping.", "limiter", "loud maximizer brickwall louder" },
+    { "Loop", "A short part that repeats. Drag its right edge in the Playlist to repeat it.", "loop", "loops repeat" },
+    { "Low pass", "Removes the highs and keeps the lows. Opens slowly for an intro, closes for a dark verse.", "filter", "high cut lowpass lpf muffled" },
+    { "LUFS", "How loud a song feels. Streaming plays songs back near -14; rap masters are often -9 to -7.", "loudness", "loudness level streaming spotify" },
+    { "Mastering", "The last step: balance, glue and loudness of the finished mix, on the master track.", "mastering", "master finish final" },
+    { "Melody", "The tune. Repeat a short idea, then change its ending.", "bell", "tune topline riff" },
+    { "Mid and side", "Mid is what both speakers share, side is what differs. Keep the bass in the mid.", "stereo", "ms mono stereo width" },
+    { "MIDI", "Notes, not sound: which key, when, how hard. You can change the instrument afterwards.", "midi", "notes piano roll keyboard" },
+    { "Mono", "The same sound in both speakers. Kick, 808 and the lead vocal belong there.", "mono", "center centre one speaker" },
+    { "Mud", "Too much between 200 and 500 Hz, where everything overlaps. Cut a little there on the chords.", "eq", "muddy boomy unclear" },
+    { "Octave", "The same note, twelve keys higher or lower.", "", "up down 12 semitones" },
+    { "Pan", "Where a sound sits between left and right.", "pan", "panning left right position" },
+    { "Parallel compression", "A crushed copy mixed quietly under the clean sound: power without losing the punch.", "compressor", "new york compression parallel" },
+    { "Pattern", "A group of notes for one or more instruments. Patterns become clips in the Playlist.", "pattern", "clip block" },
+    { "Phaser", "A swirling filter that moves through a sound. Good on keys and pads.", "phaser", "swirl swoosh" },
+    { "Pitch correction", "Moves a voice to the right notes. Fast is the robotic trap sound, slow is invisible.", "tune", "autotune auto tune vocal tuning" },
+    { "Quantize", "Moves notes onto the grid. Less than 100% keeps some of your feel.", "quantize", "snap grid timing fix" },
+    { "Release", "How long a sound rings after you let go, or how fast a compressor lets go.", "", "tail let go envelope" },
+    { "Reverb", "The sound of a space. A little puts things in one room; a lot pushes them back.", "reverb", "room hall space echo" },
+    { "Riser", "A noise or note that climbs into a drop.", "riser", "sweep build uplifter" },
+    { "Sample", "A piece of recorded sound you play like an instrument.", "sampler", "samples wav audio" },
+    { "Saturation", "Soft, warm distortion, like tape. Makes thin sounds fuller.", "saturation", "warm tape analog tube" },
+    { "Send", "A copy of a track that goes to a shared effect, such as one reverb for the whole song.", "send", "return bus aux" },
+    { "Sidechain", "One sound turning another down for a moment: the 808 ducks each time the kick hits.", "sidechain", "duck ducking pump side chain" },
+    { "Stem", "One part of the finished song as its own audio file: drums, bass, vocals.", "stems", "stems export tracks separate" },
+    { "Sub", "The lowest octave, under 60 Hz. You feel it in a car, not on a phone.", "sub", "subwoofer low end bass" },
+    { "Supersaw", "Many detuned saw waves at once. The big sound of rage and dance leads.", "supersaw", "saw lead big synth" },
+    { "Swing", "Every second sixteenth a little late. It turns a stiff beat into a groove.", "swing", "shuffle groove late" },
+    { "Tag", "The short voice at the start that says who made the beat.", "voice", "producer tag intro voice" },
+    { "Transient", "The first crack of a sound. More of it cuts through, less sits back.", "transient", "punch attack snap click" },
+    { "Triplet", "Three notes in the time of two. The bounce of drill hats and fast rap flows.", "beat repeat", "triplets three" },
+    { "Velocity", "How hard a note is hit. Change it from hit to hit and hats come alive.", "velocity", "hard soft loudness of a note" },
+    { "Vibrato", "A small, quick wobble in pitch, as singers and flutes do.", "vibrato", "wobble pitch" },
+    { "Vocal chain", "The effects on a voice, in order: high pass, tuning, de-esser, compressor, EQ, then delay and reverb.", "vocal", "vocals preset chain voice" },
+    { "Width", "How far a sound spreads between the speakers. Wide pads and hats, narrow bass.", "stereo", "wide stereo wider spread" },
+};
+} // namespace lynx::fruit
