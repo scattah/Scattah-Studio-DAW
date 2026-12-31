@@ -15,6 +15,14 @@ The short version of each release. The full notes, with measurements, known issu
   inside the app (Contents/Resources/Extras).
 - The demo song and the app's description say Scattah Studio.
 - Site: the SPS logo carries the Scattah fruit, and the social preview picture is Scattah Studio's.
+- **Free loop generator: better melodies.** Each melody is a phrase now: a motif, an answer, the motif again over its
+  chord, then a landing on a root, moving mostly by step, with a contour (arch, rise, fall or wave). No wrong notes in
+  6,786 test loops across all 29 styles, and every phrase lands on its chord's root or the key's root.
+- **Make any melody:** type what you want ("sad piano melody in A minor, slow and rising") and the generator sets the
+  style, key, sound, tempo, busyness and direction, then writes an original melody. **New melody** rewrites only the
+  melody over the same chords, drums and 808.
+- **Studio in the browser:** the same phrase writer, twice as many melody loops (132 loops in the library), and a
+  **New melody** button on any melody part.
 
 ## Scattah Studio 1.7.1
 

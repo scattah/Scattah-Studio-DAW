@@ -236,16 +236,25 @@ function makeLoop(genre,kind,v,key,minor){
    const at=long?[[0,3.95]]:g.stab?[[0,.4],[.75,.4],[1.5,.4],[2.5,.4],[3.25,.4]]:inst==='guitar'?[[0,.6],[.75,.5],[1.5,1],[2.75,.5],[3.25,.6]]:g.sev?[[0,1.6],[1.75,.6],[2.5,1.4]]:inst==='saw'?[[0,1.4],[1.5,1.4],[3,.9]]:[[0,1.9],[2,1.9]];
    at.forEach(([t,l],q)=>c.forEach((m,i)=>N.push([b*4+t+(inst==='guitar'?i*.02:g.sev&&!long?i*.012:0),l,m,(q?.62:.72)+r()*.06])))});
   return{inst,span:16,notes:N,name:genre+' chords '+(v+1)}}
- // a melody: a motif, an answer, the motif again and an ending; strong beats land in the chord
- const inst=g.mel[v%g.mel.length],fast=['Trap','Drill','Phonk','Rage','Jersey club'].includes(genre),R=[[0,.75,1.5,2,2.75,3.5],[0,.5,1.5,2.5,3],[0,1,1.5,2.5,3,3.5],[0,.75,1.5,2.25,3]][Math.floor(r()*4)],R2=[[0,.75,1.5,2.5],[0,1.5,2,3],[0,.5,1,2.5]][Math.floor(r()*3)];
- const shape=R.map((t,i)=>i===0?[0,2,4][Math.floor(r()*3)]:0);for(let i=1;i<shape.length;i++)shape[i]=shape[i-1]+[-2,-1,-1,1,1,2][Math.floor(r()*6)];
- for(let b=0;b<4;b++){const rr=b===3?R2:R,ch=prog[b];rr.forEach((t,i)=>{let d=(b===1?shape[i%shape.length]+(i>2?1:0):shape[i%shape.length]);if(b===3)d=[4,3,2,0][Math.min(i,3)];
-   if(t%2===0){const c=[0,2,4,7,-3].map(x=>x+ch%7).sort((x,y)=>Math.abs(x-d)-Math.abs(y-d));d=c[0]}
-   const nx=i+1<rr.length?rr[i+1]:4;N.push([b*4+t,Math.min(nx-t,b===3&&i===rr.length-1?1.5:1)*.92,clamp(deg(d,key,minor,inst==='bell'||inst==='musicbox'?72:inst==='brass'||inst==='strings'||inst==='choir'?60:67-(67%12)+0),50,98),.66+(t%1===0?.12:0)+r()*.05]);
-   if(fast&&inst!=='choir'&&inst!=='strings'&&r()<.14&&nx-t>=.75)N.push([b*4+t+.5,.22,clamp(deg(d+1,key,minor,72),50,98),.45])})}
+ // a melody (1.7.2): a phrase. Bar 1 states a motif, bar 2 answers it, bar 3 brings the motif back over its chord, bar 4
+ // lands on a root. Mostly steps; a leap is filled by steps back; strong beats on chord tones; one contour for the phrase
+ const inst=g.mel[v%g.mel.length],fast=['Trap','Drill','Phonk','Rage','Jersey club'].includes(genre);
+ const RH=[[0,.75,1.5,2,2.75,3.5],[0,.5,1.5,2.5,3],[0,1,1.5,2.5,3,3.5],[0,.75,1.5,2.25,3],[0,.5,1,1.75,2.5,3.25],[.5,1,1.5,2.5,3]],pk=()=>RH[Math.floor(r()*RH.length)];
+ const A=pk(),B=pk(),C=A.filter(t=>t<2).concat([2.5]),OFF=[[0,2,3,0],[0,1,2,3],[3,2,1,0],[0,2,0,2],[0,2,3,0]][Math.floor(r()*5)];
+ const near=(d,ch)=>{let best=d,bd=99;for(const t of[ch,ch+2,ch+4])for(const o of[-7,0,7]){const x=t+o;if(x>=-2&&x<=13&&Math.abs(x-d)<bd){bd=Math.abs(x-d);best=x}}return best};
+ const line=(rh,d0,ch,target)=>{const out=[];let d=d0,ls=0;rh.forEach((t,k)=>{if(k){let s=[1,1,1,-1,-1,2,-2,3,-3,0][Math.floor(r()*10)];if(Math.abs(ls)>=3)s=-Math.sign(ls)*(r()<.7?1:2);
+   const left=rh.length-k;if(target!=null&&left<=2)s=Math.sign(target-d)*Math.min(Math.abs(target-d),left===1?4:2);d+=s;ls=s}if(t%1===0)d=near(d,ch);d=clamp(d,-2,13);out.push([t,d])});return out};
+ const d0=near(2+Math.floor(r()*3)+OFF[0],prog[0]),motif=line(A,d0,prog[0],null);
+ const bars=[motif,line(B,motif[motif.length-1][1]+OFF[1]-OFF[0],prog[1],near(d0+OFF[2],prog[2])),motif.map(([t,d])=>[t,t%1===0?near(d+OFF[2]-OFF[0],prog[2]):clamp(d+OFF[2]-OFF[0],-2,13)]),line(C,motif[0][1]+OFF[3]-OFF[0],prog[3],near(d0+OFF[3],prog[3]))];
+ {const end=bars[3],k=end.length-1,prev=k?end[k-1][1]:end[k][1],ch=prog[3],holds=[ch,ch+2,ch+4].some(x=>((x%7)+7)%7===0),goals=(holds?[0,7]:[ch,ch-7,ch+7]).filter(x=>x>=-2&&x<=13);
+  end[k][1]=goals.reduce((a,x)=>Math.abs(x-prev)<Math.abs(a-prev)?x:a,goals[0])}
+ const base=inst==='bell'||inst==='musicbox'?72:inst==='brass'||inst==='strings'||inst==='choir'?60:60;
+ bars.forEach((list,b)=>list.forEach(([t,d],i)=>{const nx=i+1<list.length?list[i+1][0]:4,last=b===3&&i===list.length-1;
+   N.push([b*4+t,Math.min(nx-t,last?1.5:1)*.92,clamp(deg(d,key,minor,base),50,98),.66+(t%1===0?.12:0)+(b===0&&i===0?.05:0)+r()*.05]);
+   if(fast&&inst!=='choir'&&inst!=='strings'&&r()<.14&&nx-t>=.75)N.push([b*4+t+.5,.22,clamp(deg(d+1,key,minor,base),50,98),.45])}));
  return{inst,span:16,notes:N,name:genre+' '+INSTS[inst][0].replace(/^(Rage|Phonk) /,'').toLowerCase()+' '+(v+1)}}
 const KINDS=['Drums','Hats','Bass','Chords','Melody'];
-const LIB=[];for(const g in GENRES)for(const k of KINDS){const n=k==='Drums'?GENRES[g].drums.length:k==='Hats'?1:k==='Bass'?2:k==='Chords'?2:3;for(let v=0;v<n;v++)LIB.push({g,k,v,name:makeLoop(g,k,v).name})}
+const LIB=[];for(const g in GENRES)for(const k of KINDS){const n=k==='Drums'?GENRES[g].drums.length:k==='Hats'?1:k==='Bass'?2:k==='Chords'?2:6;for(let v=0;v<n;v++)LIB.push({g,k,v,name:makeLoop(g,k,v).name})}
 
 // a finished beat of a genre, laid out as a song
 let uid=1;const nid=p=>p+(uid++).toString(36)+Math.random().toString(36).slice(2,6);

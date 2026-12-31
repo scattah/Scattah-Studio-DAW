@@ -500,6 +500,11 @@ nav .links a.btn{min-height:44px;padding:0 20px;border-radius:999px;color:#fffff
 <section id="melody">
   <div class="head"><h2 class="anton">Free loop<br>generator</h2><p>Trap and rap first, plus R&amp;B, afro, house, EDM and more: 29 styles. Sk@H writes the melody, chords, 808, drums and sample chops in key. Re-roll any part, then download the loop as a WAV, a MIDI or a ZIP of stems. Free, no sign-up, royalty-free, made right in your browser.</p></div>
   <div class="mg" id="mg">
+    <form class="lg-ask" id="lgask" autocomplete="off">
+      <input id="lgaskq" type="text" maxlength="160" placeholder="Make any melody: e.g. sad piano melody in A minor, slow and rising" aria-label="Describe the melody you want">
+      <button class="btn" type="submit">Make it</button>
+      <small id="lgasked"></small>
+    </form>
     <div class="lg-genres" id="lggenres"></div>
     <div class="mg-top">
       <label>Key<select id="lgkey"></select></label>
@@ -517,6 +522,7 @@ nav .links a.btn{min-height:44px;padding:0 20px;border-radius:999px;color:#fffff
     <div class="mg-chord" id="lgprog"></div>
     <div class="mg-bar">
       <button class="btn" id="lggen">Generate</button>
+      <button class="btn ghost" id="lgnewmel" title="A new melody over the same chords, drums and 808">New melody</button>
       <button class="btn ghost" id="lgplay">Play</button>
       <button class="btn ghost" id="lgwav">Download WAV</button>
       <button class="btn ghost" id="lgmidi">Download MIDI</button>
@@ -527,6 +533,10 @@ nav .links a.btn{min-height:44px;padding:0 20px;border-radius:999px;color:#fffff
 </section>
 
 <style>
+.lg-ask{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 14px}
+.lg-ask input{flex:1 1 320px;min-width:0;padding:12px 14px;border-radius:12px;border:1px solid #4b3755;background:#160f1a;color:#fff;font:500 15px Saira,sans-serif}
+.lg-ask input:focus{outline:2px solid #ff5c3a;outline-offset:1px}
+.lg-ask small{flex-basis:100%;color:#cdb9d2;font:500 13px 'JetBrains Mono',monospace;min-height:1em}
 .pl{position:relative;isolation:isolate;overflow:hidden;border-top:1px solid #4b3755}
 .pl::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#1a0f1ed9,#1a0f1ea6 40%,#1a0f1ea6 70%,#1a0f1ee6)}
 .tbar{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:14px max(2vw,16px);background:#2d2034f2;border-bottom:1px solid #4b3755}
@@ -828,26 +838,66 @@ function compose(p) {
       }
     }
   } else {
-    const motifCell = pickR(Rm, cells), answerCell = pickR(Rm, cells);
-    const deg0 = 3 + Math.floor(Rm() * 3), motif = [];
-    { let d = deg0; for (let i = 0; i < 16; i++) if (motifCell[i] === "x") { d += pickR(Rm, [-2,-1,-1,0,1,1,2,3,-3]); d = Math.max(0, Math.min(deg + 5, d)); motif.push([i, d]); } }
+    // 1.7.2: a phrase, not a random walk. Bar 1 states a motif, bar 2 answers it, bar 3 brings the motif back over its
+    // chord, bar 4 lands (a cadence on the chord's root). The line moves mostly by step; after a leap it steps back the
+    // other way; strong beats sit on chord tones; the whole phrase follows a contour (arch, rise, fall or wave). In 8 bars
+    // the second phrase repeats the first with a new answer and ends home on the key's root.
+    const contour = p.shape || pickR(Rm, ["arch", "arch", "rise", "fall", "wave"]);
+    const OFF = { arch:[0,2,3,0], rise:[0,1,2,3], fall:[3,2,1,0], wave:[0,2,0,2] }[contour] || [0,2,3,0];
+    const lo = -2, hi = deg + 6;
+    const near = (d, cd) => { let best = cd, bd = 99; for (const t of [cd, cd + 2, cd + 4]) for (const o of [-deg, 0, deg]) { const x = t + o; if (x >= lo && x <= hi && Math.abs(x - d) < bd) { bd = Math.abs(x - d); best = x; } } return best; };
+    const thin = cell => { // the cadence's rhythm: the motif's first half, then one long note
+      const c = cell.split(""); let lastX = -1; for (let i = 0; i < 16; i++) { if (i >= 8) c[i] = c[i] === "x" && lastX < 0 ? "x" : "="; if (c[i] === "x") lastX = i; }
+      if (c.indexOf("x", 8) < 0) { c[8] = "x"; } return c.join("").replace(/-(?=[^x]*$)/g, "="); };
+    const line = (cell, startD, cd, target, R) => {
+      const idx = []; for (let i = 0; i < 16; i++) if (cell[i] === "x") idx.push(i);
+      const out = []; let d = startD, lastStep = 0, same = 0;
+      idx.forEach((i, k) => {
+        if (k > 0) {
+          let step = pickR(R, p.smooth ? [1,1,1,-1,-1,-1,2,-2,0] : [1,1,1,-1,-1,2,-2,3,-3,0]);
+          if (Math.abs(lastStep) >= 3) step = -Math.sign(lastStep) * pickR(R, [1, 1, 2]);          // a leap is filled by steps back
+          const left = idx.length - k;
+          if (target != null && left <= 2) step = Math.sign(target - d) * Math.min(Math.abs(target - d), left === 1 ? 4 : 2);
+          d += step; lastStep = step;
+        }
+        if (i % 4 === 0) d = near(d, cd);                                                         // strong beats on chord tones
+        d = Math.max(lo, Math.min(hi, d));
+        if (out.length && out[out.length - 1][1] === d) { if (++same >= 2) { d += d < hi - 1 ? 1 : -1; same = 0; } } else same = 0;
+        out.push([i, d]);
+      });
+      return out;
+    };
+    const motifCell = p.cell || pickR(Rm, cells), answerCell = pickR(Rm, cells.filter(c => c !== motifCell).concat([motifCell])), endCell = thin(motifCell);
+    const deg0 = near(2 + Math.floor(Rm() * 3) + OFF[0], chords[0]);
+    const motif = line(motifCell, deg0, chords[0], null, Rm);
+    let answers = [];
     for (let b = 0; b < bars; b++) {
-      const cd = chords[b], cell = b % 2 === 0 ? motifCell : answerCell;
-      let list;
-      if (b % 4 === 0 || b % 4 === 2) list = motif.map(([i, d]) => [i, d + (b % 4 === 2 ? cd - chords[0] : 0)]);
-      else { list = []; let d = motif.length ? motif[motif.length - 1][1] : deg0;
-        for (let i = 0; i < 16; i++) if (cell[i] === "x") { d += pickR(Rm, [-1,-1,1,1,2,-2,0]); d = Math.max(0, Math.min(deg + 5, d)); list.push([i, d]); } }
+      const cd = chords[b], pos = bars >= 4 ? b % 4 : (b === bars - 1 && bars > 1 ? 3 : b % 2 ? 1 : 0), half = Math.floor(b / 4);
+      let list, cell;
+      if (pos === 0) { cell = motifCell; list = motif.map(([i, d]) => [i, i % 4 === 0 ? near(d + (OFF[0] - OFF[0]), cd) : d]); }
+      else if (pos === 1) { cell = answerCell;
+        if (!answers[half]) { const R = half ? mk(seeds.mel + 77) : Rm; answers[half] = line(answerCell, motif[motif.length - 1][1] + (OFF[1] - OFF[0]), cd, near(deg0 + OFF[2], chords[Math.min(b + 1, bars - 1)]), R); }
+        list = answers[half].map(([i, d]) => [i, i % 4 === 0 ? near(d, cd) : d]); }
+      else if (pos === 2) { cell = motifCell; const sh = OFF[2] - OFF[0];
+        list = motif.map(([i, d]) => [i, i % 4 === 0 ? near(d + sh, cd) : Math.max(lo, Math.min(hi, d + sh))]);
+        if (half && list.length > 2) { const R = mk(seeds.mel + 131); list[list.length - 1][1] = near(list[list.length - 1][1] + pickR(R, [-2, 2, 4]), cd); } }
+      else { cell = endCell; const last = b === bars - 1, home = last ? (Math.abs(0 - deg0) <= Math.abs(deg - deg0) ? 0 : deg) : near(deg0 + OFF[3], cd);
+        list = line(endCell, motif[0][1] + (OFF[3] - OFF[0]), cd, home, mk(seeds.mel + 211 + b));
+        // the phrase lands: on the key's root when the chord holds it (the last bar), else on the chord's own root
+        if (list.length) { const k = list.length - 1, prev = k ? list[k - 1][1] : list[k][1];
+          const holdsRoot = [cd, cd + 2, cd + 4].some(t => ((t % deg) + deg) % deg === 0);
+          const goals = (last && holdsRoot ? [0, deg] : [cd, cd - deg, cd + deg]).filter(x => x >= lo && x <= hi);
+          list[k][1] = goals.reduce((a, x) => Math.abs(x - prev) < Math.abs(a - prev) ? x : a, goals[0] ?? list[k][1]); } }
       // density: fewer notes when it's low, pickups when it's high
-      if (dens <= 2) list = list.filter(([i]) => i % 4 === 0 || Rm() > (3 - dens) * 0.3);
-      if (dens >= 4) { const extra = []; list.forEach(([i, d]) => { if (i % 4 === 0 && i > 0 && Rm() < (dens - 3) * 0.3 && !list.some(([j]) => j === i - 1)) extra.push([i - 1, d + 1]); }); list = list.concat(extra).sort((a, b2) => a[0] - b2[0]); }
-      const tones = [cd, cd + 2, cd + 4];
-      list = list.map(([i, d]) => i % 4 === 0 ? [i, tones.flatMap(t => [t, t + deg]).reduce((a, t) => Math.abs(t - d) < Math.abs(a - d) ? t : a, tones[0])] : [i, d]);
-      if (b === bars - 1 && list.length) list[list.length - 1][1] = tones[0] + (list[list.length - 1][1] > deg ? deg : 0);
+      if (dens <= 2) list = list.filter(([i], k) => k === list.length - 1 || i % 4 === 0 || Rm() > (3 - dens) * 0.3);
+      if (dens >= 4) { const extra = []; list.forEach(([i, d]) => { if (i % 4 === 0 && i > 0 && Rm() < (dens - 3) * 0.3 && !list.some(([j]) => j === i - 1)) extra.push([i - 1, d + 1]); }); list = list.concat(extra).sort((x, y) => x[0] - y[0]); }
       list.forEach(([i, d], k) => {
         let len = 1, j = i + 1; while (j < 16 && cell[j] === "=") { len++; j++; }
         const next = list[k + 1] ? list[k + 1][0] : 16;
         if (len === 1) len = Math.max(1, Math.min(next - i, G.style === "long" ? 8 : 2));
-        notes.push({ t: b * 16 + i, len, m: at(melBase, d), v: i % 4 === 0 ? 0.95 : 0.75 });
+        if (pos === 3 && k === list.length - 1) len = Math.max(len, Math.min(16 - i, 8));               // the cadence rings
+        const arc = 0.06 * Math.sin(Math.PI * (b % 4 + i / 16) / 4);
+        notes.push({ t: b * 16 + i, len, m: at(melBase, d), v: Math.min(1, (i % 4 === 0 ? 0.88 : 0.7) + arc + (pos === 0 && k === 0 ? 0.06 : 0)) });
       });
     }
   }
@@ -1226,7 +1276,7 @@ $("lggenres").innerHTML = GROUPS.map((gn, gi) => `<div class="lg-grp"><b>${gn}</
 $("lglayers").innerHTML = LAYERS.map(([id, n]) => `<div class="lyr on" data-l="${id}"><button class="tg" title="Turn the ${n.toLowerCase()} on or off">${n}</button><button class="re" title="New ${n.toLowerCase()}" aria-label="New ${n.toLowerCase()}">&#x21bb;</button></div>`).join("");
 
 // --- state ---------------------------------------------------------------------------------------------------------
-let G = GENRES[0], song = null, keyPicked = false;
+let G = GENRES[0], song = null, keyPicked = false, melShape = null, melSmooth = false;
 const layerOn = { mel:true, chd:true, bass:true, drums:true, samp:false };
 const seeds = { mel:1, chd:2, bass:3, drums:4, samp:5 };
 let master = 9 + (Date.now() % 100000);
@@ -1255,7 +1305,7 @@ function showLayers() {
 
 // --- writing the loop -------------------------------------------------------------------------------------------------
 function generate() {
-  song = compose({ G, key: +$("lgkey").value, scName: $("lgscale").value, bars: +$("lgbars").value, dens: +$("lgdens").value, seeds,
+  song = compose({ G, key: +$("lgkey").value, scName: $("lgscale").value, bars: +$("lgbars").value, dens: +$("lgdens").value, seeds, shape: melShape, smooth: melSmooth,
     mel: $("lgmel").value, chd: $("lgchd").value, bass: $("lgbass").value, bpm: +$("lgbpm").value, swing: +$("lgswing").value / 100 });
   $("lgprog").innerHTML = song.chords.map((c, b) => `<span data-b="${b}">${chordName(song, c)}</span>`).join("");
   $("lginfo").textContent = `${G.n} · ${keyName(song)} ${SCALE_NAMES[song.scName].toLowerCase()} · ${song.bpm} BPM · ${song.bars} bars`;
@@ -1319,6 +1369,60 @@ function stop() { playing = false; clearInterval(loopTimer); cancelAnimationFram
 
 // --- controls --------------------------------------------------------------------------------------------------------
 $("lgplay").addEventListener("click", () => playing ? stop() : start());
+// 1.7.2: "make any melody": the words choose the style, mood, key, tempo, sound, how busy and which way the line goes;
+// the melody itself is always written new (nothing is copied from a song)
+function ask(text) {
+  const t = " " + text.toLowerCase().replace(/[^a-z0-9#♯♭ ]+/g, " ") + " ", has = w => t.includes(" " + w + " "), said = [];
+  const any = ws => ws.some(has);
+  // the style: a genre's name, or a word for it
+  const ALIAS = { trap:"trap", "dark trap":"dark", drill:"ukdrill", "uk drill":"ukdrill", "ny drill":"nydrill", rage:"rage", plugg:"plugg", pluggnb:"pluggnb", jersey:"jersey",
+    phonk:"phonk", "boom bap":"boombap", boombap:"boombap", lofi:"lofi", "lo fi":"lofi", chill:"lofi", "west coast":"west", toronto:"toronto", hyperpop:"hyper", cloud:"cloud",
+    rnb:"rnb", "r b":"rnb", soul:"rnb", afro:"afro", afrobeats:"afro", amapiano:"amapiano", dancehall:"dancehall", reggaeton:"reggaeton", house:"house", "deep house":"deep",
+    "tech house":"tech", edm:"edm", festival:"edm", "future bass":"future", dubstep:"dubstep", dnb:"dnb", "drum and bass":"dnb", pop:"pop", melodic:"melodic" };
+  let gid = null; for (const [w, id] of Object.entries(ALIAS).sort((a, b) => b[0].length - a[0].length)) if (t.includes(" " + w + " ")) { gid = id; break; }
+  const sad = any(["sad","dark","emotional","pain","moody","lonely","cold","eerie","scary","evil","sinister","melancholy","hurt"]);
+  const happy = any(["happy","bright","uplifting","summer","sunny","joyful","fun","hopeful","cheerful","feel good"]);
+  const dreamy = any(["dreamy","dream","floaty","spacey","ethereal","heavenly","ambient"]);
+  if (!gid) gid = sad ? "dark" : happy ? "pop" : dreamy ? "cloud" : G.id;
+  setGenre(gid, false); said.push(G.n);
+  // the scale and key
+  const k = t.match(/ ([a-g])( ?(#|♯|sharp|b|♭|flat))? ?(minor|min|major|maj|m)? /);
+  if (k && (k[4] || k[2] || has("key") || / in [a-g]/.test(t))) {
+    let n = { c:0, d:2, e:4, f:5, g:7, a:9, b:11 }[k[1]];
+    if (k[3] && /#|♯|sharp/.test(k[3])) n++; if (k[3] && /^(b|♭|flat)$/.test(k[3])) n--;
+    $("lgkey").value = (n + 12) % 12; keyPicked = true;
+    if (k[4]) $("lgscale").value = /^(minor|min|m)$/.test(k[4]) ? (G.sc.includes("harmonic") && sad ? "harmonic" : "minor") : "major";
+  }
+  if (!k || !k[4]) { if (sad) $("lgscale").value = G.sc.find(x => ["minor","harmonic","phrygian"].includes(x)) || "minor";
+    else if (happy) $("lgscale").value = G.sc.find(x => ["major","lydian","mixolydian"].includes(x)) || "major";
+    else if (dreamy) $("lgscale").value = G.sc.find(x => ["dorian","lydian"].includes(x)) || "dorian"; }
+  said.push($("lgkey").selectedOptions[0].text + " " + SCALE_NAMES[$("lgscale").value].toLowerCase());
+  // the sound
+  const SOUND = { bell:"bell", bells:"bell", piano:"piano", rhodes:"rhodes", keys:"keys", pluck:"pluck", guitar:"guitar", "music box":"musicbox", marimba:"marimba", flute:"flute",
+    whistle:"whistle", sarangi:"sarangi", strings:"strings", violin:"strings", choir:"choir", vocal:"vox", vox:"vox", lead:"lead", synth:"lead", supersaw:"supersaw", cowbell:"cowbell", organ:"organ" };
+  for (const [w, id] of Object.entries(SOUND).sort((a, b) => b[0].length - a[0].length)) if (t.includes(" " + w + " ")) { $("lgmel").value = id; break; }
+  said.push($("lgmel").selectedOptions[0].text);
+  // tempo, length, how busy
+  const bpm = t.match(/ (\d{2,3}) ?bpm /);
+  if (bpm) $("lgbpm").value = Math.max(60, Math.min(180, +bpm[1]));
+  else if (any(["slow","slower","calm","relaxed"])) $("lgbpm").value = Math.max(60, Math.round(G.bpm[0] * (G.bpm[0] > 120 ? 0.5 : 0.85)));
+  else if (any(["fast","faster","hype","energetic","aggressive"])) $("lgbpm").value = Math.min(180, G.bpm[1] + 4);
+  $("lgbpmv").textContent = $("lgbpm").value; said.push($("lgbpm").value + " BPM");
+  const bars = t.match(/ (4|8) ?bars? /); if (bars) $("lgbars").value = bars[1];
+  if (any(["simple","sparse","minimal","slow"])) $("lgdens").value = 2; else if (any(["busy","fast","rolling","bouncy","crazy","complex"])) $("lgdens").value = any(["crazy"]) ? 5 : 4; else $("lgdens").value = 3;
+  // the line's direction and feel
+  melShape = any(["rising","rise","uplifting","climbing","ascending","building"]) ? "rise" : any(["falling","descending","fall","sinking"]) ? "fall"
+           : any(["bouncy","bounce","wavy","catchy"]) ? "wave" : any(["hook","anthem","big"]) ? "arch" : null;
+  melSmooth = any(["smooth","soft","gentle","calm","flowing","legato"]);
+  if (melShape) said.push(melShape === "rise" ? "rising" : melShape === "fall" ? "falling" : melShape === "wave" ? "bouncy" : "a big hook");
+  // "melody only": the other parts off
+  if (any(["only","alone","solo"]) && has("melody")) { layerOn.chd = layerOn.bass = layerOn.drums = layerOn.samp = false; layerOn.mel = true; said.push("melody only"); }
+  showLayers(); newSeeds(); generate();
+  $("lgasked").textContent = "Made: " + said.join(" · ") + ". An original melody; press New melody for another take.";
+  if (!playing) start();
+}
+$("lgask").addEventListener("submit", e => { e.preventDefault(); const q = $("lgaskq").value.trim(); if (q) ask(q); });
+$("lgnewmel").addEventListener("click", () => { seeds.mel = roll(); generate(); if (!playing) start(); });
 $("lggen").addEventListener("click", () => { newSeeds(); if (!keyPicked) $("lgkey").value = pickR(R0, [0,1,2,3,4,5,6,7,8,9,10,11]); generate(); if (!playing) start(); });
 $("lggenres").addEventListener("click", e => { const b = e.target.closest("button[data-g]"); if (b) { setGenre(b.dataset.g); if (!playing) start(); } });
 $("lglayers").addEventListener("click", e => { const d = e.target.closest(".lyr"); if (!d) return; const id = d.dataset.l;
