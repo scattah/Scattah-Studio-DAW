@@ -128,6 +128,8 @@ inline juce::Colour moodColour (juce::Colour c)
         const auto shifted = std::fmod (h - 0.55f + 1.0f, 1.0f); // blue stays near blue, the rest fans out towards purple
         return juce::Colour::fromHSV (0.56f + 0.22f * shifted, 1.0f, 1.0f, c.getFloatAlpha()); // full neon: every colour at its most vivid
     }
+    if (h >= 0.92f || h <= 0.02f) // reds stay crimson
+        return juce::Colour::fromHSV (0.975f, 1.0f, 1.0f, c.getFloatAlpha());
     const auto hue = std::fmod (-0.02f + 0.38f * std::fmod (h * 2.0f, 1.0f) + 1.0f, 1.0f); // twice round the band, so neighbouring colours
     // stay apart: crimson, orange, yellow, green
     return juce::Colour::fromHSV (hue, 1.0f, 1.0f, c.getFloatAlpha()); // full colour, never muddy

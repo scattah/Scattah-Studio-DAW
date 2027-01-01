@@ -19746,8 +19746,9 @@ void PatternPicker::paint (juce::Graphics& g)
             if (flClipLook() && ! theme::soft()) // round 190ig (FM-S2 picker, FL): the row filled with its own colour, brightness 0.42-0.58 (round 190qw: the Soft look keeps the tint)
             {
                 const auto own = row.kind == ClipKind::audio && row.index < (int) song.channels.size() ? flHeaderFill (song.channels[(std::size_t) row.index].colour)
-                                                                                                     : row.colour;
-                fill = own.withBrightness (juce::jlimit (0.42f, 0.58f, own.getBrightness()) + (current ? 0.08f : 0.0f));
+                                                                                                     : theme::moodColour (row.colour);
+                fill = theme::colourMood != theme::ColourMood::none ? own.withMultipliedBrightness (current ? 1.0f : 0.9f) // (1.7.5: the mood's full colours)
+                                                                    : own.withBrightness (juce::jlimit (0.42f, 0.58f, own.getBrightness()) + (current ? 0.08f : 0.0f));
             }
             if (i == hoverRow && ! current)
                 fill = fill.interpolatedWith (colour::bg5, 0.35f);
