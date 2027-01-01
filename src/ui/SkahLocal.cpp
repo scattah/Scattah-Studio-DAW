@@ -725,6 +725,52 @@ juce::String normalise (const juce::String& text)
 
 bool has (const juce::String& n, const juce::String& phrase) { return n.contains (" " + phrase + " "); }
 
+// 1.7.4: the asking around a request ("can you", "please", "hey sk@h") is dropped, so the request itself is read
+juce::String stripAsk (juce::String n)
+{
+    static const char* leads[] = { "hey skah", "hey sk h", "yo skah", "skah", "sk h", "hey", "yo", "ok", "okay", "please", "pls", "plz", "can you", "could you", "would you",
+                                   "can u", "will you", "i want you to", "i need you to", "i want to", "i wanna", "i need to", "lets", "let s", "go ahead and", "now", "just", "quickly", "and" };
+    for (bool again = true; again;)
+    {
+        again = false;
+        for (auto l : leads)
+            if (n.startsWith (" " + juce::String (l) + " ") && n.length() > (int) std::strlen (l) + 3)
+            {
+                n = n.substring ((int) std::strlen (l) + 1);
+                again = true;
+            }
+    }
+    for (auto tail : { " please ", " pls ", " for me ", " thanks ", " thank you " })
+        if (n.endsWith (tail) && n.length() > (int) std::strlen (tail) + 2) n = n.dropLastCharacters ((int) std::strlen (tail) - 1);
+    return n;
+}
+
+// 1.7.4: several requests in one message ("mute the hats, then open the mixer and add reverb to the keys"): split where a
+// new request starts (after "then", ";", ", then", or "and" followed by a command word); one clause: nothing to split
+juce::StringArray splitRequests (const juce::String& message)
+{
+    static const char* starts[] = { "open", "close", "show", "hide", "mute", "unmute", "solo", "unsolo", "add", "put", "remove", "delete", "turn", "set", "make", "save",
+                                    "export", "render", "bounce", "play", "stop", "pause", "undo", "redo", "master", "mix", "load", "zoom", "rename", "record", "arm",
+                                    "transpose", "change", "swap", "raise", "lower", "bring", "pan", "duplicate", "copy", "clear", "toggle", "enable", "disable", "switch",
+                                    "go", "start", "loop", "quantize", "quantise", "humanize", "humanise", "double", "halve", "speed", "slow", "give", "write" };
+    auto t = " " + message.trim() + " ";
+    for (auto sep : { " and then ", ", then ", "; ", " then ", " after that ", " afterwards " })
+        t = t.replace (sep, " \x1f ", true);
+    // "and" / "," begin a new request only before a plain DAW command (not "make", "give", "write"...: "make a beat and make
+    // it dark" is one request)
+    static const char* andStarts[] = { "open", "close", "show", "hide", "mute", "unmute", "solo", "unsolo", "add", "put", "remove", "turn", "set", "save", "export",
+                                       "play", "stop", "undo", "redo", "master", "load", "zoom", "rename", "record", "pan", "raise", "lower", "bring", "transpose",
+                                       "quantize", "quantise", "toggle", "enable", "disable" };
+    for (auto joint : { " and ", ", " })
+        for (auto w : andStarts)
+            t = t.replace (juce::String (joint) + w + " ", juce::String (" \x1f ") + w + " ", true);
+    juce::StringArray out;
+    out.addTokens (t, "\x1f", "");
+    out.trim();
+    out.removeEmptyStrings();
+    return out;
+}
+
 bool hasAny (const juce::String& n, std::initializer_list<const char*> phrases)
 {
     for (auto p : phrases)
@@ -1628,7 +1674,18 @@ static int tokensOf (const juce::String& n) { juce::StringArray t; t.addTokens (
 void LocalBrain::handle (const juce::String& message)
 {
     auto& m = *mem;
-    const auto n = normalise (message);
+    // 1.7.4: several requests in one message: each on its own, in order (not inside a clause already split, nor while a
+    // question is waiting for its answer)
+    static int splitDepth = 0;
+    if (splitDepth == 0 && ! m.pending && ! m.songChoice)
+        if (const auto parts = splitRequests (message); parts.size() >= 2 && parts.size() <= 8)
+        {
+            ++splitDepth;
+            for (const auto& part : parts) handle (part);
+            --splitDepth;
+            return;
+        }
+    const auto n = stripAsk (normalise (message));
     planThisTurn = false;
     wildThisTurn = hasAny (n, { "wild", "wilder", "wild mode", "experimental", "weird", "crazy", "go crazy", "unpredictable" });
     midiOnlyThisTurn = hasAny (n, { "midi beat", "midi", "quick beat", "instant", "instantly", "with your instruments", "with the instruments", "no ai", "editable beat",
@@ -3051,7 +3108,15 @@ juce::String LocalBrain::lesson() const
 
 bool LocalBrain::runAppAction (const juce::String& n)
 {
-    static const char* verbs[] = { "open", "show", "hide", "close the", "toggle", "turn on", "turn off", "enable", "disable", "switch to", "go to", "bring up", "start the", "stop the" };
+    static const char* verbs[] = { "open", "show", "hide", "close the", "toggle", "turn on", "turn off", "enable", "disable", "switch to", "go to", "bring up", "start the", "stop the",
+                                   "pull up", "take me to", "view", "display", "focus", "maximize", "maximise", "minimize", "minimise", "detach", "dock", "jump to" };
+    // 1.7.4: commands that are their own words ("save", "export as mp3", "undo", "zoom in", "metronome on") go in whole
+    static const char* whole[] = { "save", "export", "render", "bounce", "undo", "redo", "zoom", "record", "metronome", "tap tempo", "snap", "loop", "import", "duplicate",
+                                   "rename", "select all", "deselect", "full screen", "fullscreen", "new pattern", "clone", "quantize", "quantise", "split", "glue", "reverse",
+                                   "normalize", "normalise", "fade", "freeze", "consolidate", "arm", "count in", "count-in", "cut", "copy", "paste", "nudge", "center", "centre",
+                                   "fit", "reset", "check for updates", "keyboard shortcuts", "shortcuts", "about", "help", "tutorial", "preferences", "settings", "audio settings",
+                                   "midi settings", "theme", "night mode", "dark mode", "light mode", "performance mode", "cpu", "tempo", "time signature", "piano roll", "mixer",
+                                   "playlist", "channel rack", "browser", "step sequencer", "plugin picker", "command palette" };
     juce::String rest;
     for (auto v : verbs)
         if (n.startsWith (" " + juce::String (v) + " "))
@@ -3059,9 +3124,12 @@ bool LocalBrain::runAppAction (const juce::String& n)
             rest = n.substring ((int) juce::String (v).length() + 2).trim();
             break;
         }
+    if (rest.isEmpty() && n.trim().length() <= 48)
+        for (auto w : whole)
+            if (n.startsWith (" " + juce::String (w) + " ")) { rest = n.trim(); break; }
     for (auto lead : { "the ", "my ", "a " })
         if (rest.startsWith (lead)) rest = rest.substring ((int) std::strlen (lead));
-    if (rest.isEmpty() || rest.length() > 40) return false;
+    if (rest.isEmpty() || rest.length() > 48) return false;
     const auto found = tool ("find_action", obj ({ { "query", rest } }));
     const auto* list = found["actions"].getArray();
     if (list == nullptr || list->isEmpty()) return false;
@@ -3069,6 +3137,20 @@ bool LocalBrain::runAppAction (const juce::String& n)
     for (const auto& a : *list)
         if (! a.hasProperty ("available_now")) { pick = a; break; }
     if (pick.isVoid()) pick = (*list)[0];
+    {
+        // 1.7.4: only a match that shares a real word with the request (so "zoom the kick" doesn't run something unrelated)
+        static const char* filler[] = { "the", "a", "an", "my", "to", "on", "off", "in", "out", "of", "for", "it", "this", "that", "all", "and", "as", "up", "down", "with", "window", "panel", "view" };
+        const auto label = " " + normalise (pick["name"].toString() + " " + pick["where"].toString() + " " + pick["keys"].toString()).trim() + " ";
+        juce::StringArray words; words.addTokens (rest, " ", ""); words.removeEmptyStrings();
+        auto shared = 0, meaningful = 0;
+        for (const auto& w : words)
+        {
+            if (std::any_of (std::begin (filler), std::end (filler), [&] (const char* f) { return w == f; })) continue;
+            ++meaningful;
+            if (label.contains (" " + w + " ") || (w.length() >= 4 && label.contains (" " + w.substring (0, w.length() - 1)))) ++shared;
+        }
+        if (meaningful > 0 && shared == 0) return false;
+    }
     const auto r = tool ("run_action", obj ({ { "id", pick["id"] } }));
     const auto where = pick["where"].toString(), keys = pick["keys"].toString();
     if (r.hasProperty ("error"))

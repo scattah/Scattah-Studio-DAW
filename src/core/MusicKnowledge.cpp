@@ -273,6 +273,7 @@ const std::vector<Genre>& genres()
         { "altrock", "Alt / pop-punk revival", { "rock", "pop punk", "punk", "emo", "alt rock", "grunge" }, 140, 180, "driving", "live drums", "bass guitar",
           "power chords", "distorted guitars", "sung or shouted", "loud guitars", "verse, chorus", "Olivia Rodrigo, Machine Gun Kelly",
           "rock and metal revival among young producers in 2026", "pop punk, distorted guitars, live drums, energetic", "pop" },
+#include "core/GenreCatalog.inc" // (1.7.4: more genres)
     };
     return list;
 }
@@ -357,6 +358,7 @@ const std::vector<Artist>& artists()
 #define SCATTAH_ARTISTS
 #include "core/ArtistCatalog.inc"
 #undef SCATTAH_ARTISTS
+#include "core/ArtistCatalog2.inc" // (1.7.4: more artists)
     };
     return list;
 }

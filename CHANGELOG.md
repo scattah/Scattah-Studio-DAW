@@ -3,6 +3,20 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [Releases page](https://github.com/scattah/Scattah-Studio-DAW/releases).
 
+## Scattah Studio 1.7.4
+
+- **Sk@H runs the whole DAW, instantly and offline.** Any menu item, switch, window or setting by name: "save", "export it
+  as mp3", "zoom in", "metronome on", "pull up the mixer", "undo". Before, only messages starting with "open", "show",
+  "turn on" and a few other words reached the app's actions. A match must share a real word with what was asked, so a
+  wrong guess doesn't run.
+- **Several requests in one message**, done in order: "mute the hats, then open the mixer and add reverb to the keys".
+- **Ask it any way:** "can you", "please", "hey Sk@H", "I want to" and "for me" are understood around a request.
+- **24 more genres** with how each is built (tempo, feel, drums, bass, chords, sounds, vocals, mix, arrangement):
+  techno, trance, dubstep, future bass, EDM, UK garage, grime, synthwave, rock, indie, metal, jazz, funk and disco,
+  reggae, latin (bachata, salsa, cumbia), baile funk, emo rap, Memphis, gqom, highlife, J-pop and city pop, cinematic,
+  ambient, country, hardstyle.
+- **63 more artists** in Sk@H's notes: how their records are produced, never their melodies or words.
+
 ## Scattah Studio 1.7.3
 
 - **Sk@H's liquid glass listens.** The glass bar is more see-through, and it reacts to what is playing: its rim brightens
