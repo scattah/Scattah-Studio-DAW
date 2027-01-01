@@ -628,10 +628,11 @@ juce::Colour vivid (int index)
 
 void drawRainbowRim (juce::Graphics& g, juce::Rectangle<float> r, float radiusPx, float alpha, float thickness)
 {
-    juce::ColourGradient rim (juce::Colour (0xff19d8ff).withAlpha (alpha), r.getX(), r.getY(), juce::Colour (0xffffc93c).withAlpha (alpha), r.getRight(), r.getBottom(), false);
-    rim.addColour (0.3, juce::Colour (0xff7a5cff).withAlpha (alpha));
-    rim.addColour (0.55, juce::Colour (0xffff3cc0).withAlpha (alpha));
-    rim.addColour (0.8, juce::Colour (0xffff4a3d).withAlpha (alpha));
+    // 1.7.3: frosted glass, not a rainbow: white light from the top left, fading along the sides, a softer cool light
+    // coming back at the bottom right (the name stays so every caller gets the new rim)
+    juce::ColourGradient rim (juce::Colours::white.withAlpha (0.62f * alpha), r.getX(), r.getY(), juce::Colour (0xffcfe6ff).withAlpha (0.30f * alpha), r.getRight(), r.getBottom(), false);
+    rim.addColour (0.35, juce::Colours::white.withAlpha (0.14f * alpha));
+    rim.addColour (0.7, juce::Colour (0xffdfeeff).withAlpha (0.10f * alpha));
     g.setGradientFill (rim);
     g.drawRoundedRectangle (r.reduced (thickness * 0.5f), radiusPx, thickness);
 }
@@ -640,8 +641,17 @@ void drawLiquidPlate (juce::Graphics& g, juce::Rectangle<float> r, float radiusP
 {
     if (r.isEmpty()) return;
     const auto fill = [&] (juce::Rectangle<float> a, float corner) { square ? g.fillRect (a) : g.fillRoundedRectangle (a, corner); };
-    const auto deep = c.withMultipliedBrightness (bright ? 0.62f : 0.40f), pool = c.withMultipliedBrightness (bright ? 1.0f : 0.80f);
-    juce::ColourGradient body (c.withMultipliedBrightness (bright ? 0.86f : 0.60f), r.getCentreX(), r.getY(), pool, r.getCentreX(), r.getBottom(), false);
+    // 1.7.3: saturated neon with a faint glow (was: darker, more muted colours)
+    c = c.withMultipliedSaturation (1.3f).withMultipliedBrightness (1.08f);
+    if (! square && r.getHeight() >= 10.0f)
+        for (int i = 2; i >= 1; --i)
+        {
+            const auto grow = (float) i * 1.4f;
+            g.setColour (c.withAlpha ((bright ? 0.10f : 0.06f) * (float) (3 - i)));
+            g.fillRoundedRectangle (r.expanded (grow), radiusPx + grow);
+        }
+    const auto deep = c.withMultipliedBrightness (bright ? 0.70f : 0.50f), pool = c.withMultipliedBrightness (bright ? 1.0f : 0.90f);
+    juce::ColourGradient body (c.withMultipliedBrightness (bright ? 0.92f : 0.70f), r.getCentreX(), r.getY(), pool, r.getCentreX(), r.getBottom(), false);
     body.addColour (0.42, deep);
     g.setGradientFill (body);
     fill (r, radiusPx);
@@ -649,7 +659,7 @@ void drawLiquidPlate (juce::Graphics& g, juce::Rectangle<float> r, float radiusP
     const auto shine = r.withHeight (r.getHeight() * 0.44f).reduced (square ? 0.0f : 1.5f, 1.0f);
     g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (bright ? 0.50f : 0.34f), r.getCentreX(), shine.getY(), juce::Colours::white.withAlpha (0.05f), r.getCentreX(), shine.getBottom(), false));
     fill (shine, juce::jmax (0.0f, radiusPx - 1.0f));
-    g.setColour (c.interpolatedWith (juce::Colours::white, 0.35f).withAlpha (bright ? 1.0f : 0.75f));
+    g.setColour (c.interpolatedWith (juce::Colours::white, 0.22f).withAlpha (bright ? 1.0f : 0.8f));
     square ? g.drawRect (r, 1.0f) : g.drawRoundedRectangle (r.reduced (0.5f), radiusPx, 1.0f);
 }
 

@@ -3,6 +3,16 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [Releases page](https://github.com/scattah/Scattah-Studio-DAW/releases).
 
+## Scattah Studio 1.7.3
+
+- **Sk@H's liquid glass listens.** The glass bar is more see-through, and it reacts to what is playing: its rim brightens
+  and thickens with the level, and a soft halo (cool blue, violet, pink) breathes around it with the music.
+- **No rainbow outlines.** Windows and panes have a frosted glass rim instead: white light from the top left, a softer
+  cool light coming back at the bottom right.
+- **Saturated neon colours** in the glass look: clips and channel plates are brighter and more saturated, with a faint
+  glow, instead of muted.
+- **The mixer glows:** meters are saturated neon with a soft glow around the lit part.
+
 ## Scattah Studio 1.7.2
 
 - **Songs are in English** unless you name another language ("a Spanish song", "in Hindi"). Before, the music engine

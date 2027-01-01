@@ -5811,10 +5811,20 @@ void MixerStrips::paintMeterLevel (juce::Graphics& g, int t, int ch, juce::Recta
     const auto meter = index < levels.size() ? levels[index] : meters::PeakHold {};
     const auto h = (int) (meterPosition (meter.level) * (float) bar.getHeight());
     const auto silenced = (h > 0 || meter.peak > 0.001f) && isSilenced (t);
-    const auto tone = [silenced] (juce::Colour c) { return silenced ? silencedMeterColour (c) : c; };
+    // 1.7.3: in the glass look the meters are saturated neon with a soft glow around the lit part
+    const auto neonMeters = theme::glass();
+    const auto tone = [silenced, neonMeters] (juce::Colour c) { return silenced ? silencedMeterColour (c) : neonMeters ? c.withMultipliedSaturation (1.35f).withMultipliedBrightness (1.12f) : c; };
     if (h > 0)
     {
         const auto lit = bar.withTop (bar.getBottom() - h);
+        if (neonMeters && ! silenced)
+        {
+            const auto glowColour = tone (meter.level >= 1.0f ? colour::meterClip : meter.level >= juce::Decibels::decibelsToGain (-6.0f) ? colour::meterMid : colour::meterLow);
+            g.setColour (glowColour.withAlpha (0.16f));
+            g.fillRect (lit.expanded (2, 1));
+            g.setColour (glowColour.withAlpha (0.10f));
+            g.fillRect (lit.expanded (4, 2));
+        }
         // (vertical: every meter of the same height shares one gradient, so JUCE's Direct2D brush cache hits)
         juce::ColourGradient gradient (tone (colour::meterClip), 0.0f, (float) bar.getY(), tone (colour::meterLow), 0.0f, (float) bar.getBottom(), false);
         // (round 190qh: the theme's own thresholds when set; green blends up to 12 dB under the yellow, as FL's -18 / -6)

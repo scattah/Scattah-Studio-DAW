@@ -60,11 +60,27 @@ const char* starters[] = {
 };
 
 // 0.11: Sk@H is black and white liquid glass. A plate of it: dark enough to read on, whatever moves behind
+// 1.7.3: the glass listens. 0..1, the music's level (fast up, slow down), set by the bar's live wave
+float glassPulse = 0.0f;
+
 void paintGlass (juce::Graphics& g, juce::Rectangle<float> r, float round, float dark, float bright = 1.0f)
 {
     juce::Path p;
     p.addRoundedRectangle (r, round);
-    g.setColour (juce::Colour (0xff08070c).withAlpha (dark));
+    const auto pulse = glassPulse;
+    // the sound's light around the glass: a soft halo, cool blue through violet to pink, breathing with the level
+    if (pulse > 0.02f)
+        for (int i = 3; i >= 1; --i)
+        {
+            const auto grow = (float) i * (2.0f + 3.0f * pulse);
+            juce::ColourGradient halo (juce::Colour (0xff5ad8ff).withAlpha (0.10f * pulse * (float) (4 - i)), r.getX(), r.getY(),
+                                       juce::Colour (0xffff5ac8).withAlpha (0.10f * pulse * (float) (4 - i)), r.getRight(), r.getBottom(), false);
+            halo.addColour (0.5, juce::Colour (0xffa07aff).withAlpha (0.10f * pulse * (float) (4 - i)));
+            g.setGradientFill (halo);
+            g.drawRoundedRectangle (r.expanded (grow * 0.5f), round + grow * 0.5f, grow);
+        }
+    // more see-through than before (what is behind shows), a little deeper on loud moments so the words still read
+    g.setColour (juce::Colour (0xff08070c).withAlpha (juce::jlimit (0.0f, 1.0f, dark * 0.68f + 0.06f * pulse)));
     g.fillPath (p);
     juce::ColourGradient sheen (juce::Colours::white.withAlpha (0.20f * bright), r.getX(), r.getY(), juce::Colours::white.withAlpha (0.03f), r.getX(), r.getBottom(), false);
     sheen.addColour (0.42, juce::Colours::white.withAlpha (0.045f * bright));
@@ -72,10 +88,11 @@ void paintGlass (juce::Graphics& g, juce::Rectangle<float> r, float round, float
     g.setGradientFill (sheen);
     g.fillPath (p);
     // the rim: light from the top left, a softer one coming back at the bottom right
-    juce::ColourGradient rim (juce::Colours::white.withAlpha (0.92f * bright), r.getX(), r.getY(), juce::Colours::white.withAlpha (0.50f * bright), r.getRight(), r.getBottom(), false);
-    rim.addColour (0.5, juce::Colours::white.withAlpha (0.20f * bright));
+    juce::ColourGradient rim (juce::Colours::white.withAlpha (juce::jmin (1.0f, (0.80f + 0.2f * pulse) * bright)), r.getX(), r.getY(),
+                              juce::Colour (0xffd8ecff).withAlpha ((0.42f + 0.4f * pulse) * bright), r.getRight(), r.getBottom(), false);
+    rim.addColour (0.5, juce::Colours::white.withAlpha ((0.16f + 0.3f * pulse) * bright));
     g.setGradientFill (rim);
-    g.drawRoundedRectangle (r.reduced (0.7f), juce::jmax (1.0f, round - 0.7f), 1.3f);
+    g.drawRoundedRectangle (r.reduced (0.7f), juce::jmax (1.0f, round - 0.7f), 1.3f + 0.9f * pulse);
 }
 
 // a move or a step on the glass: white words, a tick when it is done, a ring while it runs
@@ -1272,6 +1289,22 @@ struct SkahPanel::Impl : private juce::TextEditor::Listener, private juce::Timer
             wave[i] = next;
         }
         if (moved) owner.repaint (waveArea.expanded (2));
+        // 1.7.3: the whole glass reacts: the level of what is playing (fast attack, slow release); only the glass is
+        // repainted, and only while the level moves
+        {
+            auto peak = 0.0f;
+            if (! same)
+                for (auto x : s)
+                    if (std::isfinite (x)) peak = juce::jmax (peak, std::abs (x));
+            const auto want = juce::jmin (1.0f, std::pow (peak, 0.6f));
+            const auto next = want > glassPulse ? glassPulse + (want - glassPulse) * 0.6f : glassPulse * 0.86f;
+            if (std::abs (next - glassPulse) > 0.012f || (next < 0.02f && glassPulse >= 0.02f))
+            {
+                glassPulse = next < 0.02f ? 0.0f : next;
+                for (auto a : { pillArea, captionArea, sheetArea })
+                    if (! a.isEmpty()) owner.repaint (a.expanded (14));
+            }
+        }
         if (seeTick % 2 == 0)
             for (auto* c : smartChips)
                 if (c->isVisible() && c->kind == Pill::Kind::running) c->repaint();
