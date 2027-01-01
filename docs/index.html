@@ -261,11 +261,14 @@ body.t-lite>:not(script):not(style) :is(img,video,.keep){filter:hue-rotate(180de
 })();
 </script>
 
-<style>#new{padding:90px max(5vw,16px) 0;max-width:1100px;margin:0 auto}#new .show{max-width:860px}</style>
+<style>#new{padding:90px max(5vw,16px) 0;max-width:1100px;margin:0 auto}#new .show{max-width:860px}.reelslide .rv{display:flex;justify-content:center;background:radial-gradient(circle at 50% 40%,#3a1430,#0a0508 70%);border-radius:18px;padding:14px}.reelslide video{height:min(560px,70vh);width:auto;max-width:100%;border-radius:14px;background:#000}</style>
 <section id="new">
-  <div class="head"><h2 class="anton">What's new</h2><p>Version 1.7.5. Every update is free. Use the arrows to go through them.</p></div>
+  <div class="head"><h2 class="anton">What's new</h2><p>Version 1.7.5. Every update is free. Watch the reels, then use the arrows to go through everything new.</p></div>
   <div class="show" id="newshow" data-label="update">
     <div class="stage">
+      <figure class="slide reelslide"><div class="rv"><video src="reels/update-1.7.5.mp4" poster="reels/update-1.7.5.webp" width="720" height="1280" controls playsinline preload="none"></video></div><figcaption><em>1.7.5</em><b>Watch: Scattah NITE, LITE and more</b>The new themes, visuals in every theme, a pro sound, Chord Pads and plugins on the site. Press play for sound.</figcaption></figure>
+      <figure class="slide reelslide"><div class="rv"><video src="reels/update-1.7.4.mp4" poster="reels/update-1.7.4.webp" width="720" height="1280" controls playsinline preload="none"></video></div><figcaption><em>1.7.4</em><b>Watch: Sk@H runs the whole DAW</b>Several requests in one line, every menu and switch by name, 24 genres and 63 artists more.</figcaption></figure>
+      <figure class="slide reelslide"><div class="rv"><video src="reels/update-1.7.3.mp4" poster="reels/update-1.7.3.webp" width="720" height="1280" controls playsinline preload="none"></video></div><figcaption><em>1.7.3</em><b>Watch: clearer glass, neon mixer</b>See-through liquid glass that breathes with the music, frosted rims and a glowing neon mixer.</figcaption></figure>
       <figure class="slide"><div class="rim"><img src="whatsnew-themes.webp" width="2426" height="470" loading="lazy" alt="Scattah Studio's three themes side by side: 2027 glass, Scattah NITE in electric blue and Scattah LITE in white"></div><figcaption><em>1.7.5</em><b>Scattah NITE and Scattah LITE</b>Two new themes beside the 2027 glass. NITE: electric blue, midnight blue and purple glowing on near-black. LITE: crimson, orange, yellow and green on white. Try them on this site below.</figcaption></figure>
       <figure class="slide"><div class="rim"><img src="whatsnew-visuals.webp" width="1000" height="368" loading="lazy" alt="The live visuals in each theme: blue, cyan and white heat with a green wave on NITE; negative green and orange heat with a crimson wave on LITE"></div><figcaption><em>1.7.5</em><b>Visuals in every theme's colours</b>On NITE the heatwave burns electric blue, cyan and white. On LITE it turns negative, green and orange, with a pink-crimson wave.</figcaption></figure>
       <figure class="slide"><div class="rim"><img src="whatsnew-pads.webp" width="1400" height="800" loading="lazy" alt="Chord Pads in the free loop generator: seven pads for the chords of the key, progression slots and presets"></div><figcaption><em>1.7.5</em><b>Chord Pads on the site</b>A pad for every chord of the key. Tap to hear, build your own progression, and the melody, 808 and drums follow it. Download it as a MIDI pack.</figcaption></figure>
@@ -2182,7 +2185,7 @@ window.ScattahDemo = { skah, get state() { return { G:G.id, key, scName, bpm, mo
   document.querySelectorAll(".show").forEach(show => {
     const slides = [...show.querySelectorAll(".slide")]; let i = 0;
     const title = k => { const s = slides[k]; return (s.querySelector("figcaption b") || {}).textContent || ""; };
-    const thumb = k => (slides[k].querySelector("img") || {}).currentSrc || (slides[k].querySelector("img") || {}).src || "";
+    const thumb = k => { const v = slides[k].querySelector("video"); if (v) return v.poster; const im = slides[k].querySelector("img") || {}; return im.currentSrc || im.src || ""; };
     const L = document.createElement("button"), R = document.createElement("button");
     L.className = "arw l"; R.className = "arw r"; L.textContent = "‹"; R.textContent = "›"; L.ariaLabel = "Previous"; R.ariaLabel = "Next";
     show.append(L, R);
@@ -2190,7 +2193,7 @@ window.ScattahDemo = { skah, get state() { return { G:G.id, key, scName, bpm, mo
     show.append(bar, dots);
     const go = (k, dir) => {
       i = (k + slides.length) % slides.length;
-      slides.forEach((s, n) => { s.classList.toggle("cur", n === i); if (n === i) s.style.setProperty("--from", (dir || 1) * 24 + "px"); });
+      slides.forEach((s, n) => { s.classList.toggle("cur", n === i); if (n === i) s.style.setProperty("--from", (dir || 1) * 24 + "px"); else s.querySelectorAll("video").forEach(v => v.pause()); });
       const p = (i - 1 + slides.length) % slides.length, n = (i + 1) % slides.length;
       bar.innerHTML = `<button class="peek prev"><img alt="" src="${thumb(p)}"><span><small>Previous</small>${title(p)}</span></button><button class="peek next"><img alt="" src="${thumb(n)}"><span><small>Next</small>${title(n)}</span></button>`;
       bar.querySelector(".prev").onclick = () => go(i - 1, -1); bar.querySelector(".next").onclick = () => go(i + 1, 1);
@@ -2200,7 +2203,7 @@ window.ScattahDemo = { skah, get state() { return { G:G.id, key, scName, bpm, mo
     };
     L.onclick = () => go(i - 1, -1); R.onclick = () => go(i + 1, 1);
     show.tabIndex = 0; show.addEventListener("keydown", e => { if (e.key === "ArrowLeft") go(i - 1, -1); if (e.key === "ArrowRight") go(i + 1, 1); });
-    let x0 = null; show.addEventListener("pointerdown", e => x0 = e.clientX); show.addEventListener("pointerup", e => { if (x0 !== null && Math.abs(e.clientX - x0) > 50) go(i + (e.clientX < x0 ? 1 : -1), e.clientX < x0 ? 1 : -1); x0 = null; });
+    let x0 = null; show.addEventListener("pointerdown", e => x0 = e.target.closest("video, input, select, button") ? null : e.clientX); show.addEventListener("pointerup", e => { if (x0 !== null && Math.abs(e.clientX - x0) > 50) go(i + (e.clientX < x0 ? 1 : -1), e.clientX < x0 ? 1 : -1); x0 = null; });
     show.go = go; go(0);
   });
 
