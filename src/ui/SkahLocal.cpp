@@ -1456,7 +1456,14 @@ struct Composer
                         key = juce::jlimit (lo - 2, hi + 12, key + choices[r.nextInt (3)]);
                         slide = true;
                     }
-                    out.add (note (key, start, length, 0.92, slide));
+                    // 1.7.5: into a new chord, the 808 often glides there from the last note (when that note rings up to
+                    // it), the move trap-family 808s are known for
+                    if (! slide && style.slides && i > 0 && (int) (start / 4.0) != (int) (starts[i - 1] / 4.0)
+                        && rootAt (start) != rootAt (starts[i - 1]) && start - starts[i - 1] <= 3.0 && r.nextFloat() < 0.5f)
+                        slide = true;
+                    // the downbeats a little stronger, so the line breathes
+                    const auto velocity = std::fmod (start, 4.0) < 0.01 ? 0.95 : std::fmod (start, 1.0) < 0.01 ? 0.9 : 0.86;
+                    out.add (note (key, start, length, velocity, slide));
                 }
                 if (style.slides && ! style.heavySlides)
                     for (int bar : { 1, 3 })
@@ -1585,21 +1592,41 @@ struct Composer
             return o;
         };
         auto motifOn = onsets (rhythmA);
-        // the motif's steps (bar 0)
-        std::vector<int> motif;
-        int cur = snap ((minStep + maxStep) / 2, 0);
-        for (std::size_t i = 0; i < motifOn.size(); ++i)
-        {
-            if (i > 0)
+        // 1.7.5: the phrase has a shape: each bar's height against the first (arch, rise, fall or wave)
+        static constexpr int shapes[4][4] { { 0, 2, 3, 0 }, { 0, 1, 2, 3 }, { 3, 2, 1, 0 }, { 0, 2, 0, 2 } };
+        const auto* off = shapes[(std::size_t) ((spec.melodySeed % 5 + 5) % 5 == 4 ? 0 : (spec.melodySeed % 5 + 5) % 5)];
+        const int span = maxStep - minStep;
+        const int base = juce::jlimit (minStep, maxStep, minStep + span / 3 - (off[0] > 0 ? 2 : 0));
+        // a line that moves mostly by step: a leap is filled by steps back the other way, never three of one note
+        auto walk = [&] (int from, const std::vector<int>& on, int bar, int target, bool hasTarget) {
+            std::vector<int> st;
+            int c = from, last = 0, same = 0;
+            for (std::size_t i = 0; i < on.size(); ++i)
             {
-                const int moves[] = { -2, -1, -1, 1, 1, 2, 0, 3, -3, 1 };
-                cur += moves[r.nextInt (10)];
-                if (cur < minStep) cur = minStep + (minStep - cur);
-                if (cur > maxStep) cur = maxStep - (cur - maxStep);
+                if (i > 0)
+                {
+                    const int moves[] = { -2, -1, -1, 1, 1, 2, 0, 3, -3, 1 };
+                    int m = moves[r.nextInt (10)];
+                    if (std::abs (last) >= 3) m = (last > 0 ? -1 : 1) * (r.nextInt (3) == 0 ? 2 : 1);
+                    const auto left = (int) (on.size() - i);
+                    if (hasTarget && left <= 2) m = juce::jlimit (-2, 2, target - c);
+                    c += m;
+                    last = m;
+                    if (c < minStep) c = minStep + (minStep - c);
+                    if (c > maxStep) c = maxStep - (c - maxStep);
+                }
+                if (on[i] % 4 == 0) c = snap (c, bar);
+                c = juce::jlimit (minStep, maxStep, c);
+                if (! st.empty() && st.back() == c) { if (++same >= 2) { c += c < maxStep ? 1 : -1; same = 0; } }
+                else same = 0;
+                st.push_back (c);
             }
-            if (motifOn[i] % 4 == 0) cur = snap (cur, 0);
-            motif.push_back (juce::jlimit (minStep, maxStep, cur));
-        }
+            return st;
+        };
+        // the motif's steps (bar 0)
+        int cur = snap (base + off[0], 0);
+        std::vector<int> motif = walk (cur, motifOn, 0, 0, false);
+        if (! motif.empty()) cur = motif.back();
         auto emit = [&] (int bar, const std::vector<int>& on, const std::vector<int>& st, bool cadence) {
             for (std::size_t i = 0; i < on.size(); ++i)
             {
@@ -1615,24 +1642,35 @@ struct Composer
         emit (0, motifOn, motif, false);
         // bar 2: its first half, then an answer
         {
-            std::vector<int> st;
-            int c = motif.empty() ? cur : motif.back();
+            // 1.7.5: the motif's first half, moved to this bar's height, then an answer heading for the next bar's height
+            std::vector<int> st, later;
+            std::vector<int> firstOn, secondOn;
+            const int lift = off[1] - off[0];
             for (std::size_t i = 0; i < motifOn.size(); ++i)
+                (motifOn[i] < 8 ? firstOn : secondOn).push_back (motifOn[i]);
+            for (std::size_t i = 0; i < firstOn.size(); ++i)
             {
-                if (motifOn[i] < 8) st.push_back (motifOn[i] % 4 == 0 ? snap (motif[i], 1) : motif[i]);
-                else
-                {
-                    c = juce::jlimit (minStep, maxStep, c + (r.nextBool() ? 1 : -1) * (1 + r.nextInt (2)));
-                    st.push_back (motifOn[i] % 4 == 0 ? snap (c, 1) : c);
-                }
+                const auto d = juce::jlimit (minStep, maxStep, motif[i] + lift);
+                st.push_back (firstOn[i] % 4 == 0 ? snap (d, 1) : d);
+            }
+            if (! secondOn.empty())
+            {
+                later = walk (st.empty() ? cur : st.back(), secondOn, 1, snap (base + off[2], 2), true);
+                if (! st.empty() && ! later.empty()) later.front() = st.back() + (later.front() >= st.back() ? 1 : -1); // (it carries on)
+                for (auto& v : later) v = juce::jlimit (minStep, maxStep, v);
+                st.insert (st.end(), later.begin(), later.end());
             }
             emit (1, motifOn, st, false);
         }
         // bar 3: the motif over the third chord
         {
             std::vector<int> st;
+            const int lift = off[2] - off[0]; // 1.7.5: the motif comes back at the phrase's height for this bar
             for (std::size_t i = 0; i < motifOn.size(); ++i)
-                st.push_back (motifOn[i] % 4 == 0 ? snap (motif[i], 2) : motif[i]);
+            {
+                const auto d = juce::jlimit (minStep, maxStep, motif[i] + lift);
+                st.push_back (motifOn[i] % 4 == 0 ? snap (d, 2) : d);
+            }
             emit (2, motifOn, st, false);
         }
         // bar 4: the second rhythm's first half, ending long on a chord tone
@@ -1642,13 +1680,19 @@ struct Composer
             for (auto o : on)
                 if (o < 10) keep.push_back (o);
             if (keep.empty()) keep = { 0 };
-            std::vector<int> st;
-            int c = motif.empty() ? cur : motif.front();
-            for (std::size_t i = 0; i < keep.size(); ++i)
+            // 1.7.5: it walks to a root and stays there: the key's root when the last chord holds it, else the chord's
+            const auto& lastChord = chords[3];
+            const bool holdsKeyRoot = std::find (lastChord.pcs.begin(), lastChord.pcs.end(), ((root % 12) + 12) % 12) != lastChord.pcs.end();
+            const int chordRootPc = lastChord.pcs.empty() ? ((root % 12) + 12) % 12 : lastChord.pcs.front();
+            const int from = juce::jlimit (minStep, maxStep, (motif.empty() ? cur : motif.front()) + off[3] - off[0]);
+            int home = from, best = 1000;
+            for (int step = minStep; step <= maxStep; ++step)
             {
-                c = juce::jlimit (minStep, maxStep, c + (i == 0 ? 0 : (r.nextBool() ? -1 : 1)));
-                st.push_back (i + 1 == keep.size() ? snap (c, 3) : c);
+                const auto pc = ((stepPitch (root, iv, step) % 12) + 12) % 12;
+                if (pc == (holdsKeyRoot ? ((root % 12) + 12) % 12 : chordRootPc) && std::abs (step - from) < best) { best = std::abs (step - from); home = step; }
             }
+            auto st = walk (from, keep, 3, home, true);
+            if (! st.empty()) st.back() = home;
             emit (3, keep, st, true);
         }
         return out;
@@ -3843,7 +3887,11 @@ void LocalBrain::balance()
             return;
         }
         const auto lufs = (double) heard["mix"]["lufs"];
-        const auto goal = dusty ? -11.0 : -9.5;
+        // 1.7.5: how loud a release of this style is mastered: the hard styles louder, the soft ones with more room
+        const bool hard = style == "drill" || style == "rage" || style == "phonk" || style == "jersey" || style == "trap" || style == "dark"
+                          || style == "villain" || style == "mandelao" || style == "club";
+        const bool soft = style == "lofi" || style == "altrnb" || style == "spacernb" || style == "neosoul" || style == "liquid";
+        const auto goal = soft ? -12.0 : dusty ? -11.0 : hard ? -8.5 : club ? -9.0 : -9.5;
         if (lufs < -3.0 && lufs > -40.0 && std::abs (goal - lufs) > 0.7)
         {
             const auto r = tool ("master_gain", obj ({ { "db", juce::jlimit (-6.0, 9.0, (goal - lufs) * 1.2) } }));
@@ -4304,6 +4352,10 @@ void LocalBrain::renderParts (const juce::StringArray& roles)
                                          : role == "hats" ? steps.substring (48, 58) + "------" : juce::String ("----------------");
                         steps = steps.substring (0, 48) + (role == "kick" ? steps.substring (48, 56) + "--------" : end);
                     }
+                    // 1.7.5: the drop-out before a hook: the kick, hats and percussion stop for the last two beats while the
+                    // riser climbs, so the hook lands on its first beat (the backbeat stays, to carry the count)
+                    if (sec.lift && (role == "kick" || role == "hats" || role == "openhat" || role == "perc"))
+                        steps = steps.substring (0, 56) + "--------";
                     auto in = obj ({ { "pattern", sec.pattern }, { "channel", ch }, { "steps", steps }, { "bars", 4 },
                                      { "velocity", juce::jlimit (0.05, 1.0, velocity) }, { "mode", "replace" } });
                     if (kitSound && padKeyFor (role) >= 0) in.getDynamicObject()->setProperty ("note", music::noteName (padKeyFor (role)));
@@ -4329,7 +4381,24 @@ void LocalBrain::renderParts (const juce::StringArray& roles)
                 else if (role == "hats") sec.drums ? drums (c.hatSteps (m.spec.hatDensity + sec.hatShift), 0.68 * level) : clear();
                 else if (role == "openhat") sec.drums && sec.openHat ? drums (c.pick (sty.openHats, m.spec.drumSeed), 0.5 * level) : clear();
                 else if (role == "perc") sec.drums ? drums (c.pick (sty.percs, m.spec.drumSeed), 0.45 * level) : clear();
-                else if (role == "bass") sec.bass ? notes (c.bass()) : clear();
+                else if (role == "bass")
+                {
+                    if (! sec.bass) { clear(); return; }
+                    auto list = c.bass();
+                    if (sec.lift) // (1.7.5: the 808 drops out with the drums, two beats before the hook)
+                    {
+                        juce::Array<juce::var> kept;
+                        for (const auto& nv : list)
+                        {
+                            const auto start = (double) nv["start"];
+                            if (start >= 14.0) continue;
+                            if (start + (double) nv["length"] > 14.0) nv.getDynamicObject()->setProperty ("length", juce::jmax (0.05, 14.0 - start - 0.02));
+                            kept.add (nv);
+                        }
+                        list = kept;
+                    }
+                    notes (list);
+                }
                 else if (role == "chords") sec.chords ? notes (c.chordNotes (soundById (m.spec.chordSound))) : clear();
                 else if (role == "melody")
                     sec.melody && m.spec.melodySound.isNotEmpty() ? notes (c.melody (soundById (m.spec.melodySound), sec.melodyLevel)) : clear();

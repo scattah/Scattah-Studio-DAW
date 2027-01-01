@@ -206,13 +206,15 @@ struct Spec
     // Scattah Studio 0.7: the glass look (ui/Theme.h theme::glassLook): glossy glass controls, neon gradient arcs and
     // edges with a soft glow, the accent's neon partner colour beside it. On by default; Classic draws the flat 0.6 look.
     bool glass = true;
+    // 1.7.5: the colour mood for the user's own colours (ui/Theme.h theme::colourMood): 0 none, 1 cool, 2 warm
+    int mood = 0;
 
     bool hasAdjustments() const noexcept { return hue != 0.0f || saturation != 0.0f || brightness != 0.0f || contrast != 0.0f || text != 0.0f; }
     bool hasDots() const noexcept { return std::any_of (dots.begin(), dots.end(), [] (std::uint32_t c) { return c != 0; }); }
     bool isDefaultLook() const noexcept
     {
         return accent == defaultAccent && background == defaultBackground && workspace == 0 && image.empty() && ! hasAdjustments() && ! hasDots()
-               && ! clipsUseNoteColours && ! meterZones && ! soft && glass;
+               && ! clipsUseNoteColours && ! meterZones && ! soft && glass && mood == 0;
     }
     bool operator== (const Spec&) const = default;
 };

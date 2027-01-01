@@ -761,9 +761,29 @@ juce::var Tools::runTool (const juce::String& name, const juce::var& in)
         const auto key = in.hasProperty ("note") ? music::parseNote (strArg (in, "note")).value_or (60) : 60;
         const auto offset = (std::int64_t) std::llround (numArg (in, "start_beat", 0.0, 0.0, 100000.0) * tpb);
         const auto scale = (float) numArg (in, "velocity", 1.0, 0.05, 1.0);
+        // 1.7.5: played, not stamped: every hit a little louder or softer, offbeat 16ths a touch lighter than the beats
+        // (the pulse a drummer's hand gives a hat line), and timing a hair early or late. Repeatable: the same pattern
+        // and channel always come out the same. "humanize": 0 = exact grid, 1 = the default, up to 2
+        const auto feel = (float) numArg (in, "humanize", 1.0, 0.0, 2.0);
+        const auto jitter = (std::int64_t) std::llround (tpb * 0.012 * feel); // at most about 1/80 of a beat
         juce::Array<juce::var> notes;
         for (const auto& h : music::drumSteps (steps, total, true))
-            notes.add (makeNote (offset + h.start, h.length, channel, key, h.velocity * scale, false));
+        {
+            auto velocity = h.velocity * scale;
+            auto start = offset + h.start;
+            if (feel > 0.0f)
+            {
+                const auto seed = (std::uint32_t) ((h.start / std::max<std::int64_t> (1, music::ticksPerStep / 2)) * 2654435761u) ^ (std::uint32_t) (channel * 40503 + pattern * 97);
+                const auto unit = [] (std::uint32_t x) { x ^= x >> 13; x *= 0x5bd1e995u; x ^= x >> 15; return (float) (x & 0xffff) / 65535.0f; };
+                const auto stepIndex = h.start / std::max<std::int64_t> (1, music::ticksPerStep);
+                const bool onBeat = stepIndex % 4 == 0, onEighth = stepIndex % 2 == 0;
+                const auto pulse = onBeat ? 1.0f : onEighth ? 0.93f : 0.86f;
+                velocity = juce::jlimit (0.05f, 1.0f, velocity * (1.0f - (1.0f - pulse) * feel * 0.8f) * (1.0f + (unit (seed) - 0.5f) * 0.10f * feel));
+                if (jitter > 0 && ! onBeat) // (the beats stay on the grid, so the groove never drifts)
+                    start = std::max<std::int64_t> (offset, start + (std::int64_t) std::llround ((unit (seed * 7u + 3u) - 0.5f) * 2.0f * (float) jitter));
+            }
+            notes.add (makeNote (start, h.length, channel, key, velocity, false));
+        }
         return writeNotes (pattern, channel, notes, strArg (in, "mode", "replace") != "add");
     }
 
@@ -1703,6 +1723,7 @@ juce::var Tools::definitions()
                              { "steps", prop ("string", "The step string") }, { "bars", prop ("integer", "Bars to fill by repeating the steps (default: the steps' own length)") },
                              { "note", prop ("string", "The note to trigger (default C4; for a tuned 808 kick or a drum kit pad use its note)") },
                              { "velocity", prop ("number", "Overall level 0.05 to 1 (default 1)") },
+                             { "humanize", prop ("number", "How played it feels: 0 exact grid, 1 natural (default), up to 2 loose") },
                              { "start_beat", prop ("number", "Where the steps begin, in beats (default 0)") }, { "mode", modeProp } }),
                      { "pattern", "channel", "steps" })),
         tool ("write_notes", "Write melodic notes (melodies, 808 / bass lines with slides, counter-melodies) on one channel of a pattern.",

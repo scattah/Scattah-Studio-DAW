@@ -28,6 +28,11 @@ constexpr Stop heatStops[] { { 0, 0x05040c }, { .10f, 0x0a1450 }, { .24f, 0x1f4d
 constexpr Stop ringStops[] { { 0, 0x1a0633 }, { .35f, 0x7a1cff }, { .54f, 0xb030ff }, { .66f, 0x6a6cff }, { .76f, 0x19c8f0 }, { 1, 0x7ff6ff } };
 constexpr Stop levelStops[] { { 0, 0x04240f }, { .22f, 0x0f8a3a }, { .55f, 0x2ee05a }, { .72f, 0xb4ec3a }, { .84f, 0xffe23c }, { .90f, 0xff8a20 }, { .94f, 0xff2438 }, { 1, 0xff3a48 } };
 constexpr Stop greenStops[] { { 0, 0x03120a }, { .36f, 0x17b84f }, { .66f, 0x2ff07a }, { 1, 0xd2ffe0 } };
+// 1.7.5, the themes' own heat: Scattah Night's cool mood, electric blue into cyan and white (the wave stays green);
+// Scattah Light's warm mood, the heat in negative, deep green into orange on black, and the wave pink crimson
+constexpr Stop coolHeatStops[] { { 0, 0x02040c }, { .12f, 0x06124a }, { .28f, 0x0f3dff }, { .44f, 0x1f8fff }, { .60f, 0x19d8ff }, { .76f, 0x7ff4ff }, { .90f, 0xd8fbff }, { 1, 0xffffff } };
+constexpr Stop negativeHeatStops[] { { 0, 0x020302 }, { .12f, 0x06240c }, { .28f, 0x0f8a2e }, { .42f, 0x3ee05a }, { .56f, 0xff7a12 }, { .70f, 0xff9a1c }, { .84f, 0xffb43c }, { 1, 0xfff0d8 } };
+constexpr Stop crimsonStops[] { { 0, 0x140308 }, { .36f, 0xdc1f4c }, { .66f, 0xff3d78 }, { 1, 0xffd6e4 } };
 constexpr Stop redStops[] { { 0, 0x140306 }, { .36f, 0xd01230 }, { .66f, 0xff2a45 }, { 1, 0xffd0d6 } };
 
 constexpr double pi = 3.14159265358979323846;
@@ -136,6 +141,7 @@ LiveVisuals::~LiveVisuals() { stopTimer(); }
 void LiveVisuals::makeColours()
 {
     madeFor = options().colours;
+    madeForMood = (int) theme::colourMood;
     const auto fill = [] (std::array<Tone, 256>& table, const Stop* s, int n) {
         for (int i = 0; i < 256; ++i)
         {
@@ -153,10 +159,14 @@ void LiveVisuals::makeColours()
     fill (redTable, redStops, (int) std::size (redStops));
     if (madeFor == Colours::scattah)
     {
-        fill (tables[0], heatStops, (int) std::size (heatStops));
+        const auto mood = theme::colourMood;
+        if (mood == theme::ColourMood::cool) fill (tables[0], coolHeatStops, (int) std::size (coolHeatStops));
+        else if (mood == theme::ColourMood::warm) fill (tables[0], negativeHeatStops, (int) std::size (negativeHeatStops));
+        else fill (tables[0], heatStops, (int) std::size (heatStops));
         fill (tables[1], ringStops, (int) std::size (ringStops));
         fill (tables[2], levelStops, (int) std::size (levelStops));
-        fill (tables[3], greenStops, (int) std::size (greenStops));
+        if (mood == theme::ColourMood::warm) fill (tables[3], crimsonStops, (int) std::size (crimsonStops));
+        else fill (tables[3], greenStops, (int) std::size (greenStops));
         return;
     }
     for (auto& t : tables)
@@ -188,7 +198,7 @@ void LiveVisuals::timerCallback()
     const auto rested = still;
     const auto wasRecording = std::exchange (recording, engine.isRecording());
     step (m.data(), s.data(), rate, seconds);
-    if (! (rested && still) || wasRecording != recording || madeFor != options().colours) // (nothing moves: nothing is drawn)
+    if (! (rested && still) || wasRecording != recording || madeFor != options().colours || madeForMood != (int) theme::colourMood) // (nothing moves: nothing is drawn)
         repaint();
 }
 
@@ -441,7 +451,7 @@ void LiveVisuals::makeGlass (int W, int H, float scale)
 
 void LiveVisuals::render (juce::Image& image, float scale, int height, bool onGlass)
 {
-    if (madeFor != options().colours) makeColours();
+    if (madeFor != options().colours || madeForMood != (int) theme::colourMood) makeColours();
     const std::array<Tone, 256>* now = &tables[0];
     const auto tone = [&now] (float x) { return (*now)[(std::size_t) juce::jlimit (0, 255, (int) (x * 255.0f))]; };
     const int W = image.getWidth(), H = height;

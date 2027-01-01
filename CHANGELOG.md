@@ -3,6 +3,40 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [Releases page](https://github.com/scattah/Scattah-Studio-DAW/releases).
 
+## Scattah Studio 1.7.5
+
+- **Melodies with a shape.** Sk@H's melodies rise, peak or fall across the phrase; the motif comes back at a new height
+  instead of the same notes; a leap is followed by steps back; no note three times running; and the phrase walks home to
+  a root at its end.
+- **Drums that feel played.** Every hit a little louder or softer, offbeat 16ths lighter than the beats (the pulse a
+  drummer's hand gives a hat line) and timing a hair off the grid, with the beats themselves locked. Repeatable, and
+  `humanize` 0 to 2 for an exact grid or a looser feel.
+- **808s glide into chord changes**, and their downbeats hit a little harder.
+- **The drop before the hook.** In the bar that leads into a hook, the kick, hats, percussion and 808 stop for its last
+  two beats while the riser climbs, so the hook lands on its first beat.
+- **Mastered like the style.** Hard styles (drill, rage, phonk, trap, Jersey club) are mastered louder, soft ones (lo-fi,
+  alternative R&B, neo soul) with more room.
+- **Melody and lyric style notes for 62 genres:** hook shapes, range, rhythm, themes, rhyme and flow, so Sk@H writes its
+  own songs in the style asked for. The craft only, never anyone's melody or words.
+- **Two new themes beside the 2027 default** (Options › Theme): **Scattah LITE**, a white workspace with
+  Scattah's red where clips are bold blocks in their full colour with dark waveforms and notes, and **Scattah NITE**, a
+  near-black slate in electric blue with teal green, muted clips and light sound lines. Each theme also sets a colour
+  mood for your own track, channel and clip colours: Night turns them into electric blue, midnight blue and purple so they
+  glow; Light turns them into crimson, orange, yellow and green, never maroon or brown. Record and the mic stay red. Both flat and clean, without the
+  wallpaper, with every tool (Playlist, Channel rack, Piano roll, Mixer, Sk@H) in the same look; the 2027 glass theme stays
+  the default.
+- **Live visuals in each theme's colours.** On NITE the heatwave burns electric blue, cyan and white with the green wave;
+  on LITE it turns negative, green and orange on black, with a pink-crimson wave. The 2027 glass keeps its own.
+- **Site: slideshows and themes.** What's new, Hear Sk@H and the themes are now smaller slideshows with arrows and a
+  peek at the one before and after; pick 2027, NITE or LITE and the whole site shows in it. The loop generator moved
+  above the Fruit Feature Finder.
+- **Site: plugins in the desktop demo.** A Plugins tab with six of Scattah's own effects on the beat, live while it
+  plays: Sieve (filter), Howl (drive), Crush (bits), Stepper (gate), Echo (tempo-synced) and Nova verb.
+- **Site: Chord Pads in the free loop generator.** A pad for every chord of the key (names and roman numerals, tap to
+  hear); tap a slot, then a pad, to write your own progression, and the melody, 808 and drums follow it; 41 preset
+  progressions by style; six chord patterns (block, strum, pulse 8ths, arp up, arp down, bounce); and a **MIDI pack**:
+  a ZIP with one MIDI file per part, ready to drag into any DAW.
+
 ## Scattah Studio 1.7.4
 
 - **Sk@H runs the whole DAW, instantly and offline.** Any menu item, switch, window or setting by name: "save", "export it

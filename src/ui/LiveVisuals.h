@@ -98,6 +98,7 @@ private:
     std::array<std::array<Tone, 256>, 4> tables {}; // the spectrum, the rings, the levels, the wave
     std::array<Tone, 256> redTable {};              // ... and the wave while recording
     Colours madeFor = Colours::count;
+    int madeForMood = -1; // (1.7.5: the theme's colour mood the tables were made for)
     std::vector<float> wave, sides, window2048;
     static constexpr int bands = 512;
     std::array<float, bands> level {}, held {}, warm {};

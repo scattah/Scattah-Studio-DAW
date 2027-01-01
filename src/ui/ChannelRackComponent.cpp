@@ -1140,7 +1140,7 @@ void ChannelRackComponent::paint (juce::Graphics& g)
         const auto& channel = song.channels[(std::size_t) row];
         const auto selected = ! autoOnly && std::binary_search (selection.begin(), selection.end(), row); // (190ow: autoOnly)
         const auto litOn = stepsChannelColour.load (std::memory_order_relaxed) && channel.colour != 0
-                               ? juce::Colour (themes::litStepColour (channel.colour, palette))
+                               ? juce::Colour (themes::litStepColour ((std::uint32_t) theme::moodColour (juce::Colour (channel.colour)).getARGB(), palette))
                                : theme::glass() ? theme::vivid (row) : theme::colour::stepOn; // (0.10: each channel lights in its own neon)
 
         if (selected) // selected rows are subtly lifted
@@ -1455,7 +1455,15 @@ void ChannelRackComponent::paint (juce::Graphics& g)
                 // white on the colour (FL), the name's middle dropped when it is too long ("Titey..m #2", FM-14), centred in
                 // the room left of the icon and tags as FL centres it (round 190jp: "Synth Bass" on the button's centre line,
                 // "Titey Tom" between the left edge and the icon)
-                g.setColour ((theme::soft() ? textPrimary : onAccent).withAlpha (channel.muted ? 0.5f : frozen ? 0.7f : 0.92f));
+                {
+                    auto ink = theme::soft() ? textPrimary : onAccent;
+                    if (theme::colourMood != theme::ColourMood::none && ! theme::glass()) // (1.7.5: the mood's full colours: white or dark, whichever reads)
+                    {
+                        const auto plate = theme::moodColour (channel.colour != 0 ? juce::Colour (channel.colour) : theme::colour::defaultTrack);
+                        ink = theme::contrast (juce::Colours::white, plate) >= theme::contrast (juce::Colour (0xff111214), plate) ? juce::Colours::white : juce::Colour (0xff111214);
+                    }
+                    g.setColour (ink.withAlpha (channel.muted ? 0.5f : frozen ? 0.7f : 0.92f));
+                }
                 g.setFont (theme::font (theme::type::body + (theme::soft() ? 0.0f : 1.0f))); // (Soft: the body size, as 0.1.29)
                 // FL's Channel rack menu › Options › Channel name alignment › Left (round 190kd): the name from the left edge,
                 // as LYNX drew it before 190jp

@@ -469,6 +469,20 @@ const std::vector<Spec>& builtInThemes()
         return std::vector<Spec> {
             make ("Scattah Studio", liquidAccent, liquidBackground), make ("Scattah Red", defaultAccent, defaultBackground), make ("Crimson", 0xffe5383b, 0xff15161a), make ("Ocean", 0xff3d8bfd, 0xff12161d), make ("Emerald", 0xff2fbf71, 0xff131715),
             make ("Amber", 0xfff0a020, 0xff17150f),          make ("Violet", 0xff9d6bff, 0xff16141c), make ("Graphite", 0xffd5d8de, 0xff141414),
+            // 1.7.5: a light and a dark theme beside the 2027 default (Scattah's own colours): Light, a near-white
+            // workspace in the spirit of the light DAWs, flat, with Scattah's red; Night, a near-black slate with electric
+            // blue and teal green in the spirit of the classic dark DAWs, flat. Neither carries the wallpaper
+            [&] { auto t = make ("Scattah LITE", 0xffe8323f, 0xfff6f7f9); t.image.clear(); t.glass = false; t.dim = 0.0f;
+                  t.mood = 2; // warm: crimson, orange, yellow, green; the default track plate in crimson, not maroon
+                  t.dots[(std::size_t) Dot::tracks] = 0xffdc1f3c;
+                  return t; }(),
+            [&] { auto t = make ("Scattah NITE", 0xff1f8fff, 0xff15191d); t.image.clear(); t.glass = false; t.dim = 0.0f;
+                  t.mood = 1; // cool: electric blue, midnight blue, purple; the default track plate midnight blue
+                  t.dots[(std::size_t) Dot::tracks] = 0xff233b82;
+                  // electric blue leads; teal green for the highlight, the steps and the waveforms
+                  for (auto d : { Dot::highlight, Dot::steps, Dot::waves })
+                      t.dots[(std::size_t) d] = 0xff1fd6a8;
+                  return t; }(),
         };
     }();
     return all;

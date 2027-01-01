@@ -569,6 +569,19 @@ std::string trends2026()
            "Cardi B, BTS's ARIRANG, and Ella Langley's 'Choosin' Texas' (the year's number 1 song).";
 }
 
+// 1.7.5: how a genre's melodies and lyrics are written (the craft only), for Sk@H's own songs in that style
+struct StyleNote { const char* genre; const char* melody; const char* lyrics; };
+const StyleNote* styleNote (const char* genreId)
+{
+    static const StyleNote notes[] {
+#include "core/StyleNotes.inc"
+    };
+    if (genreId == nullptr) return nullptr;
+    for (const auto& n : notes)
+        if (std::string (n.genre) == genreId) return &n;
+    return nullptr;
+}
+
 std::string engineCaption (const std::string& caption)
 {
     std::string out = caption;
@@ -633,6 +646,9 @@ std::string engineCaption (const std::string& caption)
     // the genre's tags when the caption doesn't already carry them
     if (genre != nullptr && lower (out).find (lower (genre->engineTags)) == std::string::npos)
         out += std::string (", ") + genre->engineTags;
+    if (genre != nullptr)
+        if (const auto* sn = styleNote (genre->id); sn != nullptr && lower (out).find ("melody:") == std::string::npos)
+            out += std::string (". melody: ") + sn->melody + ". lyrics: " + sn->lyrics;
     return out;
 }
 
@@ -654,6 +670,9 @@ std::string lookup (const std::string& query)
           << ".\nMix: " << g->mix << ".\nArrangement: " << g->arrangement << ".\nReferences: " << g->references << "."
           << (std::string (g->trend2026).empty() ? std::string() : "\n2026: " + std::string (g->trend2026) + ".")
           << "\nFor the music engine: " << g->engineTags << ". For produce: " << g->nearestStyle << " at " << (g->bpmLo + g->bpmHi) / 2 << " BPM.\n";
+    if (g != nullptr)
+        if (const auto* sn = styleNote (g->id))
+            o << "Melody style: " << sn->melody << ".\nLyric style (write new words in this manner, never an existing song's): " << sn->lyrics << ".\n";
     if (o.str().empty())
     {
         o << "Not in Sk@H's music notes. Genres it knows: ";

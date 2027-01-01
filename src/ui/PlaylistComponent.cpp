@@ -224,7 +224,9 @@ enum class ClipGlyph { pattern, audio, automation };
 // Text colour readable on a clip's header bar.
 juce::Colour clipTitleText (juce::Colour band)
 {
-    return band.getPerceivedBrightness() > 0.62f ? theme::colour::bg0 : juce::Colours::white.withAlpha (0.92f);
+    // (1.7.5: by contrast, so a name reads on any colour in a light or a dark theme)
+    const auto dark = juce::Colour (0xff111214), light = juce::Colours::white;
+    return theme::contrast (dark, band) > theme::contrast (light, band) ? dark : light.withAlpha (0.95f);
 }
 
 // the header keeps a hint of the clip colour, greyed so the names read and the bodies carry the colour
@@ -302,7 +304,11 @@ juce::Colour flHeaderInk (juce::Colour plate)
         return 0.2126f * lin (c.getFloatRed()) + 0.7152f * lin (c.getFloatGreen()) + 0.0722f * lin (c.getFloatBlue());
     };
     const auto ratio = (luminance (tint) + 0.05f) / (luminance (plate) + 0.05f);
-    return ratio >= 4.5f ? tint : (plate.getPerceivedBrightness() > 0.6f ? theme::colour::bg0 : theme::colour::textPrimary);
+    if (ratio >= 4.5f)
+        return tint;
+    // (1.7.5: white or near-black by contrast; the theme's own tokens swap sides in a light theme)
+    const auto dark = juce::Colour (0xff111214);
+    return theme::contrast (dark, plate) > theme::contrast (juce::Colours::white, plate) ? dark : juce::Colours::white;
 }
 
 // The Simple headers' sizes (round 190jc, design190ia SG-3, BandLab's 82 px rows: M S 26x22, a 26 px pan knob, the volume

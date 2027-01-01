@@ -474,7 +474,34 @@ ClipLook clipBody (juce::Colour clipColour, juce::Colour trackColour, ClipKind k
                 look.ink = contrast (juce::Colours::white, clipColour) >= 2.6f ? juce::Colours::white : juce::Colour (0xff0c0710);
             }
             // a light theme (issue #95: the lanes near white): the body then is pale, so the content takes a dark shade
-            if (colour::bg2.getPerceivedBrightness() > 0.6f)
+            // 1.7.5 (Scattah Night's cool mood): the clips glow — the body in the clip's own neon, deeper, the content near white
+            if (colourMood == ColourMood::cool && ! glassLook)
+            {
+                look.headerTop = clipColour.withAlpha (1.0f);
+                look.headerBottom = clipColour.withMultipliedBrightness (0.82f).withAlpha (1.0f);
+                look.edge = clipColour.interpolatedWith (juce::Colours::white, 0.3f).withAlpha (1.0f);
+                look.body = clipColour.withMultipliedBrightness (0.55f).withAlpha (1.0f);
+                look.bodyAlpha = 0.9f;
+                look.content = clipColour.interpolatedWith (juce::Colours::white, 0.6f).withAlpha (1.0f);
+                look.contentFill = kind == ClipKind::automation ? look.content.withAlpha (0.18f) : juce::Colours::transparentBlack;
+                look.compactContent = look.content;
+                look.ink = juce::Colours::white;
+            }
+            // 1.7.5 (Scattah Light and every light theme): bold clips on the white workspace — the clip in its full colour,
+            // solid, the waveform / notes / curve in a dark shade of it, the name dark or white, whichever reads
+            if (colour::bg2.getPerceivedBrightness() > 0.6f && ! glassLook)
+            {
+                const auto solid = clipColour.withAlpha (1.0f);
+                look.headerTop = solid;
+                look.headerBottom = solid.withMultipliedBrightness (0.92f);
+                look.edge = liveShade (solid, 0.7f).withAlpha (1.0f);
+                look.body = solid;
+                look.bodyAlpha = 1.0f;
+                look.content = look.compactContent = liveMarkOn (solid, 0.15f, 3.0f, juce::Colours::white.withAlpha (0.92f));
+                look.contentFill = kind == ClipKind::automation ? look.content.withAlpha (0.16f) : juce::Colours::transparentBlack;
+                look.ink = contrast (juce::Colour (0xff141418), solid) > contrast (juce::Colours::white, solid) ? juce::Colour (0xff141418) : juce::Colours::white;
+            }
+            else if (colour::bg2.getPerceivedBrightness() > 0.6f)
             {
                 look.content = liveShade (clipColour, 0.45f).withAlpha (1.0f);
                 look.contentFill = kind == ClipKind::automation ? look.content.withAlpha (0.13f) : juce::Colours::transparentBlack;
@@ -535,6 +562,8 @@ float contrast (juce::Colour a, juce::Colour b)
 juce::Colour colourFill (juce::Colour c, float lo, float hi)
 {
     c = softened (c); // (round 190qw: the Soft look's muted colours)
+    if (colourMood != ColourMood::none) // (1.7.5: the theme's mood colours stay at full strength)
+        return c;
     return c.withBrightness (juce::jlimit (lo, hi, c.getBrightness()));
 }
 

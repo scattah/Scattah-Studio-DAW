@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -111,7 +112,27 @@ juce::Colour neonPartner();
 void drawGlassPlate (juce::Graphics& g, juce::Rectangle<float> r, float radius, juce::Colour base, bool lit, bool hover);
 // 0.10, the liquid glass: everything without a colour of its own takes a neon one by its place in the list
 juce::Colour vivid (int index);
-inline juce::Colour ownColour (std::uint32_t colour, int index) { return colour != 0 ? juce::Colour (colour).withAlpha (1.0f) : glass() ? vivid (index) : juce::Colour(); }
+// 1.7.5: a theme's colour mood for the user's own colours (tracks, channels, patterns, clips, mixer strips). Cool (Scattah
+// Night): every colour into electric blue, midnight blue and purple, lit so it glows on the near-black; warm (Scattah Light):
+// crimson, orange, yellow and green, bright so nothing reads maroon or brown on the white. None: the colours as set.
+// Record, the mic and the meters never use user colours, so they keep their own reds.
+enum class ColourMood { none, cool, warm };
+inline ColourMood colourMood = ColourMood::none;
+inline juce::Colour moodColour (juce::Colour c)
+{
+    if (colourMood == ColourMood::none || c.getAlpha() == 0)
+        return c;
+    const auto h = c.getHue();
+    if (colourMood == ColourMood::cool)
+    {
+        const auto shifted = std::fmod (h - 0.55f + 1.0f, 1.0f); // blue stays near blue, the rest fans out towards purple
+        return juce::Colour::fromHSV (0.56f + 0.22f * shifted, 1.0f, 1.0f, c.getFloatAlpha()); // full neon: every colour at its most vivid
+    }
+    const auto hue = std::fmod (-0.02f + 0.38f * std::fmod (h * 2.0f, 1.0f) + 1.0f, 1.0f); // twice round the band, so neighbouring colours
+    // stay apart: crimson, orange, yellow, green
+    return juce::Colour::fromHSV (hue, 1.0f, 1.0f, c.getFloatAlpha()); // full colour, never muddy
+}
+inline juce::Colour ownColour (std::uint32_t colour, int index) { return colour != 0 ? moodColour (juce::Colour (colour).withAlpha (1.0f)) : glass() ? vivid (index) : juce::Colour(); }
 // a plate of coloured liquid glass: dark in its body, its colour pooled along the lower edge, light bent across the top
 void drawLiquidPlate (juce::Graphics& g, juce::Rectangle<float> r, float radius, juce::Colour colour, bool bright = false, bool square = false);
 // a rim that runs through the whole spectrum (toolbar panels, windows)
@@ -122,6 +143,7 @@ void drawGlow (juce::Graphics& g, juce::Rectangle<float> r, float radius, juce::
 // brightness held at or under 0.5, so the colour still tells the rows apart without shouting. Unchanged when Soft is off.
 inline juce::Colour softened (juce::Colour c)
 {
+    c = moodColour (c); // (1.7.5: the theme's colour mood first)
     if (! softLook || c.getAlpha() == 0)
         return c;
     return c.withMultipliedSaturation (0.62f).withBrightness (juce::jmin (c.getBrightness(), 0.5f));
@@ -332,6 +354,9 @@ inline juce::Colour noteGroupColour (int group, float velocity)
 // A user/channel colour toned down to sit on the dark surfaces without shouting.
 inline juce::Colour tame (juce::Colour c)
 {
+    c = moodColour (c); // (1.7.5)
+    if (colourMood != ColourMood::none) // the mood's colours are meant to glow: never toned down
+        return c;
     if (glass()) // (0.10: the glass keeps its colours bright)
         return c.withBrightness (juce::jmin (c.getBrightness(), 0.92f));
     return c.withMultipliedSaturation (0.8f).withBrightness (juce::jmin (c.getBrightness(), 0.72f));

@@ -142,6 +142,7 @@ void apply (const themes::Spec& spec, bool save)
     const auto after = themes::adjustedPalette (spec); // (round 190jp: with the Adjustments and the colour dots)
     theme::softLook = spec.soft; // (round 190qw: before the palette, whose new stamp redraws the cached tiles)
     theme::glassLook = spec.glass; // (0.7)
+    theme::colourMood = (theme::ColourMood) juce::jlimit (0, 2, spec.mood); // (1.7.5)
     theme::setPalette (after);
     applyDrawingDots (spec);
     theme::menus::setStyle (spec.menuStyle);
@@ -167,6 +168,7 @@ void loadSaved()
         state() = *spec;
         theme::softLook = spec->soft; // (round 190qw)
         theme::glassLook = spec->glass; // (0.7)
+        theme::colourMood = (theme::ColourMood) juce::jlimit (0, 2, spec->mood); // (1.7.5)
         theme::setPalette (themes::adjustedPalette (*spec));
         applyDrawingDots (*spec);
         theme::menus::setStyle (spec->menuStyle);
@@ -218,6 +220,8 @@ juce::String toJson (const themes::Spec& spec)
         o->setProperty ("meterYellowDb", spec.meterYellowDb);
         o->setProperty ("meterRedDb", spec.meterRedDb);
     }
+    if (spec.mood != 0) // (1.7.5: the colour mood; files without it keep the colours as set)
+        o->setProperty ("colours", spec.mood == 1 ? "cool" : "warm");
     if (! spec.tracksFromAccent) // (issue #238, round 190qj: on unless the file says off)
         o->setProperty ("tracksFromAccent", false);
     return juce::JSON::toString (juce::var (o));
@@ -268,6 +272,7 @@ std::optional<themes::Spec> fromJson (const juce::String& json)
         spec.meterRedDb = juce::jlimit (std::max (themes::meterRedMin, spec.meterYellowDb + 1.0f), themes::meterRedMax, (float) (double) v["meterRedDb"]);
     }
     spec.tracksFromAccent = (bool) v.getProperty ("tracksFromAccent", true);
+    spec.mood = v["colours"].toString() == "cool" ? 1 : v["colours"].toString() == "warm" ? 2 : 0; // (1.7.5)
     return spec;
 }
 
