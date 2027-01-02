@@ -91,6 +91,10 @@ let introDone = false;
 { const v = document.getElementById("introv"), snd = document.getElementById("isnd"), bar = document.getElementById("ibar");
   const end = () => { if (introDone) return; introDone = true; v.pause(); };
   v.addEventListener("ended", end); v.addEventListener("error", end); document.getElementById("iskip").onclick = end;
+  { let last = -1, still = 0; const iv = setInterval(() => { if (introDone) return clearInterval(iv); // (a safety net: if the film stalls or never reports its end, the game starts anyway)
+      if (v.currentTime === last && !v.paused) still++; else still = 0; last = v.currentTime;
+      if (!window.__warmed && v.currentTime > 14 && window.__warm) { window.__warmed = true; window.__warm(); }
+      if (still >= 5 || (v.duration && v.currentTime >= v.duration - 0.25) || performance.now() > 42000) end(); }, 1000); }
   addEventListener("keydown", e => { if (!introDone && (e.code === "Escape" || e.code === "Enter" || e.code === "Space")) end(); });
   v.play().catch(() => { v.muted = true; snd.hidden = false; v.play().catch(end); }); // (browsers may ask for a tap before sound)
   snd.onclick = () => { v.muted = false; v.play(); snd.hidden = true; };
@@ -1084,10 +1088,13 @@ function captureRoom() { const was = moh.visible; moh.visible = false; cubeCam.u
 
 const fillLight = new THREE.PointLight(0xffe6d6, 5, 7, 2); scene.add(fillLight); // (a soft light from the camera, so Moh is never lost in the dark)
 const clock = new THREE.Clock(); let shown = false, frameNo = 0, flyIn = 1; const lookAtT = new THREE.Vector3(0, 1.3, 2.5);
+window.__warm = () => { // (during the film: the shaders compile in parallel in the background, so the first frame of the game is instant)
+  try { renderer.compileAsync(scene, camera).then(() => { if (!introDone) setTimeout(() => { if (!introDone) { const w = renderer.getPixelRatio(); renderer.setPixelRatio(0.25); composer.render(); renderer.setPixelRatio(w); captureRoom(); window.__captured = true; } }, 1500); }).catch(() => {}); } catch (e) {} };
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
   if (!introDone) return; // (the film plays alone: the game waits, loading quietly, so the film never stutters)
-  if (!shown && (glbFor(OUTFITS[outfit]) !== null || t > 45)) { shown = true; renderer.compile(scene, camera); captureRoom(); setTimeout(captureRoom, 2500); flyIn = 0; camera.position.set(moh.position.x + 2.2, 3.7, moh.position.z + 5.2); const ii = document.getElementById("intro"); ii.style.opacity = 0; setTimeout(() => ii.remove(), 900); const l = document.getElementById("load"); l.style.opacity = 0; setTimeout(() => l.remove(), 700); }
+  if (!shown) { shown = true; glbFor(OUTFITS[outfit]); if (renderer.compileAsync) renderer.compileAsync(scene, camera).catch(() => {}); if (!window.__captured) setTimeout(captureRoom, 400); setTimeout(captureRoom, 4000); // (straight in when the film ends: nothing waits, the heavy warm-up happens in the background)
+    flyIn = 0; camera.position.set(moh.position.x + 2.2, 3.7, moh.position.z + 5.2); const ii = document.getElementById("intro"); ii.style.opacity = 0; setTimeout(() => ii.remove(), 900); const l = document.getElementById("load"); l.style.opacity = 0; setTimeout(() => l.remove(), 700); }
   // move
   let f = 0, s = 0;
   if (!busy && shown) { if (keys.KeyW || keys.ArrowUp) f += 1; if (keys.KeyS || keys.ArrowDown) f -= 1; if (keys.KeyA || keys.ArrowLeft) s -= 1; if (keys.KeyD || keys.ArrowRight) s += 1; f -= stick.y; s += stick.x; }
