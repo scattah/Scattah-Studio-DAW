@@ -1745,3 +1745,37 @@ void SkahPanel::sendForTest (const juce::String& text)
 }
 
 } // namespace lynx
+
+namespace lynx
+{
+MangoLogoButton::MangoLogoButton()
+{
+    mango = juce::ImageCache::getFromMemory (scattahart::scattahmango_png, scattahart::scattahmango_pngSize);
+    setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    setTitle ("Scattah Studio");
+    setDescription ("Opens the Fruit Feature Finder");
+    setHelpText ("The Fruit Feature Finder: search every plugin, sound and command");
+    setTooltip ("Fruit Feature Finder: search the whole studio");
+}
+
+void MangoLogoButton::paint (juce::Graphics& g)
+{
+    auto area = getLocalBounds().toFloat().reduced (1.0f);
+    if (isMouseOver (true))
+    {
+        g.setColour (theme::colour::accent.withAlpha (0.28f));
+        g.fillEllipse (area.withSizeKeepingCentre (area.getWidth() * 1.1f, area.getHeight() * 0.9f));
+    }
+    if (mango.isValid())
+    {
+        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        g.drawImage (mango, area, juce::RectanglePlacement::centred);
+    }
+}
+
+void MangoLogoButton::mouseUp (const juce::MouseEvent& e)
+{
+    if (e.mouseWasClicked() && getLocalBounds().contains (e.getPosition()) && onClick)
+        onClick();
+}
+} // namespace lynx

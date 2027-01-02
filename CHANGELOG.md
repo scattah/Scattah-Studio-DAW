@@ -3,6 +3,15 @@
 The short version of each release. The full notes, with measurements, known issues and downloads, are on the
 [Releases page](https://github.com/scattah/Scattah-Studio-DAW/releases).
 
+## Scattah Studio 1.7.6
+
+- **A new top bar.** Scattah's mango now sits at the left end (click it for the Fruit Feature Finder), and Sk@H's disc
+  moved to the right end, with the live visuals beside it in a small monitor: the heat, the spinning disc, the levels
+  and the wave, moving with your song in every theme's colours. Click the disc for Sk@H, the monitor for the visuals'
+  own window.
+- **CPU and memory by the clock**, then the record and file buttons, then the master knobs, snap and windows. A toolbar
+  still in the old default order moves to the new one; one you arranged yourself stays as you made it.
+
 ## Scattah Studio 1.7.5
 
 - **Melodies with a shape.** Sk@H's melodies rise, peak or fall across the phrase; the motif comes back at a new height

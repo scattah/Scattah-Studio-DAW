@@ -1338,7 +1338,7 @@ private:
     void makeTouchStrip();
     bool touchBarOn = false;
     void placeSkah();
-    SkahLogoButton skahLogo { engine }; // Scattah Studio: the disc at the top-left corner opens Sk@H (ui/SkahPanel.h)
+    SkahLogoButton skahLogo { engine }; // Scattah Studio: the disc opens Sk@H (ui/SkahPanel.h); 1.7.6: at the toolbar's right end
     ui::TweakReadout tweakReadout; // FL's Tools › Last tweaked, at the hint bar's right end (round 162d)
     void refreshTweakReadout();
     void updateHoverValue (juce::Component* hovered, const ui::Hint& hint, bool live, std::optional<juce::Point<float>> mouseAt);
@@ -1441,6 +1441,8 @@ private:
     // window the one that plays" (ui/WindowAudio.h); the Window menu while other LYNX SHARE windows are open
     windowaudio::Bar windowAudioBar;
     LiveVisuals liveVisuals { engine, false }; // Scattah 0.10: the strip under the windows
+    LiveVisualsMonitor visualsMonitor { liveVisuals }; // 1.7.6: the visuals beside Sk@H's disc at the toolbar's right end
+    MangoLogoButton mangoLogo; // 1.7.6: the mango at the toolbar's left end (click: the Fruit Feature Finder)
     std::unique_ptr<windowaudio::Link> windowAudio;
     bool windowMenuShown = false;
     juce::PopupMenu windowMenu();

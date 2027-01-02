@@ -91,9 +91,11 @@ inline const std::array<Group, groupCount>& defaultOrder()
     // ... ParamCtrlBigBtn, DownloaderBtn, MultiLinkBtn, GopherBtn); LYNX's nearest neighbour is the window shortcuts
     // round 190gl: the Link toggle comes first, left of the transport, as the reference DAW's control bar starts with it
     // round 190ss: the Pinned actions panel after the File panel, the Working time panel left of the CPU panel
-    static constexpr std::array<Group, groupCount> order { Group::link, Group::transport, Group::master, Group::record, Group::snap, Group::windows,
-                                                           Group::multilink, Group::file, Group::key, Group::pinned, Group::chord, Group::worktime,
-                                                           Group::meters, Group::output };
+    // 1.7.6 (Scattah's toolbar): CPU and memory, then the record and file buttons, right after the clock; the master knobs,
+    // snap and windows after them
+    static constexpr std::array<Group, groupCount> order { Group::link, Group::transport, Group::meters, Group::record, Group::file, Group::master,
+                                                           Group::snap, Group::windows, Group::multilink, Group::key, Group::pinned, Group::chord,
+                                                           Group::worktime, Group::output };
     return order;
 }
 
@@ -335,6 +337,34 @@ struct Layout
             return true;
         }();
 
+        // 1.7.6: a line in the old default order (any version's: the groups it has, in that order, each shown as by default)
+        // takes the new order; a customised one (moved or hidden by hand) stays as its user made it
+        {
+            static constexpr std::array<Group, groupCount> before { Group::link, Group::transport, Group::master, Group::record, Group::snap, Group::windows,
+                                                                    Group::multilink, Group::file, Group::key, Group::pinned, Group::chord, Group::worktime,
+                                                                    Group::meters, Group::output };
+            std::size_t k = 0;
+            bool oldDefault = ! parsed.empty();
+            for (const auto& e : parsed)
+            {
+                while (k < before.size() && before[k] != e.group)
+                    ++k;
+                if (k == before.size() || e.shown != (shownByDefault (e.group) || e.group == Group::chord))
+                {
+                    oldDefault = false;
+                    break;
+                }
+            }
+            if (oldDefault)
+            {
+                std::vector<Entry> moved;
+                for (const auto g : defaultOrder())
+                    for (const auto& e : parsed)
+                        if (e.group == g)
+                            moved.push_back (e);
+                parsed = moved;
+            }
+        }
         const auto& order = defaultOrder();
         for (std::size_t i = 0; i < order.size(); ++i)
         {

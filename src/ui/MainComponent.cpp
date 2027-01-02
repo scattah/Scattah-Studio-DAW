@@ -349,6 +349,12 @@ MainComponent::MainComponent (AudioEngine& e, bool restoreUserSettings)
                              [this] { liveVisuals.keepListening (false); touchStrip->letGo(); } });
     }
     skahLogo.onClick = [this] { showSkah (skahBar == nullptr || ! skahBar->isVisible()); };
+    mangoLogo.onClick = [this] { openMangoFinder(); };
+    visualsMonitor.onClick = [this] { LiveVisuals::openWindow (engine); };
+    addChildComponent (mangoLogo);
+    addChildComponent (visualsMonitor);
+    mangoLogo.setMouseClickGrabsKeyboardFocus (false);
+    visualsMonitor.setMouseClickGrabsKeyboardFocus (false);
     // 0.11: they are liquid glass over the last tracks
     playlistArea.stripFloats = [] { return LiveVisuals::options().glass; };
     liveVisuals.behind = [this] (juce::Graphics& g) { playlistArea.paintUnderStrip (g); };
@@ -1754,6 +1760,8 @@ void MainComponent::resized()
     if (mangoFinder != nullptr) mangoFinder->setBounds (getLocalBounds());
     if (startHub != nullptr) startHub->setBounds (getLocalBounds());
     const juce::ScopeGuard hideMenuRow { [this] { if (menuRowHidden) menuBar.setVisible (false); } };
+    mangoLogo.setVisible (false); // (1.7.6: only the two-row Pattern toolbar shows them, below)
+    visualsMonitor.setVisible (false);
     placeTouchSuggestion(); // (round 190pm)
     using toolbarlayout::Group;
     if (const auto size = toolbarlayout::effectiveIconSize (toolbarLayout.iconSize, getWidth()); size != appliedIconSize)
@@ -1807,6 +1815,27 @@ void MainComponent::resized()
         placeExtendedHint();
         return;
     }
+
+    // 1.7.6: Sk@H's disc at the right end, as tall as the two rows, and the live visuals in a monitor beside it (on a
+    // window wide enough for them); the mango takes the disc's old place at the left end (below)
+    juce::Rectangle<int> discArea, monitorArea;
+    if (toolbarLayout.visible)
+    {
+        const auto tall = row2 + h - row1, discSide = juce::jlimit (24, 80, tall);
+        discArea = toolbar.removeFromRight (discSide).withY (row1).withHeight (tall);
+        toolbar.removeFromRight (8);
+        if (toolbar.getWidth() >= 1000) // (compact on a MacBook's window, wider on a big screen)
+        {
+            monitorArea = toolbar.removeFromRight (juce::jlimit (220, 380, 220 + (toolbar.getWidth() - 1700) / 3)).withY (row1).withHeight (tall);
+            toolbar.removeFromRight (12);
+        }
+    }
+    // the monitor shows the output scope's picture and more, so while it is there the scope panel steps aside (not into
+    // the » list): the room goes to the panels that do something
+    const auto scopeStepsAside = ! monitorArea.isEmpty() && toolbarLayout.isShown (Group::output);
+    if (scopeStepsAside)
+        toolbarLayout.setShown (Group::output, false);
+    const juce::ScopeGuard scopeBack { [this, scopeStepsAside] { if (scopeStepsAside) toolbarLayout.setShown (Group::output, true); } };
 
     const auto modeWidth = juce::jmax (patternModeButton.getIdealWidth (h - 2), songModeButton.getIdealWidth (h - 2));
     int tempoWidth = 96 + grow, timeWidth = 140 + grow;
@@ -2291,11 +2320,17 @@ void MainComponent::resized()
     {
         laidOutHint = hintWidth; // (round 190ss: the edit mode's grip starts from it)
         auto column = take (hintWidth);
-        // Scattah Studio: Sk@H's disc in the top-left corner, as tall as the two rows beside it (click: Sk@H's chat)
+        // 1.7.6: Scattah's mango in the top-left corner, as tall as the two rows beside it (click: the Fruit Feature Finder);
+        // Sk@H's disc is at the right end, with the live visuals beside it
         {
-            const auto discSide = juce::jlimit (24, 80, row2 + h - row1);
-            skahLogo.setBounds (column.removeFromLeft (discSide).withY (row1).withHeight (row2 + h - row1).withSizeKeepingCentre (discSide, discSide));
+            const auto tall = row2 + h - row1, mangoWidth = MangoLogoButton::widthFor (juce::jlimit (24, 80, tall));
+            mangoLogo.setBounds (column.removeFromLeft (mangoWidth).withY (row1).withHeight (tall));
+            mangoLogo.setVisible (true);
             column.removeFromLeft (6);
+            const auto discSide = juce::jmin (discArea.getWidth(), discArea.getHeight());
+            skahLogo.setBounds (discArea.withSizeKeepingCentre (discSide, discSide));
+            visualsMonitor.setBounds (monitorArea);
+            visualsMonitor.setVisible (! monitorArea.isEmpty());
         }
         const auto menu = column.withY (row1).withHeight (h).removeFromLeft (juce::jmin (menuWidth + 8, column.getWidth()));
         put (menuBar, menu);
@@ -2326,9 +2361,13 @@ void MainComponent::resized()
 
     snapLabelArea = patternLabelArea = transportArea = modeArea = {};
 
+    // 1.7.6: the spare room goes before the run of right-aligned panels that ends the toolbar (CPU may sit by the clock)
+    const auto rightRun = toolbarlayout::firstOfRightRun (toolbarLayout, visible);
+    int entryIndex = -1;
     for (const auto& entry : toolbarLayout.entries)
     {
         const auto group = entry.group;
+        ++entryIndex;
 
         if (! visible[(std::size_t) group])
         {
@@ -2359,7 +2398,7 @@ void MainComponent::resized()
             continue;
         }
 
-        if (toolbarlayout::rightAligned (group) && spare > 0)
+        if (toolbarlayout::rightAligned (group) && entryIndex >= rightRun && rightRun >= 0 && spare > 0)
         {
             take (spare);
             spare = 0;

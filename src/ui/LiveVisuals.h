@@ -113,4 +113,22 @@ private:
     juce::Image picture;
     int dragFrom = -1, dragHeight = 0;
 };
+// 1.7.6: the live visuals in a small dark monitor at the toolbar's right end, beside Sk@H's disc: the same picture as the
+// strip and the Touch Bar (the heat, the disc, the levels and the wave), drawn from the strip's own state
+class LiveVisualsMonitor final : public juce::Component, private juce::Timer
+{
+public:
+    explicit LiveVisualsMonitor (LiveVisuals& v) : visuals (v) { setOpaque (false); setInterceptsMouseClicks (true, false); }
+    ~LiveVisualsMonitor() override { stopTimer(); visuals.keepListening (false); }
+    void paint (juce::Graphics&) override;
+    void visibilityChanged() override;
+    void mouseUp (const juce::MouseEvent&) override;
+    std::function<void()> onClick; // (opens the visuals' own window)
+
+private:
+    LiveVisuals& visuals;
+    juce::Image picture;
+    void timerCallback() override { repaint(); }
+};
+
 } // namespace lynx

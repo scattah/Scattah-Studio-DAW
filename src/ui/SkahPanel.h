@@ -66,4 +66,21 @@ private:
     float angle = 0.0f;
     void timerCallback() override;
 };
+// 1.7.6: Scattah's mango at the toolbar's left end, as tall as its two rows (click: the Fruit Feature Finder)
+class MangoLogoButton final : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    MangoLogoButton();
+    void paint (juce::Graphics&) override;
+    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { repaint(); }
+    void mouseUp (const juce::MouseEvent&) override;
+    std::function<void()> onClick;
+    // the width it wants at a height (the mango's own proportions)
+    static int widthFor (int height) { return juce::roundToInt ((float) height * 0.63f); }
+
+private:
+    juce::Image mango;
+};
+
 } // namespace lynx

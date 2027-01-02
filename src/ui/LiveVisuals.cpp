@@ -839,3 +839,42 @@ ui::Hint LiveVisuals::hintAt (juce::Point<int> at)
     return h;
 }
 } // namespace lynx
+
+namespace lynx
+{
+void LiveVisualsMonitor::visibilityChanged()
+{
+    const auto on = isVisible() && getWidth() > 40;
+    visuals.keepListening (on);
+    if (on) startTimerHz (30); else stopTimer();
+}
+
+void LiveVisualsMonitor::paint (juce::Graphics& g)
+{
+    const auto r = getLocalBounds().toFloat().reduced (0.5f);
+    if (r.getWidth() < 40.0f || r.getHeight() < 16.0f)
+        return;
+    const auto scale = (float) juce::jmax (1.0, (double) g.getInternalContext().getPhysicalPixelScaleFactor());
+    const auto pw = juce::roundToInt (r.getWidth() * scale), ph = juce::roundToInt (r.getHeight() * scale);
+    if (picture.getWidth() != pw || picture.getHeight() != ph)
+        picture = juce::Image (juce::Image::ARGB, pw, ph, true, juce::SoftwareImageType());
+    visuals.draw (picture, 0.42f * scale); // (smaller marks: the heat, the disc, the levels and the wave all fit in a small monitor)
+    juce::Path clip;
+    clip.addRoundedRectangle (r, 8.0f);
+    g.setColour (juce::Colour (0xff0c0a10));
+    g.fillPath (clip);
+    {
+        const juce::Graphics::ScopedSaveState state (g);
+        g.reduceClipRegion (clip);
+        g.drawImage (picture, r);
+    }
+    g.setColour (juce::Colours::white.withAlpha (0.14f));
+    g.strokePath (clip, juce::PathStrokeType (1.0f));
+}
+
+void LiveVisualsMonitor::mouseUp (const juce::MouseEvent& e)
+{
+    if (e.mouseWasClicked() && onClick)
+        onClick();
+}
+} // namespace lynx

@@ -13,8 +13,8 @@ TEST (custom190ss_new_panels_hidden_by_default_and_old_lines_get_them_hidden)
     using namespace lynx::toolbarlayout;
     const auto d = Layout::makeDefault();
     CHECK (! d.isShown (Group::pinned) && ! d.isShown (Group::worktime));
-    CHECK (d.orderToString() == "-link,transport,master,record,snap,windows,-multilink,file,-key,-pinned,chord,-worktime,meters,output");
-    // a line saved by 0.1.32 (no pinned / worktime): they arrive hidden at their default places, nothing else moves
+    CHECK (d.orderToString() == "-link,transport,meters,record,file,master,snap,windows,-multilink,-key,-pinned,chord,-worktime,output"); // (1.7.6: CPU, record and file by the clock)
+    // a line saved by 0.1.32 (no pinned / worktime): they arrive hidden at their default places (1.7.6: in the new default order)
     Layout old;
     old.orderFromString ("-link,transport,master,record,snap,windows,-multilink,file,-key,chord,meters,output");
     CHECK (old.orderToString() == d.orderToString());
