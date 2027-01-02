@@ -40,6 +40,7 @@ canvas{display:block}
 #panel button{border:1px solid #ffffff40;background:#1a1016;color:#fff;border-radius:999px;padding:8px 16px;font:600 14px Saira;cursor:pointer}
 #panel button:hover{background:var(--red)}
 #panel iframe{position:absolute;left:0;right:0;top:52px;bottom:0;width:100%;height:calc(100% - 52px);border:0;background:#000}
+#panel.split{left:46%;border-left:1px solid #ffffff2a}#panel.split #psite{display:none!important}body:has(#panel.split) :is(#tasks,#help,#prompt){display:none!important}@media(max-aspect-ratio:1/1){#panel.split{left:0;top:38%;border-left:0;border-top:1px solid #ffffff2a}}
 #panel .sps{position:absolute;left:50%;top:calc(50% + 26px);transform:translate(-50%,-50%);width:min(1100px,96vw);aspect-ratio:2.2;border-radius:120px;background:linear-gradient(160deg,#2b2b33,#0d0d12);box-shadow:0 30px 80px #000,inset 0 2px 0 #ffffff30;padding:4.5% 17%}
 #panel .sps iframe{position:static;width:100%;height:100%;border-radius:10px;border:3px solid #000}
 #closet{position:absolute;left:50%;bottom:40px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;background:#0a0508ee;border:1px solid #ffffff2a;border-radius:18px;padding:14px 18px}
@@ -1047,6 +1048,27 @@ function openMic() { open("Scattah Studio · recording with the studio mic", "st
 
 // ---- the vocal booth, behind the desk against the back wall: a pro isolation booth with a glass front, foam inside, an ON AIR light,
 // and the studio condenser on a boom stand with a pop filter, its red cable running out under the door and up into input 1 of the Focusrite
+// Producer Mode (producer.html) runs on the booth's own monitor: it says what it is doing over a BroadcastChannel and this draws it
+const prodC = document.createElement("canvas"); prodC.width = 860; prodC.height = 360; const prodT = new THREE.CanvasTexture(prodC); prodT.colorSpace = THREE.SRGBColorSpace; let prodS = null, prodAt = 0;
+if ("BroadcastChannel" in window) new BroadcastChannel("scattah-producer").onmessage = e => { if (e.data && e.data.kind === "state") { prodS = e.data; prodAt = performance.now(); } };
+function drawProd(t) { const x = prodC.getContext("2d"), s = performance.now() - prodAt < 1500 ? prodS : null, W = 860, H = 360;
+  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#3a0814"); g.addColorStop(1, "#0a0205"); x.fillStyle = g; x.fillRect(0, 0, W, H); x.textBaseline = "middle"; x.textAlign = "left";
+  x.fillStyle = "#fff"; x.font = "italic 800 30px Saira, sans-serif"; x.fillText("PRODUCER MODE", 24, 36);
+  if (!s) { x.fillStyle = "#ffc24a"; x.font = "700 26px Saira, sans-serif"; x.fillText("Step in to record", 24, 190); prodT.needsUpdate = true; return; }
+  x.fillStyle = "#dcb9c1"; x.font = "600 20px Saira, sans-serif"; x.fillText(`${s.name} · ${s.bpm} BPM · ${s.key}`, 24, 72);
+  x.fillStyle = s.rec ? "#ff1f48" : "#ffffff22"; x.fillRect(W - 176, 18, 152, 44); x.fillStyle = s.rec ? "#fff" : "#ffffff66"; x.font = "800 24px Saira, sans-serif"; x.fillText("ON AIR", W - 146, 41);
+  const n = Math.max(3, s.lanes.length), h = Math.min(44, 190 / n); s.lanes.forEach((l, i) => { const y = 96 + i * (h + 5); x.fillStyle = "#ffffff12"; x.fillRect(24, y, W - 48, h); x.fillStyle = l.c; for (const [a, b] of l.k) x.fillRect(24 + a / s.end * (W - 48), y, Math.max(3, b / s.end * (W - 48)), h); });
+  const px = 24 + Math.min(1, Math.max(0, s.pos / s.end)) * (W - 48); x.fillStyle = s.rec ? "#ff1f48" : "#fff"; x.fillRect(px - 2, 90, 4, 206);
+  const line = s.words[s.line]; x.fillStyle = "#fff"; x.font = "700 28px Saira, sans-serif"; x.fillText(line || `${s.lane} · take ${s.take}`, 24, 328, W - 260); x.fillStyle = "#ffffff22"; x.fillRect(W - 210, 322, 186, 12); x.fillStyle = s.level > .95 ? "#ff3b3b" : "#38e08a"; x.fillRect(W - 210, 322, 186 * Math.min(1, s.level), 12);
+  if (s.count) { x.fillStyle = "#ffc24a"; x.font = "italic 800 230px Saira, sans-serif"; x.textAlign = "center"; x.fillText(s.count, W / 2, 190); }
+  prodT.needsUpdate = true; }
+// with Producer Mode open you still see yourself: the picture slides over to the free part of the window
+function splitView(on) { panel.classList.toggle("split", on); const tall = innerHeight > innerWidth; if (on) camera.setViewOffset(innerWidth, innerHeight, tall ? 0 : innerWidth * 0.27, tall ? innerHeight * 0.31 : 0, innerWidth, innerHeight); else camera.clearViewOffset(); }
+addEventListener("resize", () => { if (panel.classList.contains("split")) splitView(true); });
+function openProducer() { open("The booth · record your voice", "producer.html?screen=booth"); splitView(true); micG.userData.lamp.material.color.setHex(0xff2a2a); say("🎙 Mic plugged in", "Press record and sing. Lyrics are yours to write; the beat, effects and mix are on the laptop."); }
+// the laptop has both: the DAW, and Producer Mode, which controls what the booth records
+function openLaptop() { open("Scattah Studio · the laptop", "studio.html#tour"); const bar = document.createElement("div"); bar.style.cssText = "position:absolute;left:50%;top:60px;transform:translateX(-50%);display:flex;gap:8px;z-index:2";
+  for (const [n, u] of [["The DAW", "studio.html#tour"], ["Producer Mode", "producer.html"]]) { const b = document.createElement("button"); b.textContent = n; b.onclick = () => { const f = pbody.querySelector("iframe"); f.src = u; f.style.top = u === "producer.html" ? "104px" : ""; f.style.height = u === "producer.html" ? "calc(100% - 104px)" : ""; }; bar.append(b); } pbody.append(bar); }
 const booth = new THREE.Group(); booth.position.set(0, 0, -5.5); booth.rotation.y = 0; scene.add(booth); // (as wide as the desk in front of it, end to end)
 const BW = 3.9, BD = 1.5, BH = 2.25, T = 0.07; let boothRec = 0;
 const inBooth = () => { const l = booth.worldToLocal(moh.position.clone()); return Math.abs(l.x) < BW / 2 && Math.abs(l.z) < BD / 2; };
@@ -1077,7 +1099,8 @@ const inBooth = () => { const l = booth.worldToLocal(moh.position.clone()); retu
   // the screen inside: the DAW, live, on a wall arm beside the mic, so you watch the take as you sing
   { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.3), trim); arm.position.set(0.75, 1.62, -BD / 2 + 0.2); booth.add(arm);
     const bez = new THREE.Mesh(new RoundedBoxGeometry(0.92, 0.42, 0.05, 4, 0.03), new THREE.MeshPhysicalMaterial({ color: 0xcfd6de, metalness: 0.7, roughness: 0.25, clearcoat: 1 })); bez.position.set(0.75, 1.62, -BD / 2 + 0.36); bez.rotation.y = -0.25; booth.add(bez);
-    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.36), new THREE.MeshBasicMaterial({ map: holoT, toneMapped: false })); scr.position.set(0, 0, 0.022); bez.add(scr); }
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.36), new THREE.MeshBasicMaterial({ map: prodT, toneMapped: false })); // (Producer Mode, live: its own monitor)
+    scr.position.set(0, 0, 0.028); bez.add(scr); }
   // the Y2K mirror monitor: a see-through aqua CRT with a bubble back and a webcam on top, showing you, live, as you sing
   { const y2k = new THREE.Group(); y2k.position.set(-0.95, 1.18, -BD / 2 + 0.38); y2k.rotation.y = 0.35; booth.add(y2k);
     const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.03, 0.5), trim); shelf.position.y = -0.02; y2k.add(shelf); const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.3, 0.3), trim); bracket.position.set(0, -0.17, -0.1); y2k.add(bracket);
@@ -1131,7 +1154,7 @@ booth.updateMatrixWorld(true);
     new THREE.Vector3(-0.7, 0.012, -4.2), new THREE.Vector3(-0.95, 0.012, -3.5), new THREE.Vector3(-0.95, 0.5, -3.33), new THREE.Vector3(-0.92, 0.94, -3.1), new THREE.Vector3(jack.x - 0.02, jack.y + 0.01, jack.z - 0.15), jack];
   const cab = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.3), 220, 0.0045, 8), new THREE.MeshPhysicalMaterial({ color: 0xd01020, roughness: 0.4, clearcoat: 0.5 })); cab.castShadow = true; scene.add(cab); }
 function boothFrame(t) { const on = boothRec ? 1 : 0; booth.userData.sign.color.setHex(on ? 0xffffff : 0x552222); micG.userData.lamp.material.color.setHex(on && (t % 1) < 0.6 ? 0xff2a2a : 0x3a0808); }
-function enterBooth() { moh.position.copy(booth.localToWorld(new THREE.Vector3(-0.05, 0, 0.18))).setY(0); moh.rotation.y = booth.rotation.y + Math.PI; vel.set(0, 0, 0); boothRec = 1; openMic(); }
+function enterBooth() { moh.position.copy(booth.localToWorld(new THREE.Vector3(-0.05, 0, 0.18))).setY(0); moh.rotation.y = booth.rotation.y + Math.PI; vel.set(0, 0, 0); boothRec = 1; openProducer(); }
 // ---- the poster wall: Moh's nine framed posters, from his own wall at home
 { const frameM = new THREE.MeshPhysicalMaterial({ color: 0x0a0a0b, roughness: 0.3, metalness: 0.4, clearcoat: 0.6 }), glassM = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, transparent: true, opacity: 0.025, clearcoat: 1 });
   const A0 = 2.13, W = 0.52, Hh = 0.7, gapA = 0.082;
@@ -1665,7 +1688,7 @@ addEventListener("keydown", e => { if (!lounging || loungeT < 0.6) return; e.sto
 function loungeFrame(dt) { if (!lounging) return; loungeT += dt; if (puffT >= 0) { const was = puffT; puffT += dt; if (was < 1.6 && puffT >= 1.6) { exhale(0, 1); const hf = moh.userData.mouth || moh.position.clone().setY(1.25), F = V(Math.sin(moh.rotation.y), 0, Math.cos(moh.rotation.y)); puffSmoke(hf.clone().addScaledVector(F, 0.06), F.clone().add(V(0, 0.2, 0)).normalize(), 34, 0.5); } if (puffT > 5) puffT = -1; } }
 const keys = {}, spots = [
   { at: new THREE.Vector3(0, 0, -1.55), r: 0.6, label: "Use the website on the monitor", run: () => open("Scattah Studio · the website", "index.html", false, true) },
-  { at: new THREE.Vector3(-1.3, 0, -1.6), r: 0.8, label: "Open the DAW on the laptop: it shows you round", run: () => { open("Scattah Studio · the DAW on the laptop", "studio.html#tour"); complete("daw"); } },
+  { at: new THREE.Vector3(-1.3, 0, -1.6), r: 0.8, label: "Open the DAW on the laptop: it shows you round", run: () => { openLaptop(); complete("daw"); } },
   { at: couch.localToWorld(new THREE.Vector3(-1.75, 0, 0.75)).setY(0), r: 0.7, label: "Play the SPS", run: () => openSPS() },
   { at: couch.localToWorld(new THREE.Vector3(0.75, 0, 0.95)).setY(0), r: 0.8, label: "Sit down and pet Leila", run: () => petCat(cats[0]) },
   { at: couch.localToWorld(new THREE.Vector3(-0.75, 0, 0.95)).setY(0), r: 0.8, label: "Sit down and pet Lola", run: () => petCat(cats[1]) },
@@ -1773,7 +1796,7 @@ function openCloset() {
   pbody.querySelector("#cprev").onclick = () => { k = (k + N - 1) % N; show(); }; pbody.querySelector("#cnext").onclick = () => { k = (k + 1) % N; show(); };
   pbody.querySelector("#cwear").onclick = () => { if (isLocked(k)) return; outfit = k; pbody.dataset.was = k; dress(k); closePanel();  }; show();
 }
-function closePanel() { if (boothRec) { boothRec = 0; moh.position.copy(booth.localToWorld(new THREE.Vector3(0.2, 0, BD / 2 + 0.55))).setY(0); moh.rotation.y = booth.rotation.y; } document.getElementById("psite").style.display = "none"; if (padKeys) { removeEventListener("keydown", padKeys); padKeys = null; } if (songStop) songStop(); if (pbody.dataset.was !== undefined && pbody.dataset.was !== "") outfit = +pbody.dataset.was; pbody.dataset.was = ""; busy = false; panel.style.display = "none"; panel.style.background = ""; panel.style.backdropFilter = ""; pbody.innerHTML = ""; }
+function closePanel() { splitView(false); if (boothRec) { boothRec = 0; moh.position.copy(booth.localToWorld(new THREE.Vector3(0.2, 0, BD / 2 + 0.55))).setY(0); moh.rotation.y = booth.rotation.y; } document.getElementById("psite").style.display = "none"; if (padKeys) { removeEventListener("keydown", padKeys); padKeys = null; } if (songStop) songStop(); if (pbody.dataset.was !== undefined && pbody.dataset.was !== "") outfit = +pbody.dataset.was; pbody.dataset.was = ""; busy = false; panel.style.display = "none"; panel.style.background = ""; panel.style.backdropFilter = ""; pbody.innerHTML = ""; }
 document.getElementById("pback").onclick = closePanel; document.getElementById("psite").onclick = () => toSite();
 addEventListener("message", e => { if (e.data === "scattah-room-close-panel") closePanel(); }); // (the mango on the monitor's website: you're already inside)
 
@@ -1927,7 +1950,7 @@ const loop = () => {
   for (const sp2 of spots) { const d = Math.hypot(moh.position.x - sp2.at.x, moh.position.z - sp2.at.z); if (d < sp2.r && d < best) { best = d; near = sp2; } }
   if (near && !busy) { promptEl.style.display = "block"; promptEl.innerHTML = `<kbd>${coarse ? "tap" : "E"}</kbd>${near.label}`; } else promptEl.style.display = "none";
   // things that move
-  crackle(t); notesFrame(dt); keysFrame(dt); stringsFrame(t, dt); lessonFrame(t); holoKick = Math.max(0, holoKick - dt * 0.6); if ((frameNo % 2) === 0) drawHolo(t); tankVisit = Math.max(0, tankVisit - dt); boothFrame(t); smokeFrame(t, dt); loungeFrame(dt); catsFrame(t, dt); axoFrame(t, dt); waterFrame(t, dt); padsFrame(dt);
+  crackle(t); notesFrame(dt); keysFrame(dt); stringsFrame(t, dt); lessonFrame(t); holoKick = Math.max(0, holoKick - dt * 0.6); if ((frameNo % 2) === 0) drawHolo(t); tankVisit = Math.max(0, tankVisit - dt); boothFrame(t); if ((frameNo % 6) === 0) drawProd(t); smokeFrame(t, dt); loungeFrame(dt); catsFrame(t, dt); axoFrame(t, dt); waterFrame(t, dt); padsFrame(dt);
   if (fruit.visible) { fruit.rotation.y = -0.5 + Math.sin(t * 0.6) * 0.08; fruit.userData.stemTex.offset.x = -t * 0.35; if (fruit.userData.bite.visible) for (const d of fruit.userData.drips) { d.t += dt; const f = (d.t % 2.2) / 2.2; d.drop.position.y = d.y0 - f * f * 0.05; d.drop.scale.setScalar(f > 0.9 ? 1 - (f - 0.9) * 10 : 1); } }
   holo.rotation.z = -t * 0.9; holo.position.y = 1.75 + Math.sin(t * 1.4) * 0.05; holo.lookAt(camera.position);
   gold.material.emissiveIntensity = 1.05 + Math.sin(t * 0.8) * 0.1;

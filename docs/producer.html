@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12060b">
+<title>Producer Mode · Scattah Studio</title>
+<meta name="description" content="Record your vocals over a beat in your browser: tune them to the key, add effects, mix and save. Free, no account.">
+<link rel="icon" type="image/png" href="scattah/icon-64.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:ital,wdth,wght@0,75..125,100..900;1,75..125,100..900&display=swap">
+<link rel="stylesheet" href="producer/producer.css">
+</head>
+<body>
+<div id="app">
+ <header>
+  <img src="scattah/icon-64.png" alt="" width="30" height="30">
+  <div class="ttl"><b>PRODUCER MODE</b><small id="info"></small></div>
+  <button id="beatB">Beat</button><button id="boothB" title="Opens the singer's screen in its own window: drag it to your second monitor">Booth screen</button><button id="saveB" class="gold">Save</button>
+ </header>
+ <div id="sections" role="group" aria-label="Part of the song"></div>
+ <div id="tl"><canvas id="cv" aria-label="Your takes on the song's timeline"></canvas><div id="heads"></div><div id="empty"></div></div>
+ <div id="clipbar" hidden><span id="clipname"></span><button data-c="split">Split</button><button data-c="dup">Copy to next lane</button><button data-c="del">Delete</button></div>
+ <div id="trans">
+  <button id="undo" aria-label="Undo" title="Undo (Ctrl or Cmd+Z)"><svg viewBox="0 0 24 24"><path d="M9 7H15a5 5 0 0 1 0 10H8M9 7l3-3M9 7l3 3"/></svg></button>
+  <button id="metro" aria-label="Click" aria-pressed="false" title="Click track">Click</button>
+  <button id="home" aria-label="Back to the start"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5l-9 7 9 7z"/></svg></button>
+  <button id="rec" aria-label="Record"><i></i></button>
+  <button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path id="pico" d="M7 4l13 8-13 8z"/></svg></button>
+  <button id="loop" aria-pressed="false" title="Repeat the chosen part">Loop</button>
+  <span id="clock">0:00</span>
+  <meter id="lv" min="0" max="1" value="0" aria-label="Mic level"></meter>
+ </div>
+ <nav id="tabs" role="tablist"><button data-t="chain" role="tab">Vocal chain</button><button data-t="mix" role="tab">Mixer</button><button data-t="words" role="tab">Lyrics</button><button data-t="mic" role="tab">Mic</button></nav>
+ <div id="pane"></div>
+</div>
+<div id="booth" hidden>
+ <div class="top"><div id="air">ON AIR</div><div id="bbeat"></div><div id="btake"></div></div>
+ <div id="bwords"></div><div id="bcount"></div><div id="bnote"></div>
+ <canvas id="bwave"></canvas>
+ <div class="bot"><button id="blyr">Lyrics</button><button id="brec" aria-label="Record"><i></i></button><span id="bclock">0:00</span></div>
+ <div id="bedit" hidden><label for="btext">Your lyrics, one line at a time</label><textarea id="btext"></textarea><button id="bdone" class="gold">Done</button></div>
+</div>
+<div id="sheet" hidden><div class="in"></div></div>
+<div id="toast" role="status"></div>
+<script src="studio/engine.js"></script><script src="producer/producer.js"></script>
+</body>
+</html>
