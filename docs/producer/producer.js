@@ -8,11 +8,13 @@ const db=v=>Math.pow(10,v/20),fmt=s=>{s=Math.max(0,s);return Math.floor(s/60)+':
 let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),3400)}
 
 // ---- the vocal chains (Scattah's own settings)
-const FLAT={tune:0,speed:.6,low:0,mid:0,high:0,comp:0,ess:0,drive:0,room:0,echo:0,wide:0};
+const FLAT={out:0,tune:0,speed:.6,low:0,mid:0,high:0,comp:0,ess:0,drive:0,room:0,echo:0,wide:0};
 const CHAINS={'Dry':{},'Clean':{tune:.35,speed:.3,low:-2,high:2.5,comp:.45,ess:.4,room:.10},'Wavey':{tune:1,speed:.85,low:-3,mid:-1,high:4,comp:.6,ess:.5,room:.28,echo:.22,wide:.25},
  'Hard tune':{tune:1,speed:1,low:-3,high:4,comp:.7,ess:.5,drive:.12,room:.14,echo:.12},'Dark Toronto':{tune:.8,speed:.7,low:1,mid:-2,high:-2.5,comp:.55,ess:.3,room:.42,echo:.18},
- 'Cloud':{tune:.9,speed:.7,low:-5,mid:-2,high:5,comp:.5,ess:.55,room:.62,echo:.34,wide:.6},'Drill':{tune:.5,speed:.9,low:-2,mid:2,high:3,comp:.8,ess:.5,drive:.25,room:.08},
- 'Ad-lib echo':{tune:.7,speed:.9,low:-6,mid:1,high:3,comp:.7,ess:.5,room:.3,echo:.55,wide:.45},'Radio':{low:-15,mid:6,high:-9,comp:.9,drive:.6}};
+ 'Cloud':{out:.8,tune:.9,speed:.7,low:-5,mid:-2,high:5,comp:.5,ess:.55,room:.62,echo:.34,wide:.6},'Drill':{out:-1.3,tune:.5,speed:.9,low:-2,mid:2,high:3,comp:.8,ess:.5,drive:.25,room:.08},
+ 'Rap':{out:-.5,tune:.2,speed:.4,low:-1,mid:1.5,high:3,comp:.75,ess:.5,drive:.08,room:.05},'Trap':{tune:1,speed:.95,low:-3,high:4.5,comp:.7,ess:.55,drive:.08,room:.16,echo:.24},'R&B':{tune:.45,speed:.25,low:1,mid:-1,high:3,comp:.45,ess:.45,room:.34,echo:.10,wide:.15},
+ 'Airy falsetto':{out:1,tune:.55,speed:.35,low:-9,mid:-3,high:7,comp:.5,ess:.65,room:.45,echo:.12,wide:.35},'Hook double':{tune:.85,speed:.8,low:-5,mid:-1,high:4,comp:.65,ess:.5,room:.2,wide:.9},'80s night':{tune:.5,speed:.4,low:-3,mid:-1,high:4,comp:.55,ess:.45,room:.5,echo:.3,wide:.6},'Lo-fi':{out:-1,tune:.3,speed:.3,low:-8,mid:3,high:-7,comp:.6,drive:.3,room:.22},
+ 'Ad-lib echo':{out:1.3,tune:.7,speed:.9,low:-6,mid:1,high:3,comp:.7,ess:.5,room:.3,echo:.55,wide:.45},'Radio':{out:-2.4,low:-15,mid:6,high:-9,comp:.9,drive:.6}};
 const LANES=[['Lead',.8,0,'Clean'],['Double',.5,0,'Wavey'],['Ad-libs',.55,.25,'Ad-lib echo'],['Harmony',.5,-.25,'Cloud']];
 const lane=i=>{const[n,v,p,c]=LANES[i]||['Lane '+(i+1),.7,0,'Clean'];return{id:'l'+Date.now().toString(36)+i,name:n,color:LC[i%LC.length],vol:v,pan:p,mute:false,solo:false,chain:c,fx:{...FLAT,...CHAINS[c]},clips:[]}};
 const fresh=()=>({v:1,genre:'Trap',file:null,bpm:142,key:5,minor:true,beatVol:.7,lanes:[0,1,2].map(lane),arm:0,loop:false,part:null,words:'',bars:2,from:4,nudge:0,hear:false});
@@ -46,7 +48,7 @@ function mixer(c,song){ // the same mixer plays live and writes the file
   x.in.connect(x.hp);x.hp.connect(x.lo);x.lo.connect(x.mi);x.mi.connect(x.cp);x.cp.connect(x.mk);x.mk.connect(x.dv);x.dv.connect(x.l1);x.dv.connect(x.h1);x.l1.connect(x.mid);x.h1.connect(x.es);x.es.connect(x.mid);x.mid.connect(x.hi);x.hi.connect(x.v);
   x.hi.connect(x.w1);x.hi.connect(x.w2);x.w1.connect(a);x.w2.connect(b);a.connect(x.wg);b.connect(x.wg);x.wg.connect(x.v);x.v.connect(x.p);x.p.connect(m.sum);x.p.connect(x.rs);x.p.connect(x.ec);x.p.connect(x.an);x.rs.connect(m.revIn);x.ec.connect(m.echo);m.lanes.set(l.id,x);return x};
  m.set=(s,now)=>{const solo=s.lanes.some(l=>l.solo),q=(p,v)=>now==null?p.value=v:p.setTargetAtTime(v,now,.015);q(m.beat.gain,s.beatVol*s.beatVol*1.3);for(const l of s.lanes){const x=m.lanes.get(l.id)||m.add(l),f=l.fx,on=!l.mute&&(!solo||l.solo);
-  q(x.v.gain,on?l.vol*l.vol*1.9:0);q(x.p.pan,l.pan);q(x.lo.gain,f.low);q(x.mi.gain,f.mid);q(x.hi.gain,f.high);q(x.cp.threshold,-38*f.comp);q(x.cp.ratio,1+5*f.comp);q(x.mk.gain,db(f.comp*5));q(x.es.threshold,-10-34*f.ess);x.es.ratio.value=f.ess?12:1;
+  q(x.v.gain,on?l.vol*l.vol*1.9:0);q(x.p.pan,l.pan);q(x.lo.gain,f.low);q(x.mi.gain,f.mid);q(x.hi.gain,f.high);q(x.cp.threshold,-38*f.comp);q(x.cp.ratio,1+5*f.comp);q(x.mk.gain,db(f.comp*5+(f.out||0)));q(x.es.threshold,-10-34*f.ess);x.es.ratio.value=f.ess?12:1;
   if(x.dk!==f.drive){x.dk=f.drive;x.dv.curve=f.drive?curve(f.drive):null}q(x.rs.gain,f.room*.9);q(x.ec.gain,f.echo*.8);q(x.wg.gain,f.wide*.8)}};
  return m}
 function sync(){M.time(S.bpm);M.set(S,ctx.currentTime);hearing()}
@@ -187,10 +189,10 @@ function state(){const p=where(),r=rec,src=SINGER?'booth':'laptop',cd=r&&p<r.a?M
 function command(m){if(!m||m.kind!=='do')return;if(m.cmd==='rec')record();if(m.cmd==='words'){S.words=String(m.words).slice(0,2e4);changed(true);if(!SINGER&&tab==='words')pane()}}
 // It only records, and shows your own lyrics. With Producer Mode open on the laptop it follows that; on its own it records into the same song.
 function singer(){$('#app').hidden=true;$('#booth').hidden=false;document.title='Booth · Scattah Studio';let seen=0,key='',now=null,local=false;following=()=>Date.now()-seen<2500;
- const go=(cmd,x)=>{const m={kind:'do',cmd,...x};if(following())chan.postMessage(m);else if(local)command(m)};$('#brec').onclick=()=>go('rec');
- $('#blyr').onclick=()=>{$('#btext').value=now?now.text:'';$('#bedit').hidden=false;$('#btext').focus()};$('#bdone').onclick=()=>{go('words',{words:$('#btext').value});$('#bedit').hidden=true};
+ const go=(cmd,x)=>{const m={kind:'do',cmd,...x};if(following())chan.postMessage(m);else if(local)command(m)};$('#brec').onclick=()=>{const b=$('#btext');clearTimeout(b.t);if(now&&b.value!==now.text)go('words',{words:b.value});b.blur();go('rec')};
+ const box=$('#btext');let typing=0;box.oninput=()=>{typing=Date.now();clearTimeout(box.t);box.t=setTimeout(()=>go('words',{words:box.value}),250)};
  addEventListener('keydown',e=>{if(e.target.tagName==='TEXTAREA'||e.metaKey||e.ctrlKey)return;if(e.key==='r'||e.key==='R')go('rec')});
- show=s=>{now=s;document.body.classList.toggle('rolling',s.rec||s.wait);$('#air').classList.toggle('on',s.rec);$('#bcount').textContent=s.count||'';$('#bbeat').textContent=`${s.name} · ${s.bpm} BPM · ${s.key}`;$('#btake').textContent=`${s.lane} · take ${s.take}`;$('#bclock').textContent=fmt(s.pos);$('#brec').setAttribute('aria-label',s.rec||s.wait?'Stop recording':'Record');$('#bnote').textContent=s.wait?'Get ready':s.play&&!s.rec?'Playing it back':'';
+ show=s=>{now=s;document.body.classList.toggle('words',(s.rec||s.wait||s.play)&&s.words.length>0);if(Date.now()-typing>1500&&box.value!==s.text)box.value=s.text;$('#blane').textContent=s.lane;document.body.classList.toggle('rolling',s.rec||s.wait);$('#air').classList.toggle('on',s.rec);$('#bcount').textContent=s.count||'';$('#bbeat').textContent=`${s.name} · ${s.bpm} BPM · ${s.key}`;$('#btake').textContent=`${s.lane} · take ${s.take}`;$('#bclock').textContent=fmt(s.pos);$('#brec').setAttribute('aria-label',s.rec||s.wait?'Stop recording':'Record');$('#bnote').textContent=s.wait?'Get ready':s.rec?'':s.play?'Playing it back':s.lanes.some(l=>l.k.length)?'Take saved. Produce it on the laptop, or press record to go again.':'';
   const k=s.words.join('|')+s.line;if(k!==key){key=k;const w=$('#bwords');w.replaceChildren();if(s.words.length)for(let i=Math.max(0,s.line-1);i<Math.min(s.words.length,Math.max(0,s.line)+3);i++)w.append(el('p',i===s.line?'now':'',s.words[i]))}
   const c=$('#bwave'),r=c.getBoundingClientRect();c.width=r.width;c.height=r.height;const g=c.getContext('2d'),W=r.width,H=r.height;if(s.wave){g.fillStyle=s.color;const n=160;s.wave.forEach((v,i)=>{const h=Math.max(2,Math.min(1,v*1.2)*H);g.fillRect(W-(s.wave.length-i)*W/n,H/2-h/2,W/n-2,h)})}else{g.fillStyle='#ffffff18';g.fillRect(0,H/2-1,W,2);for(const l of s.lanes)for(const[a,b]of l.k){g.fillStyle=l.c+'99';g.fillRect(a/s.end*W,H/2-10,b/s.end*W,20)}g.fillStyle='#fff';g.fillRect(s.pos/s.end*W,0,2,H)}};
  chan.onmessage=e=>{const s=e.data;if(!s||s.kind!=='state'||s.src!=='laptop')return;if(!following()&&rec)finish();seen=Date.now();local=false;show(s)};

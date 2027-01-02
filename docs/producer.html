@@ -35,10 +35,9 @@
 </div>
 <div id="booth" hidden>
  <div class="top"><div id="air">ON AIR</div><div id="bbeat"></div><div id="btake"></div></div>
- <div id="bwords"></div><div id="bcount"></div><div id="bnote"></div>
+ <div id="bwords"></div><textarea id="btext" aria-label="Your lyrics" placeholder="Write your lyrics here, one line at a time. Then press record: they follow the beat."></textarea><div id="bcount"></div><div id="bnote"></div>
  <canvas id="bwave"></canvas>
- <div class="bot"><button id="blyr">Lyrics</button><button id="brec" aria-label="Record"><i></i></button><span id="bclock">0:00</span></div>
- <div id="bedit" hidden><label for="btext">Your lyrics, one line at a time</label><textarea id="btext"></textarea><button id="bdone" class="gold">Done</button></div>
+ <div class="bot"><span id="blane"></span><button id="brec" aria-label="Record"><i></i></button><span id="bclock">0:00</span></div>
 </div>
 <div id="sheet" hidden><div class="in"></div></div>
 <div id="toast" role="status"></div>
