@@ -125,10 +125,16 @@ function makeGraph(ctx,project){
  G.tempo=bpm=>{const s=Math.min(1.9,60/bpm*.75);dl.delayTime.value=s;dr.delayTime.value=s};G.tempo(project.bpm);
  G.add=t=>{const x={in:ctx.createGain(),lo:ctx.createBiquadFilter(),mi:ctx.createBiquadFilter(),hi:ctx.createBiquadFilter(),dv:ctx.createWaveShaper(),dg:ctx.createGain(),v:ctx.createGain(),p:ctx.createStereoPanner(),rs:ctx.createGain(),es:ctx.createGain(),an:ctx.createAnalyser()};
   x.lo.type='lowshelf';x.lo.frequency.value=160;x.mi.type='peaking';x.mi.frequency.value=1100;x.mi.Q.value=.7;x.hi.type='highshelf';x.hi.frequency.value=5200;x.an.fftSize=512;
-  x.in.connect(x.lo);x.lo.connect(x.mi);x.mi.connect(x.hi);x.hi.connect(x.dg);x.dg.connect(x.dv);x.dv.connect(x.v);x.v.connect(x.p);x.p.connect(sum);x.p.connect(x.rs);x.p.connect(x.es);x.rs.connect(rev);x.es.connect(df);x.p.connect(x.an);G.tr.set(t.id,x)};
+  x.cp=ctx.createDynamicsCompressor();x.sw=ctx.createBiquadFilter();x.sw.type='lowpass';x.sw.frequency.value=20000;x.sw.Q.value=1.2;x.cr=ctx.createWaveShaper();x.mk=ctx.createGain();
+  x.ch=ctx.createDelay(.05);x.ch.delayTime.value=.014;x.cw=ctx.createGain();x.cw.gain.value=0;x.lfo=ctx.createOscillator();x.lfo.frequency.value=.9;x.ld=ctx.createGain();x.ld.gain.value=.004;x.lfo.connect(x.ld);x.ld.connect(x.ch.delayTime);x.lfo.start();
+  x.in.connect(x.lo);x.lo.connect(x.mi);x.mi.connect(x.hi);x.hi.connect(x.dg);x.dg.connect(x.dv);x.dv.connect(x.cp);x.cp.connect(x.mk);x.mk.connect(x.sw);x.sw.connect(x.cr);x.cr.connect(x.v);x.cr.connect(x.ch);x.ch.connect(x.cw);x.cw.connect(x.v);x.v.connect(x.p);x.p.connect(sum);x.p.connect(x.rs);x.p.connect(x.es);x.rs.connect(rev);x.es.connect(df);x.p.connect(x.an);G.tr.set(t.id,x)};
  G.sync=()=>{const solo=project.tracks.some(t=>t.solo),now=ctx.currentTime;for(const t of project.tracks){if(!G.tr.has(t.id))G.add(t);const x=G.tr.get(t.id),f=t.fx,on=!t.mute&&(!solo||t.solo),set=(p,v)=>ctx.state==='running'&&!G.off?p.setTargetAtTime(v,now,.015):p.value=v;
   set(x.v.gain,on?t.vol*t.vol*1.55:0);set(x.p.pan,t.pan);set(x.lo.gain,f.low);set(x.mi.gain,f.mid);set(x.hi.gain,f.high);set(x.rs.gain,f.rev*.8);set(x.es.gain,f.echo*.7);
-  if(f.drive>0){x.dv.curve=soft();x.dg.gain.value=.33+f.drive*1.3}else{x.dv.curve=null;x.dg.gain.value=1}}
+  if(f.drive>0){x.dv.curve=soft();x.dg.gain.value=.33+f.drive*1.3}else{x.dv.curve=null;x.dg.gain.value=1}
+  // the Scattah plugins (unlocked by the fruit in the studio game): Squeeze, Nite Sweep, Crunch and Wide
+  const sq=f.sq||0,sw=f.sweep||0,cr=f.crush||0,wd=f.wide||0;set(x.cp.threshold,-34*sq);set(x.cp.ratio,1+7*sq);x.cp.attack.value=.006;x.cp.release.value=.18;set(x.mk.gain,1+sq*1.1);
+  set(x.sw.frequency,20000*Math.pow(300/20000,sw));set(x.cw.gain,wd*.75);x.lfo.frequency.value=.6+wd*.9;
+  const steps=cr>0?Math.round(64-cr*58):0;if(x.crN!==steps){x.crN=steps;if(!steps)x.cr.curve=null;else{const c=new Float32Array(1024);for(let i=0;i<1024;i++){const v=i/511.5-1;c[i]=Math.round(v*steps)/steps}x.cr.curve=c}}}
   G.tempo(project.bpm)};
  G.sync();return G;
 }
