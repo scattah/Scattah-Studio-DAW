@@ -818,6 +818,20 @@ body.t-lite>:not(script):not(style) :is(img,video,.keep){filter:hue-rotate(180de
 footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:28px max(5vw,16px);border-top:1px solid #3b141e;font-size:14px;color:#cdaab1}
 footer .n{font:italic 800 20px Saira,sans-serif;font-stretch:125%;color:var(--ink)}
 </style>
+<style>
+#free-game{margin:0 max(5vw,16px) 40px;padding:34px clamp(20px,4vw,48px);border:1px solid #ffffff2a;border-radius:22px;background:linear-gradient(135deg,#140a10,#0c0c10);display:grid;grid-template-columns:1fr auto;gap:22px 34px;align-items:center}
+#free-game .tag{font:700 12px Saira,sans-serif;letter-spacing:.22em;color:#ffb46a;text-transform:uppercase}
+#free-game h2{margin:6px 0 10px;font:italic 800 clamp(30px,4.6vw,52px)/1 Saira,sans-serif;font-stretch:125%;color:var(--ink)}
+#free-game p{margin:0;max-width:62ch;color:#cdaab1;font-size:16px;line-height:1.55}
+#free-game a.go{display:inline-block;padding:14px 22px;border-radius:999px;border:1px solid #fff;color:#fff;text-decoration:none;font:700 15px Saira,sans-serif;white-space:nowrap}
+#free-game a.go:hover{background:#fff;color:#000}
+@media (max-width:720px){#free-game{grid-template-columns:1fr}}
+</style>
+<section id="free-game" aria-labelledby="fg-h">
+  <div><div class="tag">A special reference</div><h2 id="fg-h">"FREE GAME"</h2>
+    <p>Scattah Studio, the DAW, Scattah Simulation and every line of the code are free, for anyone, in the spirit of Virgil Abloh's FREE-GAME: the tools he used to build his career, written up and given away so more people from the margins can make something of their own. Rest in power, Virgil.</p></div>
+  <a class="go" href="https://free-game.virgilabloh.com" target="_blank" rel="noopener">Visit FREE-GAME ↗</a>
+</section>
 <footer><div class="n">SCATTAH STUDIO</div><div>Made by SK@H · Free software (GNU AGPL 3.0) · <a id="srclink" href="#download">Source code</a></div></footer>
 
 <script>
