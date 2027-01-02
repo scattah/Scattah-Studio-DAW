@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Scattah Studio · The Room</title>
+<meta name="description" content="Step inside Scattah Studio: walk around the studio, make beats on the desk monitor, play the SPS on the couch and change Moh's outfit.">
+<link rel="icon" type="image/png" href="scattah/icon-64.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:ital,wdth,wght@0,75..125,100..900;1,75..125,100..900&display=swap">
+<style>
+:root{--red:#ff1f48;--ink:#fff;--dim:#d9c3ca}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--ink);font:15px/1.4 Saira,system-ui,sans-serif;font-stretch:108%;touch-action:none;user-select:none}
+canvas{display:block}
+#hud{position:fixed;left:16px;top:14px;display:flex;align-items:center;gap:10px;z-index:5;pointer-events:none}
+#hud img{width:34px;height:34px}
+#hud b{font:italic 800 18px Saira;font-stretch:125%;letter-spacing:.02em}
+#hud small{display:block;color:var(--dim);font-size:12px}
+#exit{position:fixed;right:16px;top:14px;z-index:5;border:1px solid #ffffff40;background:#0009;color:#fff;border-radius:999px;padding:9px 16px;font:600 14px Saira;cursor:pointer;backdrop-filter:blur(8px)}
+#exit:hover{background:var(--red)}
+#prompt{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:5;background:#000b;border:1px solid #ffffff38;border-radius:14px;padding:10px 18px;font-weight:600;display:none;backdrop-filter:blur(8px);cursor:pointer;text-align:center}
+#prompt kbd{display:inline-block;border:1px solid #fff8;border-radius:5px;padding:0 7px;margin-right:8px;font:700 13px Saira}
+#help{position:fixed;left:16px;bottom:14px;z-index:5;color:var(--dim);font-size:12.5px;pointer-events:none;text-shadow:0 1px 3px #000}
+#load{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:radial-gradient(circle,#2a0a14,#000 70%);transition:opacity .6s}
+#load div{text-align:center}#load img{width:120px;animation:spin 3s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+#load p{color:var(--dim)}
+#panel{position:fixed;inset:0;z-index:10;display:none;background:#000d;backdrop-filter:blur(6px)}
+#panel .bar{position:absolute;left:0;right:0;top:0;height:52px;display:flex;align-items:center;gap:12px;padding:0 16px;background:#0a0508;border-bottom:1px solid #ffffff22}
+#panel .bar b{flex:1}
+#panel button{border:1px solid #ffffff40;background:#1a1016;color:#fff;border-radius:999px;padding:8px 16px;font:600 14px Saira;cursor:pointer}
+#panel button:hover{background:var(--red)}
+#panel iframe{position:absolute;left:0;right:0;top:52px;bottom:0;width:100%;height:calc(100% - 52px);border:0;background:#000}
+#panel .sps{position:absolute;left:50%;top:calc(50% + 26px);transform:translate(-50%,-50%);width:min(1100px,96vw);aspect-ratio:2.2;border-radius:120px;background:linear-gradient(160deg,#2b2b33,#0d0d12);box-shadow:0 30px 80px #000,inset 0 2px 0 #ffffff30;padding:4.5% 17%}
+#panel .sps iframe{position:static;width:100%;height:100%;border-radius:10px;border:3px solid #000}
+#closet{position:absolute;left:50%;bottom:40px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;background:#0a0508ee;border:1px solid #ffffff2a;border-radius:18px;padding:14px 18px}
+#closet .arw{width:44px;height:44px;border-radius:50%;font-size:20px;padding:0}
+#closet .name{min-width:260px;text-align:center}#closet .name b{display:block;font-size:18px}#closet .name small{color:var(--dim)}
+#joy{position:fixed;left:24px;bottom:60px;width:120px;height:120px;border-radius:50%;border:2px solid #ffffff40;background:#0005;z-index:6;display:none}
+#joy i{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px;border-radius:50%;background:#ffffff55}
+#act{position:fixed;right:28px;bottom:80px;width:76px;height:76px;border-radius:50%;border:2px solid #fff8;background:#ff1f4899;color:#fff;font:800 20px Saira;z-index:6;display:none}
+@media (pointer:coarse){#joy,#act{display:block}#help{display:none}}
+</style>
+<script type="importmap">{"imports":{"three":"./room/vendor/three.module.js","three/addons/":"./room/vendor/jsm/"}}</script>
+</head>
+<body>
+<div id="load"><div><img src="room/disc.webp" alt=""><p>Stepping into the studio…</p></div></div>
+<div id="hud"><img src="room/mango.webp" alt=""><div><b>SCATTAH STUDIO</b><small>The Room · Moh</small></div></div>
+<button id="exit" title="Back to the website">← Back to the site</button>
+<div id="prompt"></div>
+<div id="help">WASD or arrows: walk · Shift: run · drag: look around · E: use · C: closet</div>
+<div id="joy"><i></i></div><button id="act" aria-label="Use">E</button>
+<div id="panel"><div class="bar"><b id="ptitle"></b><button id="pback">Back to the room</button></div><div id="pbody"></div></div>
+
+<script type="module">
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+const coarse = matchMedia("(pointer:coarse)").matches;
+const renderer = new THREE.WebGLRenderer({ antialias: !coarse, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x030103); scene.fog = new THREE.Fog(0x050203, 14, 30);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.35;
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.05, 60);
+
+const tl = new THREE.TextureLoader(), maxAniso = renderer.capabilities.getMaxAnisotropy();
+const tex = (src, rx = 1, ry = 1) => { const t = tl.load(src); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = maxAniso; return t; };
+
+// ---- the round room: rug walls, rug floor, black ceiling, the neon ring and the gold disc light
+const R = 7.2, H = 4.2;
+const wallMat = new THREE.MeshStandardMaterial({ map: tex("room/rug-field.webp", 14, 2.4), roughness: 0.95, side: THREE.BackSide });
+const wall = new THREE.Mesh(new THREE.CylinderGeometry(R, R, H, 96, 1, true), wallMat); wall.position.y = H / 2; wall.receiveShadow = true; scene.add(wall);
+const band = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.01, R - 0.01, 0.5, 96, 1, true), new THREE.MeshStandardMaterial({ map: tex("room/rug-border.webp", 12, 1), roughness: 0.95, side: THREE.BackSide }));
+band.position.y = 0.25; scene.add(band);
+const band2 = band.clone(); band2.position.y = H - 0.25; scene.add(band2);
+const floorTex = tex("room/rug.webp", 1, 1); floorTex.rotation = Math.PI / 2; floorTex.center.set(.5, .5);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(R, 96), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.92 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const ceil = new THREE.Mesh(new THREE.CircleGeometry(R, 96), new THREE.MeshStandardMaterial({ color: 0x050405, roughness: 0.6 }));
+ceil.rotation.x = Math.PI / 2; ceil.position.y = H; scene.add(ceil);
+// the neon ring where the wall meets the ceiling: electric blue into purple into orange
+{
+  const segs = 160, g = new THREE.TorusGeometry(R - 0.12, 0.035, 8, segs), col = [];
+  const pos = g.attributes.position, c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) { const a = (Math.atan2(pos.getY(i), pos.getX(i)) / Math.PI + 1) / 2; c.setHSL(a < .5 ? .6 + a * .4 : (.8 + (a - .5) * .5) % 1, 1, .52); /* electric blue, purple, then orange */ col.push(c.r, c.g, c.b); }
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  const ring = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
+  ring.rotation.x = Math.PI / 2; ring.position.y = H - 0.1; scene.add(ring);
+  for (const [a, hex] of [[0.3, 0x2a6bff], [2.4, 0xb030ff], [4.4, 0xff6a1a]]) { const l = new THREE.PointLight(hex, 18, 9, 2); l.position.set(Math.cos(a) * (R - .6), H - .4, Math.sin(a) * (R - .6)); scene.add(l); }
+}
+// the gold disc pendant
+const pendant = new THREE.Group(); pendant.position.set(0, H - 0.55, -1.4); scene.add(pendant);
+pendant.add(new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.32, 64), new THREE.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 0.35, metalness: 0.6 })));
+const gold = new THREE.Mesh(new THREE.CircleGeometry(1.32, 64), new THREE.MeshStandardMaterial({ color: 0xffc46a, emissive: 0xff9a2a, emissiveIntensity: 1.1, roughness: 0.4, metalness: 0.8 }));
+gold.rotation.x = Math.PI / 2; gold.position.y = -0.165; pendant.add(gold);
+const key = new THREE.SpotLight(0xffc27a, 90, 12, 0.9, 0.55, 1.6); key.position.set(0, H - 0.75, -1.4); key.target.position.set(0, 0, -1.4);
+key.castShadow = true; key.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048); key.shadow.bias = -0.0004; scene.add(key, key.target);
+scene.add(new THREE.AmbientLight(0x3a1418, 0.5));
+
+// ---- the desk: glossy black, gold light along its edges
+const gloss = new THREE.MeshPhysicalMaterial({ color: 0x050507, roughness: 0.08, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.05 });
+const goldLed = new THREE.MeshBasicMaterial({ color: 0xffc24a, toneMapped: false });
+const desk = new THREE.Group(); desk.position.set(0, 0, -2.6); scene.add(desk);
+{
+  const top = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.08, 1.6), gloss); top.position.y = 0.92; top.castShadow = top.receiveShadow = true; desk.add(top);
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(4.42, 0.012, 1.62), goldLed); edge.position.y = 0.875; desk.add(edge);
+  for (const x of [-1.55, 1.55]) {
+    const ped = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.86, 1.3), gloss); ped.position.set(x, 0.45, 0); ped.castShadow = true; desk.add(ped);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.012, 1.32), goldLed); foot.position.set(x, 0.03, 0); desk.add(foot);
+  }
+}
+// the monitor: it shows the studio, a click opens the real desktop demo
+const screenCanvas = document.createElement("canvas"); screenCanvas.width = 1024; screenCanvas.height = 576;
+const screenTex = new THREE.CanvasTexture(screenCanvas); screenTex.colorSpace = THREE.SRGBColorSpace;
+const monitor = new THREE.Group(); monitor.position.set(0, 0.96, -2.95); scene.add(monitor);
+{
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.88, 0.05), new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.3, metalness: 0.5 })); frame.position.y = 0.55; monitor.add(frame);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 0.8), new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false })); scr.position.set(0, 0.55, 0.027); monitor.add(scr);
+  const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.2), frame.material); stand.position.y = 0.06; monitor.add(stand);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.02, 0.22), frame.material); base.position.y = -0.03; monitor.add(base);
+  const glow = new THREE.PointLight(0x4f7dff, 3, 3, 2); glow.position.set(0, 0.6, 0.4); monitor.add(glow);
+}
+// MIDI keyboard and controllers on the desk, the two mic arms
+const keysMat = new THREE.MeshStandardMaterial({ color: 0xe8e8ec, roughness: 0.35 }), blackMat = new THREE.MeshStandardMaterial({ color: 0x111114, roughness: 0.4 });
+const keyboard = new THREE.Group(); keyboard.position.set(0, 0.965, -2.3); scene.add(keyboard);
+keyboard.add(new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.04, 0.3), blackMat));
+for (let i = 0; i < 21; i++) { const k = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.02, 0.2), keysMat); k.position.set(-0.56 + i * 0.056, 0.03, 0.04); keyboard.add(k); if (![2, 6, 9, 13, 16, 20].includes(i % 21) && i < 20) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.12), blackMat); b.position.set(-0.53 + i * 0.056, 0.045, 0); keyboard.add(b); } }
+for (const x of [-1.5, 1.5]) { const pad = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.05, 0.35), new THREE.MeshStandardMaterial({ color: 0x55565c, roughness: 0.5, metalness: 0.5 })); pad.position.set(x, 0.985, -2.35); scene.add(pad);
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.7), new THREE.MeshStandardMaterial({ color: 0xbfc2c8, metalness: 0.9, roughness: 0.25 })); arm.position.set(x * 0.8, 1.35, -2.75); arm.rotation.z = x > 0 ? -0.9 : 0.9; scene.add(arm);
+  const mic = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.2, 20), arm.material); mic.position.set(x * 0.55, 1.6, -2.55); mic.rotation.x = 1.2; scene.add(mic); }
+// the chair
+const chair = new THREE.Group(); chair.position.set(0, 0, -1.55); scene.add(chair);
+{ const m = new THREE.MeshStandardMaterial({ color: 0x0b0b0d, roughness: 0.5 }); const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 32), m); seat.position.y = 0.62; chair.add(seat);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.6), new THREE.MeshStandardMaterial({ color: 0x8a8a90, metalness: 0.9, roughness: .3 })); pole.position.y = 0.3; chair.add(pole);
+  for (let i = 0; i < 5; i++) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.03, 0.04), m); const a = i / 5 * Math.PI * 2; leg.position.set(Math.cos(a) * 0.17, 0.03, Math.sin(a) * 0.17); leg.rotation.y = -a; chair.add(leg); } }
+// the velvet couch, and the SPS resting on it
+const velvet = new THREE.MeshPhysicalMaterial({ color: 0x6a0a1c, roughness: 0.75, sheen: 1, sheenColor: new THREE.Color(0xff5a78), sheenRoughness: 0.5 });
+const couch = new THREE.Group(); couch.position.set(4.6, 0, -0.6); couch.rotation.y = -Math.PI / 2 + 0.35; scene.add(couch);
+{ const seat = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.42, 0.95), velvet); seat.position.y = 0.32; seat.castShadow = seat.receiveShadow = true; couch.add(seat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.7, 0.28), velvet); back.position.set(0, 0.78, -0.42); back.castShadow = true; couch.add(back);
+  for (let i = 0; i < 6; i++) { const tuft = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.66), new THREE.MeshStandardMaterial({ color: 0x3a0510 })); tuft.position.set(-1.3 + i * 0.52, 0.78, -0.27); couch.add(tuft); }
+  for (const x of [-1.68, 1.68]) { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.95), velvet); arm.position.set(x, 0.42, 0); arm.castShadow = true; couch.add(arm); } }
+const sps = new THREE.Group(); scene.add(sps);
+{ const shell = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.2, 8, 16), new THREE.MeshPhysicalMaterial({ color: 0x18181e, roughness: 0.2, clearcoat: 1 })); shell.rotation.z = Math.PI / 2; shell.scale.set(1, 1, 0.25); sps.add(shell);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.09), new THREE.MeshBasicMaterial({ color: 0x101018 })); scr.position.z = 0.016; sps.add(scr); sps.userData.screen = scr;
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.006), new THREE.MeshBasicMaterial({ color: 0x36e39a, toneMapped: false })); led.position.set(0.13, -0.03, 0.016); sps.add(led);
+  sps.position.copy(couch.localToWorld(new THREE.Vector3(-0.6, 0.545, 0.1))); sps.rotation.set(-Math.PI / 2 + 0.15, 0, couch.rotation.y); }
+// the floor lamp by the couch
+{ const brass = new THREE.MeshStandardMaterial({ color: 0xc8a050, metalness: 0.9, roughness: 0.3 });
+  const lamp = new THREE.Group(); lamp.position.set(3.4, 0, -3.6); scene.add(lamp);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.9), brass); pole.position.y = 0.95; lamp.add(pole);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.03, 32), brass); lamp.add(base);
+  const head = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.05, 32), brass); head.position.y = 1.92; lamp.add(head);
+  const bulb = new THREE.Mesh(new THREE.CircleGeometry(0.2, 32), new THREE.MeshBasicMaterial({ color: 0xffe2a8, toneMapped: false })); bulb.rotation.x = Math.PI / 2; bulb.position.y = 1.89; lamp.add(bulb);
+  const l = new THREE.SpotLight(0xffd79a, 25, 5, 1.0, 0.7, 2); l.position.set(0, 1.85, 0); l.target.position.set(0, 0, 0.2); lamp.add(l, l.target); }
+// the closet (left), the exit door (behind), the wall screen with live visuals, the vinyl crate of reels, Sk@H's disc over the desk
+const closet = new THREE.Group(); closet.position.set(-5.9, 0, -1.6); closet.rotation.y = Math.PI / 2 - 0.25; scene.add(closet);
+{ const wood = new THREE.MeshPhysicalMaterial({ color: 0x0d0b0c, roughness: 0.15, clearcoat: 1 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.5, 0.6), wood); body.position.y = 1.25; body.castShadow = true; closet.add(body);
+  for (const x of [-0.45, 0.45]) { const h = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.5, 0.03), goldLed); h.position.set(x * 0.15, 1.3, 0.32); closet.add(h); }
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.012, 0.62), goldLed); trim.position.y = 2.5; closet.add(trim); }
+const door = new THREE.Group(); door.position.set(0, 0, R - 0.08); scene.add(door);
+{ const d = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.4, 0.08), new THREE.MeshPhysicalMaterial({ color: 0x120608, roughness: 0.3, clearcoat: 1 })); d.position.y = 1.2; door.add(d);
+  const sc = document.createElement("canvas"); sc.width = 256; sc.height = 64; const x = sc.getContext("2d"); x.fillStyle = "#000"; x.fillRect(0, 0, 256, 64); x.font = "800 italic 44px Saira, sans-serif"; x.fillStyle = "#ff2a48"; x.textAlign = "center"; x.fillText("EXIT", 128, 48);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.15), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), toneMapped: false })); sign.position.set(0, 2.62, -0.05); sign.rotation.y = Math.PI; door.add(sign);
+  d.rotation.y = Math.PI; }
+const vizCanvas = document.createElement("canvas"); vizCanvas.width = 768; vizCanvas.height = 256;
+const vizTex = new THREE.CanvasTexture(vizCanvas); vizTex.colorSpace = THREE.SRGBColorSpace;
+const wallScreen = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 0.9), new THREE.MeshBasicMaterial({ map: vizTex, toneMapped: false }));
+{ const a = -Math.PI / 2 - 0.62; wallScreen.position.set(Math.cos(a) * (R - 0.15), 2.5, Math.sin(a) * (R - 0.15)); wallScreen.lookAt(0, 2.5, 0); scene.add(wallScreen); }
+const crate = new THREE.Group(); crate.position.set(-3.6, 0, -4.2); crate.rotation.y = 0.5; scene.add(crate);
+{ const box = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.45, 0.45), new THREE.MeshStandardMaterial({ color: 0x3a2314, roughness: 0.8 })); box.position.y = 0.225; crate.add(box);
+  const cols = [0xff2d55, 0x1f8fff, 0xffb02e, 0x7a5cff, 0x36e39a];
+  cols.forEach((c, i) => { const r = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.4, 0.4), new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 })); r.position.set(-0.24 + i * 0.12, 0.5, 0); r.rotation.z = 0.12; crate.add(r); }); }
+const discTex = tex("room/disc.webp");
+const holo = new THREE.Mesh(new THREE.CircleGeometry(0.32, 64), new THREE.MeshBasicMaterial({ map: discTex, transparent: true, toneMapped: false, side: THREE.DoubleSide, opacity: 0.95 }));
+holo.position.set(1.3, 1.75, -2.6); scene.add(holo);
+
+// ---- Moh: a stand-in with his five outfits until the 3D model arrives (room/moh.glb replaces it when it exists)
+const OUTFITS = [
+  { name: "Flame tee", sub: "Black tee with the flaming robot, black jeans", top: 0x141416, legs: 0x18181c, shoe: 0x0c0c0c, accent: 0xff7a1a },
+  { name: "Work jacket", sub: "Tan jacket over a black hoodie, black jeans", top: 0x8a6a3c, legs: 0x1a1a1e, shoe: 0x0c0c0c, accent: 0x111111 },
+  { name: "All black", sub: "Black tee, black joggers, silver chain", top: 0x111113, legs: 0x141416, shoe: 0x0c0c0c, accent: 0xc8c8cc },
+  { name: "Cloud sweater", sub: "Grey fluffy sweater, black joggers, red clogs", top: 0x9a9c98, legs: 0x141416, shoe: 0xd81e28, accent: 0x9a9c98 },
+  { name: "Shawarma suit", sub: "The armour: spinning rotisseries, chili and garlic", top: 0x2a2a2e, legs: 0x222226, shoe: 0x18181a, accent: 0xff8a2a, armour: true },
+];
+let outfit = 0; try { outfit = Math.min(4, +localStorage.getItem("moh-outfit") || 0); } catch (e) {}
+const moh = new THREE.Group(); scene.add(moh); moh.position.set(0, 0, 2.5); moh.rotation.y = Math.PI;
+const skin = new THREE.MeshStandardMaterial({ color: 0x9a6a4a, roughness: 0.6 }), hair = new THREE.MeshStandardMaterial({ color: 0x0c0806, roughness: 0.8 });
+const mats = { top: new THREE.MeshStandardMaterial({ roughness: 0.85 }), legs: new THREE.MeshStandardMaterial({ roughness: 0.9 }), shoe: new THREE.MeshStandardMaterial({ roughness: 0.5 }), accent: new THREE.MeshStandardMaterial({ roughness: 0.4, emissiveIntensity: 0 }) };
+const limb = (r, l, m) => { const g = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 6, 12), m); g.castShadow = true; return g; };
+const rig = {};
+{ const hips = new THREE.Group(); hips.position.y = 0.95; moh.add(hips); rig.hips = hips;
+  const torso = limb(0.2, 0.42, mats.top); torso.position.y = 0.32; torso.scale.z = 0.7; hips.add(torso); rig.torso = torso;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 24, 20), skin); head.position.y = 0.82; head.scale.set(0.9, 1.1, 0.95); head.castShadow = true; hips.add(head);
+  const hr = new THREE.Mesh(new THREE.SphereGeometry(0.128, 24, 20, 0, Math.PI * 2, 0, Math.PI * 0.55), hair); hr.position.y = 0.845; hr.scale.set(0.93, 1.08, 1); hips.add(hr);
+  const beard = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 16, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.45), hair); beard.position.set(0, 0.78, 0.025); beard.scale.set(0.95, 1.05, 1); hips.add(beard);
+  const chest = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.16), mats.accent); chest.position.set(0, 0.42, 0.145); hips.add(chest); rig.chest = chest;
+  for (const s of [-1, 1]) {
+    const sh = new THREE.Group(); sh.position.set(0.26 * s, 0.62, 0); hips.add(sh);
+    const arm = limb(0.06, 0.5, mats.top); arm.position.y = -0.3; sh.add(arm);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), skin); hand.position.y = -0.62; sh.add(hand);
+    rig[s < 0 ? "armL" : "armR"] = sh;
+    const hip = new THREE.Group(); hip.position.set(0.11 * s, 0, 0); hips.add(hip);
+    const leg = limb(0.085, 0.7, mats.legs); leg.position.y = -0.45; hip.add(leg);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.08, 0.27), mats.shoe); shoe.position.set(0, -0.9, 0.05); shoe.castShadow = true; hip.add(shoe);
+    rig[s < 0 ? "legL" : "legR"] = hip;
+  }
+  // the shawarma suit's rotisseries (shown with that outfit)
+  rig.spits = [];
+  for (const p of [[-0.2, 0.86], [0.2, 0.86], [0, 0.4]]) { const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.055, 0.2, 14), new THREE.MeshStandardMaterial({ color: 0xb8742e, roughness: 0.7, emissive: 0xff5a10, emissiveIntensity: 0.25 }));
+    sp.position.set(p[0], p[1], p[1] < 0.5 ? 0.17 : -0.02); hips.add(sp); rig.spits.push(sp); }
+}
+function dress(i) {
+  const o = OUTFITS[i]; mats.top.color.setHex(o.top); mats.legs.color.setHex(o.legs); mats.shoe.color.setHex(o.shoe); mats.accent.color.setHex(o.accent);
+  mats.accent.emissive.setHex(i === 0 ? 0xff5a10 : 0x000000); mats.accent.emissiveIntensity = i === 0 ? 0.6 : 0;
+  mats.top.metalness = o.armour ? 0.6 : 0; mats.top.roughness = o.armour ? 0.45 : 0.85;
+  rig.spits.forEach(s => s.visible = !!o.armour); rig.chest.visible = i === 0 || i === 2;
+  rig.chest.scale.set(i === 2 ? 0.5 : 1, i === 2 ? 0.2 : 1, 1); rig.chest.position.y = i === 2 ? 0.6 : 0.42;
+  try { localStorage.setItem("moh-outfit", i); } catch (e) {}
+}
+dress(outfit);
+// the real Moh, when his 3D file is in the site (room/moh.glb)
+new GLTFLoader().load("room/moh.glb", g => { const m = g.scene; m.traverse(o => { if (o.isMesh) o.castShadow = true; }); const box = new THREE.Box3().setFromObject(m); const s = 1.8 / (box.max.y - box.min.y); m.scale.setScalar(s); moh.children.forEach(c => c.visible = false); moh.add(m); }, undefined, () => {});
+
+// ---- walking, the camera behind Moh, what is near
+const keys = {}, spots = [
+  { at: new THREE.Vector3(0, 0, -1.6), r: 1.3, label: "Make beats on the monitor", run: () => open("Scattah Studio · desktop demo", "studio.html") },
+  { at: couch.position.clone(), r: 2.0, label: "Sit down and play the SPS", run: () => open("SPS · Scattah Portable Studio", "sps.html", true) },
+  { at: closet.position.clone(), r: 1.9, label: "Open the closet", run: () => openCloset() },
+  { at: door.position.clone(), r: 1.6, label: "Back to the website", run: () => location.href = "index.html" },
+  { at: crate.position.clone(), r: 1.5, label: "Pull out a reel", run: () => open("Reels", "index.html#new") },
+  { at: keyboard.position.clone().setY(0).add(new THREE.Vector3(0, 0, 0.9)), r: 0.001, label: "", run: () => {} },
+];
+let yaw = Math.PI, pitch = 0.18, vel = new THREE.Vector3(), walkT = 0, near = null, busy = false;
+const promptEl = document.getElementById("prompt");
+addEventListener("keydown", e => { keys[e.code] = true; if (busy) { if (e.code === "Escape") closePanel(); return; } if (e.code === "KeyE" && near) near.run(); if (e.code === "KeyC") openCloset(); });
+addEventListener("keyup", e => keys[e.code] = false);
+let drag = null;
+renderer.domElement.addEventListener("pointerdown", e => { if (coarse && e.clientX < innerWidth * 0.4) return; drag = { x: e.clientX, y: e.clientY }; });
+addEventListener("pointermove", e => { if (!drag) return; yaw -= (e.clientX - drag.x) * 0.005; pitch = Math.max(-0.2, Math.min(0.7, pitch + (e.clientY - drag.y) * 0.004)); drag = { x: e.clientX, y: e.clientY }; });
+addEventListener("pointerup", () => drag = null);
+// the phone's stick
+const joy = document.getElementById("joy"), knob = joy.querySelector("i"); let stick = { x: 0, y: 0 };
+joy.addEventListener("pointerdown", e => { joy.setPointerCapture(e.pointerId); });
+joy.addEventListener("pointermove", e => { if (!e.buttons && e.pointerType !== "touch") return; const r = joy.getBoundingClientRect(); let x = (e.clientX - r.left - 60) / 50, y = (e.clientY - r.top - 60) / 50; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick = { x, y }; knob.style.transform = `translate(${x * 40}px,${y * 40}px)`; });
+joy.addEventListener("pointerup", () => { stick = { x: 0, y: 0 }; knob.style.transform = ""; });
+document.getElementById("act").onclick = () => near && near.run();
+promptEl.onclick = () => near && near.run();
+document.getElementById("exit").onclick = () => location.href = "index.html";
+
+// ---- the panels: the desk's demo, the SPS, the closet
+const panel = document.getElementById("panel"), pbody = document.getElementById("pbody");
+function open(title, src, handheld) {
+  busy = true; document.getElementById("ptitle").textContent = title; panel.style.display = "block";
+  pbody.innerHTML = handheld ? `<div class="sps"><iframe src="${src}" title="${title}" allow="autoplay; microphone"></iframe></div>` : `<iframe src="${src}" title="${title}" allow="autoplay; microphone"></iframe>`;
+}
+function openCloset() {
+  busy = true; document.getElementById("ptitle").textContent = "Moh's closet"; panel.style.display = "block"; panel.style.background = "transparent"; panel.style.backdropFilter = "none";
+  pbody.innerHTML = `<div id="closet"><button class="arw" id="cprev">‹</button><div class="name"><b></b><small></small></div><button class="arw" id="cnext">›</button><button id="cwear">Wear it</button></div>`;
+  let k = outfit; const show = () => { pbody.querySelector(".name b").textContent = OUTFITS[k].name; pbody.querySelector(".name small").textContent = `${k + 1} of ${OUTFITS.length} · ${OUTFITS[k].sub}`; dress(k); };
+  pbody.querySelector("#cprev").onclick = () => { k = (k + 4) % 5; show(); }; pbody.querySelector("#cnext").onclick = () => { k = (k + 1) % 5; show(); };
+  pbody.querySelector("#cwear").onclick = () => { outfit = k; closePanel(); }; show();
+}
+function closePanel() { busy = false; panel.style.display = "none"; panel.style.background = ""; panel.style.backdropFilter = ""; pbody.innerHTML = ""; dress(outfit); }
+document.getElementById("pback").onclick = closePanel;
+
+// ---- the screens: the monitor shows the studio, the wall screen the live visuals
+const discImg = new Image(); discImg.src = "room/disc.webp";
+function drawScreens(t) {
+  const c = screenCanvas.getContext("2d"), W = 1024, Hh = 576;
+  c.fillStyle = "#15191d"; c.fillRect(0, 0, W, Hh); c.fillStyle = "#1f252a"; c.fillRect(0, 0, W, 60);
+  c.fillStyle = "#1f8fff"; c.font = "700 26px Saira"; c.fillText("SCATTAH STUDIO", 20, 40);
+  const cols = ["#1f4dff", "#3f8dff", "#7a5cff", "#a83ede", "#1fd6a8"];
+  for (let r = 0; r < 6; r++) { c.fillStyle = cols[r % 5]; c.fillRect(20, 90 + r * 72, 150, 56);
+    for (let s = 0; s < 16; s++) { const on = ((s * (r + 3) + r) % 5 === 0) || (r === 0 && s % 4 === 0); const now = Math.floor(t * 4) % 16 === s; c.fillStyle = on ? (now ? "#fff" : cols[r % 5]) : (now ? "#3a4450" : "#262d33"); c.fillRect(190 + s * 50, 92 + r * 72, 42, 52); } }
+  c.fillStyle = "#fff"; c.font = "600 22px Saira"; c.fillText("Walk up and press E to make beats", 260, 548);
+  screenTex.needsUpdate = true;
+  const v = vizCanvas.getContext("2d"), vw = 768, vh = 256; v.fillStyle = "#07050a"; v.fillRect(0, 0, vw, vh);
+  for (let i = 0; i < 64; i++) { const h = (0.25 + 0.75 * Math.abs(Math.sin(i * 0.33 + t * 2.1) * Math.sin(i * 0.11 + t * 0.7))) * (vh - 40); const g = v.createLinearGradient(0, vh, 0, vh - h); g.addColorStop(0, "#0f3dff"); g.addColorStop(0.6, "#19d8ff"); g.addColorStop(1, "#fff"); v.fillStyle = g; v.fillRect(10 + i * 5.2, vh - 10 - h, 4, h); }
+  if (discImg.complete) { v.save(); v.translate(470, 128); v.rotate(t * 0.8); v.drawImage(discImg, -100, -100, 200, 200); v.restore(); }
+  for (const x of [600, 614]) { const h = (0.5 + 0.4 * Math.abs(Math.sin(t * 3 + x))) * 200; v.fillStyle = "#2ee05a"; v.fillRect(x, vh - 28 - h, 10, h); }
+  v.strokeStyle = "#2ff07a"; v.lineWidth = 3; v.beginPath(); for (let x = 640; x < 760; x++) { const y = 128 + Math.sin(x * 0.2 + t * 6) * 22 * Math.sin(x * 0.03 + t); x === 640 ? v.moveTo(x, y) : v.lineTo(x, y); } v.stroke();
+  vizTex.needsUpdate = true;
+}
+
+// ---- post: bloom on the neon and the gold
+const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), coarse ? 0.45 : 0.6, 0.55, 0.9); composer.addPass(bloom); composer.addPass(new OutputPass());
+addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
+
+const solids = [{ c: new THREE.Vector2(0, -2.6), hx: 2.3, hz: 0.85 }, { c: new THREE.Vector2(couch.position.x, couch.position.z), r: 1.2 }, { c: new THREE.Vector2(closet.position.x, closet.position.z), r: 0.9 }];
+const clock = new THREE.Clock(); let shown = false;
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  if (!shown && t > 0.6) { shown = true; const l = document.getElementById("load"); l.style.opacity = 0; setTimeout(() => l.remove(), 700); }
+  // move
+  let f = 0, s = 0;
+  if (!busy) { if (keys.KeyW || keys.ArrowUp) f += 1; if (keys.KeyS || keys.ArrowDown) f -= 1; if (keys.KeyA || keys.ArrowLeft) s -= 1; if (keys.KeyD || keys.ArrowRight) s += 1; f -= stick.y; s += stick.x; }
+  const speed = (keys.ShiftLeft || keys.ShiftRight ? 3.6 : 1.9), dir = new THREE.Vector3(Math.sin(yaw) * f - Math.cos(yaw) * s, 0, Math.cos(yaw) * f + Math.sin(yaw) * s); // (forward where the camera looks; right is forward × up)
+  const moving = dir.lengthSq() > 0.01;
+  if (moving) { dir.normalize(); vel.lerp(dir.multiplyScalar(speed), 0.2); } else vel.multiplyScalar(0.8);
+  const next = moh.position.clone().addScaledVector(vel, dt);
+  const rr = Math.hypot(next.x, next.z); if (rr > R - 0.5) next.multiplyScalar((R - 0.5) / rr);
+  for (const o of solids) { const dx = next.x - o.c.x, dz = next.z - o.c.y;
+    if (o.r) { const d = Math.hypot(dx, dz); if (d < o.r) { next.x = o.c.x + dx / d * o.r; next.z = o.c.y + dz / d * o.r; } }
+    else if (Math.abs(dx) < o.hx && Math.abs(dz) < o.hz) { if (o.hx - Math.abs(dx) < o.hz - Math.abs(dz)) next.x = o.c.x + Math.sign(dx) * o.hx; else next.z = o.c.y + Math.sign(dz) * o.hz; } }
+  moh.position.copy(next);
+  const sp = vel.length();
+  if (sp > 0.1) { const want = Math.atan2(vel.x, vel.z); let d = want - moh.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); moh.rotation.y += d * 0.18; }
+  walkT += dt * sp * 3.4; const sw = Math.sin(walkT) * Math.min(1, sp / 1.9) * 0.6;
+  rig.legL.rotation.x = sw; rig.legR.rotation.x = -sw; rig.armL.rotation.x = -sw * 0.8; rig.armR.rotation.x = sw * 0.8;
+  rig.hips.position.y = 0.95 + Math.abs(Math.cos(walkT)) * 0.03 * Math.min(1, sp) + Math.sin(t * 1.6) * 0.004;
+  rig.spits.forEach((s, i) => s.rotation.y = t * (2 + i));
+  // the camera, over his shoulder
+  const back = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)).multiplyScalar(3.0);
+  const want = moh.position.clone().add(back).add(new THREE.Vector3(0, 1.55 + pitch * 2.2, 0));
+  const rc = Math.hypot(want.x, want.z); if (rc > R - 0.3) want.multiplyScalar((R - 0.3) / rc);
+  camera.position.lerp(want, 0.12); camera.lookAt(moh.position.x, 1.35, moh.position.z);
+  // what is near
+  near = null; let best = 9;
+  for (const sp2 of spots) { const d = Math.hypot(moh.position.x - sp2.at.x, moh.position.z - sp2.at.z); if (d < sp2.r && d < best) { best = d; near = sp2; } }
+  if (near && !busy) { promptEl.style.display = "block"; promptEl.innerHTML = `<kbd>${coarse ? "tap" : "E"}</kbd>${near.label}`; } else promptEl.style.display = "none";
+  // things that move
+  holo.rotation.z = -t * 0.9; holo.position.y = 1.75 + Math.sin(t * 1.4) * 0.05; holo.lookAt(camera.position);
+  gold.material.emissiveIntensity = 1.05 + Math.sin(t * 0.8) * 0.1;
+  sps.userData.screen.material.color.setHex(near && near.label.includes("SPS") ? 0x2a6bff : 0x101018);
+  drawScreens(t);
+  composer.render();
+});
+</script>
+</body>
+</html>
