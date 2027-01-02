@@ -1461,7 +1461,7 @@ function putFace(o, m, k) {
   const decal = new THREE.Mesh(geo, mat); decal.applyMatrix4(head.matrixWorld.clone().invert()); decal.renderOrder = 2; head.add(decal);
 }
 // ---- Moh's head: one detailed 3D head, made from his face, on every body. It rides on the head bone; the body's own head is hidden.
-let headSrc = null; const headWait = [];
+let headSrc = null; const headWait = [], headReady = new Promise(ok => headWait.push(ok)); // (a body waits for the head: it is always put on while he stands straight in the pose he was made in, never later, turned)
 new GLTFLoader().load("room/moh/head.glb", g => { headSrc = g.scene; headWait.splice(0).forEach(f => f()); }, undefined, () => { headSrc = false; headWait.splice(0).forEach(f => f()); });
 function putHead(m, done) {
   if (headSrc === null) { headWait.push(() => putHead(m, done)); return; }
@@ -1534,7 +1534,7 @@ function glbFor(o) {
   if (!o || !o.glb) return false; if (glbs[o.glb] !== undefined) return glbs[o.glb];
   glbs[o.glb] = null;
   new GLTFLoader().load(o.glb, async g => {
-    const m = g.scene; m.traverse(x => { if (x.isMesh) { x.castShadow = true; x.receiveShadow = true; x.frustumCulled = false; if (x.material) { x.material.envMapIntensity = 0.8; } } });
+    await headReady; const m = g.scene; m.traverse(x => { if (x.isMesh) { x.castShadow = true; x.receiveShadow = true; x.frustumCulled = false; if (x.material) { x.material.envMapIntensity = 0.8; } } });
     const rest = restOf(m); // (before it's scaled)
     const box = new THREE.Box3().setFromObject(m), k = (o.height || 1.8) / (box.max.y - box.min.y); m.scale.setScalar(k); m.position.y = -box.min.y * k;
     const holder = new THREE.Group(); holder.add(m); holder.visible = false; try { putHead(m); } catch (e) { console.warn(e); } try { putHeadphones(m); } catch (e) {} moh.add(holder); // (both looks get the gold headphones; he wears them at the desk)
@@ -1560,6 +1560,17 @@ function wear(r, o) { // the same body, another outfit: only its colour map chan
     if (!o.skin) { m.map = m.userData.own; m.needsUpdate = true; continue; }
     if (!skins[o.skin]) { const t = tl.load(o.skin); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; skins[o.skin] = t; }
     m.map = skins[o.skin]; m.needsUpdate = true; }
+}
+// a neck has a limit: whatever an animation asks, the chest stays within about 15 degrees of where he faces and the head within 40,
+// eased, so the face is always on the front
+const NK = { a: new THREE.Vector3(), b: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), q: new THREE.Quaternion(), w: new THREE.Quaternion(), p: new THREE.Quaternion() };
+function humanNeck(r) {
+  if (!r.nb) { r.nb = {}; r.holder.traverse(x => { if (x.isBone && !(x.name in r.nb)) r.nb[x.name] = x; }); } const B = r.nb; if (!B.Head || !B.headfront) return;
+  const wrap = d => Math.atan2(Math.sin(d), Math.cos(d)), turn = (b, ang) => { if (!b || Math.abs(ang) < 1e-4) return; b.getWorldQuaternion(NK.w); b.parent.getWorldQuaternion(NK.p).invert(); b.quaternion.copy(NK.p.multiply(NK.q.setFromAxisAngle(NK.up, ang)).multiply(NK.w)); b.updateMatrixWorld(true); };
+  moh.updateMatrixWorld(true); const ry = moh.rotation.y;
+  if (B.LeftUpLeg && B.RightUpLeg && B.Hips) { NK.a.setFromMatrixPosition(B.LeftUpLeg.matrixWorld).sub(NK.b.setFromMatrixPosition(B.RightUpLeg.matrixWorld)); const d = wrap(Math.atan2(-NK.a.z, NK.a.x) - ry), L = 0.22; turn(B.Hips, L * Math.tanh(d / L) - d); } // (the hips first, so nothing twists at the waist)
+  if (B.LeftArm && B.RightArm && B.Spine02) { NK.a.setFromMatrixPosition(B.LeftArm.matrixWorld).sub(NK.b.setFromMatrixPosition(B.RightArm.matrixWorld)); const d = wrap(Math.atan2(-NK.a.z, NK.a.x) - ry), L = 0.26; turn(B.Spine02, L * Math.tanh(d / L) - d); }
+  for (const [n, L] of [["neck", 0.7], ["Head", 0.7]]) { NK.a.setFromMatrixPosition(B.headfront.matrixWorld).sub(NK.b.setFromMatrixPosition(B.Head.matrixWorld)); if (NK.a.x * NK.a.x + NK.a.z * NK.a.z < 1e-5) return; const d = wrap(Math.atan2(NK.a.x, NK.a.z) - ry), want = L * Math.tanh(d / L); turn(B[n], (want - d) * (n === "neck" ? 0.5 : 1)); }
 }
 function realFrame(dt, sp) { // true when this outfit's 3D model is in and shown. Idle, walk and run blend by speed, feet in step with the floor
   const r = glbFor(OUTFITS[outfit]); if (r) wear(r, OUTFITS[outfit]);
@@ -1594,7 +1605,7 @@ function realFrame(dt, sp) { // true when this outfit's 3D model is in and shown
   if (!i && wk) wk.timeScale = mv > 0.05 ? wk.timeScale : 0;
   prayW = praying ? 1 : 0; if (praying) prayT += dt; // (no movement down or up: straight into sajdah, and frozen there)
   if (prayW <= 0) { if (r.sujBase) { for (const [b, p, q] of r.sujBase) { b.position.copy(p); b.quaternion.copy(q); } r.sujBase = null; r.sujSnap = null; } r.mixer.update(dt); } // (only standing breathes)
-  else if (!r.sujBase) { r.sujBase = []; r.holder.traverse(b => { if (b.isBone) r.sujBase.push([b, b.position.clone(), b.quaternion.clone()]); }); } if (inst) instPose(r, dt); if (prayW > 0 && r.sujBase && !window.__noSuj) { if (r.sujSnap && prayW >= 1) { for (const [b, p, q] of r.sujSnap) { b.position.copy(p); b.quaternion.copy(q); } r.holder.updateMatrixWorld(true); } // (frozen in sajdah: not a breath of movement)
+  else if (!r.sujBase) { r.sujBase = []; r.holder.traverse(b => { if (b.isBone) r.sujBase.push([b, b.position.clone(), b.quaternion.clone()]); }); } if (inst) instPose(r, dt); if (prayW <= 0) humanNeck(r); if (prayW > 0 && r.sujBase && !window.__noSuj) { if (r.sujSnap && prayW >= 1) { for (const [b, p, q] of r.sujSnap) { b.position.copy(p); b.quaternion.copy(q); } r.holder.updateMatrixWorld(true); } // (frozen in sajdah: not a breath of movement)
     else { for (const [b, p, q] of r.sujBase) { b.position.copy(p); b.quaternion.copy(q); } r.holder.updateMatrixWorld(true); sajdah(r); // (at once, from the still standing pose)
       if (prayW >= 1 && praying) { r.sujSnap = []; r.holder.traverse(b => { if (b.isBone) r.sujSnap.push([b, b.position.clone(), b.quaternion.clone()]); }); } } } return true;
 }
@@ -1954,7 +1965,7 @@ const loop = () => {
   if (flyIn < 1) flyIn = Math.min(1, flyIn + dt / 2.6); // (entering: the camera glides down from the ceiling to behind Moh)
   if (boothRec) want.copy(booth.localToWorld(new THREE.Vector3(-1.5, 1.62, 0.5))); // (in the booth: you, the mic and the live monitor)
   if (padView) want.set(1.5, 1.55, -1.85); // (over the pads)
-  if (praying) want.copy(mat.localToWorld(new THREE.Vector3(1.9, 1.15, 0.5)));
+  if (praying) want.copy(mat.localToWorld(new THREE.Vector3(-1.5, 1.3, -1.3))); // (from behind, in the open: never inside the piano)
   if (inst === "piano") want.copy(grand.localToWorld(new THREE.Vector3(-0.2, 1.6, 1.38))); else if (inst === "guitar") { const c = moh.position.clone().setY(0), d = c.clone().multiplyScalar(-1).normalize(); want.copy(c.addScaledVector(d, 1.9)).setY(1.4); } // (the piano from the keyboard side, away from the lid; the guitar from the room)
   if (tankView) want.copy(tank.localToWorld(V(0, TY + 0.38, TD / 2 + 0.75)));
   if (winView) { const n = win.position.clone().setY(0).normalize(); want.copy(win.position).addScaledVector(n, -1.35).setY(2.3); } // (at the window)
