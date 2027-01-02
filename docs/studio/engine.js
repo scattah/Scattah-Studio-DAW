@@ -135,7 +135,7 @@ function makeGraph(ctx,project){
   // the Scattah plugins (unlocked by the fruit in the studio game): Squeeze, Nite Sweep, Crunch and Wide
   const sq=f.sq||0,sw=f.sweep||0,cr=f.crush||0,wd=f.wide||0;set(x.cp.threshold,-34*sq);set(x.cp.ratio,1+7*sq);x.cp.attack.value=.006;x.cp.release.value=.18;set(x.mk.gain,1+sq*1.1);
   set(x.sw.frequency,20000*Math.pow(300/20000,sw));
-  // Hookahs (unlocked by the shisha in the majlis): a smoky haze: the highs melt away, a slow drifting wobble, warm saturation, and more room
+  // Hookahz (unlocked by the shisha in the majlis): a smoky haze: the highs melt away, a slow drifting wobble, warm saturation, and more room
   const hk=f.hk||0;set(x.hkf.frequency,20000*Math.pow(1800/20000,hk));set(x.hg.gain,hk*.6);if(x.hkN!==Math.round(hk*20)){x.hkN=Math.round(hk*20);if(!x.hkN)x.hks.curve=null;else{const c=new Float32Array(1024),k=1+hk*3;for(let i=0;i<1024;i++){const v=i/511.5-1;c[i]=Math.tanh(v*k)/Math.tanh(k)}x.hks.curve=c}}if(hk>0)set(x.rs.gain,f.rev*.8+hk*.45);set(x.cw.gain,wd*.75);x.lfo.frequency.value=.6+wd*.9;
   const steps=cr>0?Math.round(64-cr*58):0;if(x.crN!==steps){x.crN=steps;if(!steps)x.cr.curve=null;else{const c=new Float32Array(1024);for(let i=0;i<1024;i++){const v=i/511.5-1;c[i]=Math.round(v*steps)/steps}x.cr.curve=c}}}
   G.tempo(project.bpm)};
