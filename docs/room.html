@@ -21,6 +21,10 @@ canvas{display:block}
 #prompt{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:5;background:#000b;border:1px solid #ffffff38;border-radius:14px;padding:10px 18px;font-weight:600;display:none;backdrop-filter:blur(8px);cursor:pointer;text-align:center}
 #prompt kbd{display:inline-block;border:1px solid #fff8;border-radius:5px;padding:0 7px;margin-right:8px;font:700 13px Saira}
 #help{position:fixed;left:16px;bottom:14px;z-index:5;color:var(--dim);font-size:12.5px;pointer-events:none;text-shadow:0 1px 3px #000}
+#intro{position:fixed;inset:0;z-index:22;background:#000;transition:opacity .6s}#intro video{width:100%;height:100%;object-fit:cover;display:block}
+#intro .skip{position:absolute;right:22px;bottom:26px;border:1px solid #ffffff55;background:#0008;color:#fff;border-radius:999px;padding:9px 18px;font:600 14px Saira;cursor:pointer;backdrop-filter:blur(8px)}#intro .skip:hover{background:var(--red)}
+#intro .snd{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);border:0;background:var(--red);color:#fff;border-radius:999px;padding:10px 20px;font:700 14px Saira;cursor:pointer}
+#intro .bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:#ffffff1a}#intro .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff1f48,#7a2cff);transition:width .3s}
 #load{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:radial-gradient(circle,#2a0a14,#000 70%);transition:opacity .6s}
 #load div{text-align:center}#load img{width:120px;animation:spin 3s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 #load p{color:var(--dim)}
@@ -54,6 +58,7 @@ canvas{display:block}
 <script type="importmap">{"imports":{"three":"./room/vendor/three.module.js","three/addons/":"./room/vendor/jsm/"}}</script>
 </head>
 <body>
+<div id="intro"><video id="introv" src="room/intro.mp4" poster="room/intro.jpg" playsinline preload="auto"></video><button class="snd" id="isnd" hidden>🔊 Tap for sound</button><button class="skip" id="iskip">Skip ›</button><div class="bar"><i id="ibar"></i></div></div>
 <div id="load"><div><img src="room/disc.webp" alt=""><p>Stepping into the studio…</p></div></div>
 <div id="hud"><img src="room/mango.webp" alt=""><div><b>SCATTAH STUDIO</b></div></div>
 <button id="exit" title="Back to the website">← Back to the site</button>
@@ -81,6 +86,15 @@ import { DecalGeometry } from "three/addons/geometries/DecalGeometry.js";
 import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
 RectAreaLightUniformsLib.init();
 
+// ---- the intro film: 30 seconds of the studio while the game loads behind it
+let introDone = false;
+{ const v = document.getElementById("introv"), snd = document.getElementById("isnd"), bar = document.getElementById("ibar");
+  const end = () => { if (introDone) return; introDone = true; v.pause(); };
+  v.addEventListener("ended", end); v.addEventListener("error", end); document.getElementById("iskip").onclick = end;
+  addEventListener("keydown", e => { if (!introDone && (e.code === "Escape" || e.code === "Enter" || e.code === "Space")) end(); });
+  v.play().catch(() => { v.muted = true; snd.hidden = false; v.play().catch(end); }); // (browsers may ask for a tap before sound)
+  snd.onclick = () => { v.muted = false; v.play(); snd.hidden = true; };
+  THREE.DefaultLoadingManager.onProgress = (u, a, b) => { bar.style.width = Math.round(a / Math.max(1, b) * 100) + "%"; }; }
 const coarse = matchMedia("(pointer:coarse)").matches;
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
 // smooth first: integrated graphics (an Intel Mac, a phone) start on lighter settings, and the quality steps down by itself
@@ -851,10 +865,10 @@ const fillLight = new THREE.PointLight(0xffe6d6, 5, 7, 2); scene.add(fillLight);
 const clock = new THREE.Clock(); let shown = false, frameNo = 0;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
-  if (!shown && t > 0.6 && (glbFor(OUTFITS[outfit]) !== null || t > 12)) { shown = true; const l = document.getElementById("load"); l.style.opacity = 0; setTimeout(() => l.remove(), 700); }
+  if (!shown && introDone && (glbFor(OUTFITS[outfit]) !== null || t > 45)) { shown = true; const ii = document.getElementById("intro"); ii.style.opacity = 0; setTimeout(() => ii.remove(), 700); const l = document.getElementById("load"); l.style.opacity = 0; setTimeout(() => l.remove(), 700); }
   // move
   let f = 0, s = 0;
-  if (!busy) { if (keys.KeyW || keys.ArrowUp) f += 1; if (keys.KeyS || keys.ArrowDown) f -= 1; if (keys.KeyA || keys.ArrowLeft) s -= 1; if (keys.KeyD || keys.ArrowRight) s += 1; f -= stick.y; s += stick.x; }
+  if (!busy && shown) { if (keys.KeyW || keys.ArrowUp) f += 1; if (keys.KeyS || keys.ArrowDown) f -= 1; if (keys.KeyA || keys.ArrowLeft) s -= 1; if (keys.KeyD || keys.ArrowRight) s += 1; f -= stick.y; s += stick.x; }
   const speed = (keys.ShiftLeft || keys.ShiftRight ? 5.4 : 3.6), dir = new THREE.Vector3(Math.sin(yaw) * f - Math.cos(yaw) * s, 0, Math.cos(yaw) * f + Math.sin(yaw) * s); // (forward where the camera looks; right is forward × up)
   const moving = dir.lengthSq() > 0.01;
   if (moving) { const l = Math.min(1, dir.length()); dir.normalize(); vel.lerp(dir.multiplyScalar(speed * (coarse ? l : 1)), 1 - Math.exp(-dt * 9)); } else vel.multiplyScalar(Math.exp(-dt * 10));
