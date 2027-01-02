@@ -5,6 +5,9 @@ const $=s=>document.querySelector(s),el=(t,c,x)=>{const e=document.createElement
 const Q=new URLSearchParams(location.search),SINGER=Q.get('screen')==='booth',chan='BroadcastChannel'in window?new BroadcastChannel('scattah-producer'):{postMessage(){},onmessage:null};
 const KEYS=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],LC=['#ff2d55','#22c8ff','#38d68c','#ffb13a','#a06cff','#ff5ab0'];
 const db=v=>Math.pow(10,v/20),fmt=s=>{s=Math.max(0,s);return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
+let keeping=null;// (the last take on its way to being saved)
+// the game calls this before it closes the screen: a take still running is finished and kept
+window.leaveBooth=()=>{if(rec)finish();clearTimeout(saveT);return beat?Promise.all([keeping,put('song',JSON.stringify(S))]):null};
 let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),3400)}
 
 // ---- the vocal chains (Scattah's own settings)
@@ -98,7 +101,7 @@ function finish(){const r=rec;rec=null;const at=where();playing=false;halt();doc
  const sr=ctx.sampleRate,x=new Float32Array(r.n);let o=0;for(const d of r.chunks){x.set(d,o);o+=d.length}
  const inL=(stream.getAudioTracks()[0].getSettings().latency||.008),t1=r.first-t0-(ctx.outputLatency||.02)-(ctx.baseLatency||0)-Math.min(.06,inL)+S.nudge/1000; // (when, in the song, the first sample was sung)
  const from=Math.max(0,r.a-.12),off=Math.max(0,from-t1),len=Math.min(x.length/sr-off,Math.min(r.b,at)+.05-from);if(len<.2)return toast('That take was too short to keep.');
- const buf=ctx.createBuffer(1,x.length,sr);buf.copyToChannel(x,0);const id='t'+Date.now().toString(36);takes.set(id,{buf,pk:peaks(x)});put(id,{sr,x});takeNo++;
+ const buf=ctx.createBuffer(1,x.length,sr);buf.copyToChannel(x,0);const id='t'+Date.now().toString(36);takes.set(id,{buf,pk:peaks(x)});keeping=put(id,{sr,x});takeNo++;
  const l=S.lanes[r.lane],k={id:'c'+id,take:id,name:'Take '+takeNo,at:Math.max(0,from),off,len};place(l,k);sel=k.id;pos=r.a;changed();tuneLane(l);draw();
  toast(r.hot<.02?'Take kept, but it’s almost silent. Check the Mic tab.':r.hot>.985?'Take kept. It was too loud and clipped: turn the mic down a little.':`Take ${takeNo} is on ${l.name}. Press play to hear it.`)}
 // a new take goes on top: what it covers is trimmed away, never erased (undo, or drag the edge back out)

@@ -40,7 +40,7 @@ canvas{display:block}
 #panel button{border:1px solid #ffffff40;background:#1a1016;color:#fff;border-radius:999px;padding:8px 16px;font:600 14px Saira;cursor:pointer}
 #panel button:hover{background:var(--red)}
 #panel iframe{position:absolute;left:0;right:0;top:52px;bottom:0;width:100%;height:calc(100% - 52px);border:0;background:#000}
-#panel.split{left:46%;border-left:1px solid #ffffff2a}#panel.split #psite{display:none!important}body:has(#panel.split) :is(#tasks,#help,#prompt){display:none!important}@media(max-aspect-ratio:1/1){#panel.split{left:0;top:38%;border-left:0;border-top:1px solid #ffffff2a}}
+#panel.split{left:46%;border-left:1px solid #ffffff2a}#panel.split #psite{display:none!important}body:has(#panel.split) :is(#tasks,#help,#prompt,#joy,#act){display:none!important}@media(max-aspect-ratio:1/1){#panel.split{left:0;top:38%;border-left:0;border-top:1px solid #ffffff2a}}
 #panel .sps{position:absolute;left:50%;top:calc(50% + 26px);transform:translate(-50%,-50%);width:min(1100px,96vw);aspect-ratio:2.2;border-radius:120px;background:linear-gradient(160deg,#2b2b33,#0d0d12);box-shadow:0 30px 80px #000,inset 0 2px 0 #ffffff30;padding:4.5% 17%}
 #panel .sps iframe{position:static;width:100%;height:100%;border-radius:10px;border:3px solid #000}
 #closet{position:absolute;left:50%;bottom:40px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;background:#0a0508ee;border:1px solid #ffffff2a;border-radius:18px;padding:14px 18px}
@@ -361,7 +361,7 @@ for (const x of [-1.95, 1.95]) { // studio speakers, angled at the chair
       l.geometry.translate(0, 0.25, 0); l.position.set(Math.cos(a) * 0.05, 0.42, Math.sin(a) * 0.05); l.rotation.set(Math.cos(a) * tilt, a, Math.sin(a) * tilt); l.scale.y = h * (0.7 + (i % 4) * 0.12); l.castShadow = true; g.add(l); } } }
 // the light coming down from the gold disc, and the dust floating in it
 { const c = document.createElement("canvas"); c.width = 4; c.height = 256; const x = c.getContext("2d"), g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, "rgba(255,200,120,0.32)"); g.addColorStop(1, "rgba(255,200,120,0)"); x.fillStyle = g; x.fillRect(0, 0, 4, 256);
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 2.3, H - 0.75, 48, 1, true), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, opacity: 0.2 }));
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 2.3, H - 0.75, 48, 1, true), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, vertexShader: "varying vec3 n; varying vec3 v; varying float h; void main(){ h = uv.y; vec4 p = modelViewMatrix * vec4(position, 1.0); v = -p.xyz; n = normalMatrix * normal; gl_Position = projectionMatrix * p; }", fragmentShader: "varying vec3 n; varying vec3 v; varying float h; void main(){ float f = abs(dot(normalize(n), normalize(v))); f = f * f * f; gl_FragColor = vec4(vec3(1.0, 0.72, 0.38) * f * h * h * 0.055, 1.0); }" })); // (soft at its edges: a glow in the air, never a shape)
   beam.position.set(0, (H - 0.75) / 2, -1.4); scene.add(beam);
 }
 
@@ -1158,7 +1158,7 @@ const inBooth = () => { const l = booth.worldToLocal(moh.position.clone()); retu
   const pf = new THREE.Group(); pf.position.set(-0.05, 1.56, -0.04); booth.add(pf);
   pf.add(new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.006, 8, 32), trim)); const mesh = new THREE.Mesh(new THREE.CircleGeometry(0.075, 32), new THREE.MeshStandardMaterial({ color: 0x111111, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })); pf.add(mesh); }
 booth.updateMatrixWorld(true);
-{ const o = scene.children.find(o => o.isGroup && Math.abs(o.position.x - 2.4) < 0.12 && Math.abs(o.position.z + 4.78) < 0.12); if (o) o.position.x += 0.16; } // (room for the wider booth)
+{ const q = new THREE.Vector3(); for (const o of scene.children) { if (!o.isGroup || o === booth) continue; new THREE.Box3().setFromObject(o).getCenter(q); if (Math.abs(q.x - 2.4) < 0.06 && Math.abs(q.z + 4.79) < 0.06) o.position.x += 0.22; } } // (room for the wider booth)
 // the mic moves in: on the boom, gold dot toward the singer
 { const ifc0 = scene.children.find(o => o.isGroup && Math.abs(o.position.x + 0.78) < 0.01 && Math.abs(o.position.z + 2.5) < 0.01);
   for (let i = 0; i < 3; i++) micG.children[i].visible = false; micG.children[micG.children.length - 1].visible = false; // (no desk tripod now, and the old desk cable goes)
@@ -1765,8 +1765,13 @@ tasksEl.onclick = () => tasksEl.classList.toggle("min"); drawTasks();
 let yaw = Math.PI, pitch = 0.18, vel = new THREE.Vector3(), walkT = 0, near = null, busy = false;
 const promptEl = document.getElementById("prompt");
 window.__room = { sitMajlis: () => sitMajlis(), puff: () => puff(), leaveMajlis: () => leaveMajlis(), enterBooth: () => enterBooth(), moh, city: cityCanvas, fruit, couch, cats, camera, THREE, grand, startInst: k => startInst(k), stopInst: () => stopInst(), strumChord: n => strumChord(n), pray: () => pray(), rise: () => rise(), mat, closePanel: () => closePanel(), spots: () => spots, near: () => near, complete: id => complete(id), get yawV() { return yaw; }, tank, axo, setCatPhase: (ph, at) => { catPhase = ph; catPhaseT = at; }, get lookAtT() { return lookAtT; }, playPads, hitPad, petCat: c => petCat(c), standUp: () => standUp(), set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } }; // (for testing)
-addEventListener("keydown", e => { keys[e.code] = true; if (busy) { if (e.code === "Escape") closePanel(); return; } if (e.code === "KeyE" && near) near.run(); if (e.code === "KeyT") tasksEl.classList.toggle("min"); });
+addEventListener("keydown", e => { keys[e.code] = true; if (busy) { if (e.code === "Escape") closePanel(); return; } if (e.code === "KeyE" && near && !e.repeat && !e.metaKey && !e.ctrlKey) { freeKeys(); near.run(); } if (e.code === "KeyT") tasksEl.classList.toggle("min"); });
 addEventListener("keyup", e => keys[e.code] = false);
+// (a screen that opens, another tab or a menu takes the keyboard away: the keys you held are let go, so he never walks off on his own)
+function freeKeys() { for (const k in keys) keys[k] = false; stick = { x: 0, y: 0 }; drag = null; }
+addEventListener("blur", freeKeys); document.addEventListener("visibilitychange", () => { if (document.hidden) freeKeys(); }); addEventListener("pointercancel", () => drag = null);
+renderer.domElement.addEventListener("webglcontextlost", e => { e.preventDefault(); say("One moment", "The graphics are restarting."); });
+if (navigator.keyboard && navigator.keyboard.lock) document.addEventListener("fullscreenchange", () => { if (document.fullscreenElement) navigator.keyboard.lock(["Escape"]).catch(() => {}); else navigator.keyboard.unlock(); }); // (in full screen Esc steps back in the game; hold it to leave full screen)
 let drag = null;
 renderer.domElement.addEventListener("pointerdown", e => { if (coarse && e.clientX < innerWidth * 0.45) return; drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
 addEventListener("pointermove", e => { if (!drag || e.pointerId === joyId) return; yaw -= (e.clientX - drag.x) * 0.005; pitch = Math.max(-0.2, Math.min(0.7, pitch + (e.clientY - drag.y) * 0.004)); drag = { x: e.clientX, y: e.clientY }; });
@@ -1779,7 +1784,7 @@ addEventListener("pointerdown", e => { if (!coarse || joyId !== null || e.client
 addEventListener("pointermove", e => { if (e.pointerId === joyId) joyMove(e); }, true);
 const joyEnd = e => { if (e.pointerId !== joyId) return; joyId = null; stick = { x: 0, y: 0 }; knob.style.transform = ""; joy.classList.remove("on"); joy.style.left = ""; joy.style.top = ""; joy.style.bottom = ""; };
 addEventListener("pointerup", joyEnd, true); addEventListener("pointercancel", joyEnd, true);
-if (phone) document.getElementById("tasks").classList.add("min"); // (the task list starts folded on a phone, so the screen stays clear)
+if (phone || innerWidth < 1000 || innerHeight < 620) document.getElementById("tasks").classList.add("min"); // (the task list starts folded on a phone, so the screen stays clear)
 document.getElementById("act").onclick = () => near && near.run();
 promptEl.onclick = () => near && near.run();
 document.getElementById("exit").onclick = toSite;
@@ -1791,6 +1796,8 @@ const panel = document.getElementById("panel"), pbody = document.getElementById(
 function open(title, src, handheld, site) {
   busy = true; document.getElementById("ptitle").textContent = title; panel.style.display = "block"; document.getElementById("psite").style.display = site ? "" : "none";
   pbody.innerHTML = handheld ? `<div class="sps"><iframe src="${src}" title="${title}" allow="autoplay; microphone"></iframe></div>` : `<iframe src="${src}" title="${title}" allow="autoplay; microphone"></iframe>`;
+  freeKeys(); pbody.querySelector("iframe").addEventListener("load", e => { try { const w = e.target.contentWindow; w.focus(); // (Esc works inside the screens too: it closes what is open there first, then the screen itself)
+    w.addEventListener("keydown", k => { if (k.key !== "Escape") return; const d = w.document, t = d.activeElement; if (d.querySelector("#sheet:not([hidden]),dialog[open],.sheet.on,.modal.on")) return; if (t && /INPUT|TEXTAREA|SELECT/.test(t.tagName) && !/screen=booth/.test(w.location.search)) { t.blur(); return; } closePanel(); }, true); } catch (x) {} });
 }
 let padKeys = null, songStop = null; // (the pads and the song maker, next)
 function openSPS() { // the SPS boots its own website; one button switches it to the DAW demo
@@ -1810,7 +1817,11 @@ function openCloset() {
   pbody.querySelector("#cprev").onclick = () => { k = (k + N - 1) % N; show(); }; pbody.querySelector("#cnext").onclick = () => { k = (k + 1) % N; show(); };
   pbody.querySelector("#cwear").onclick = () => { if (isLocked(k)) return; outfit = k; pbody.dataset.was = k; dress(k); closePanel();  }; show();
 }
-function closePanel() { splitView(false); if (boothRec) { boothRec = 0; moh.position.copy(booth.localToWorld(new THREE.Vector3(0.2, 0, BD / 2 + 0.55))).setY(0); moh.rotation.y = booth.rotation.y; } document.getElementById("psite").style.display = "none"; if (padKeys) { removeEventListener("keydown", padKeys); padKeys = null; } if (songStop) songStop(); if (pbody.dataset.was !== undefined && pbody.dataset.was !== "") outfit = +pbody.dataset.was; pbody.dataset.was = ""; busy = false; panel.style.display = "none"; panel.style.background = ""; panel.style.backdropFilter = ""; pbody.innerHTML = ""; }
+let closing = false;
+function closePanel() { // (a take still recording is finished and kept before the booth's screen goes)
+  let w = null; try { w = pbody.querySelector("iframe").contentWindow.leaveBooth; } catch (e) {} if (closing) return; if (!w) return shutPanel(); closing = true; let q = null; try { q = w(); } catch (e) {}
+  Promise.race([Promise.resolve(q).catch(() => {}), new Promise(ok => setTimeout(ok, 1500))]).then(() => { closing = false; shutPanel(); }); }
+function shutPanel() { splitView(false); if (boothRec) { boothRec = 0; moh.position.copy(booth.localToWorld(new THREE.Vector3(0.2, 0, BD / 2 + 0.55))).setY(0); moh.rotation.y = booth.rotation.y; } document.getElementById("psite").style.display = "none"; if (padKeys) { removeEventListener("keydown", padKeys); padKeys = null; } if (songStop) songStop(); if (pbody.dataset.was !== undefined && pbody.dataset.was !== "") outfit = +pbody.dataset.was; pbody.dataset.was = ""; busy = false; panel.style.display = "none"; panel.style.background = ""; panel.style.backdropFilter = ""; pbody.innerHTML = ""; }
 document.getElementById("pback").onclick = closePanel; document.getElementById("psite").onclick = () => toSite();
 addEventListener("message", e => { if (e.data === "scattah-room-close-panel") closePanel(); }); // (the mango on the monitor's website: you're already inside)
 
@@ -1882,9 +1893,9 @@ function watchFrames(dt) {
   if (avg < 1 / 58) { if (++fGood >= (qDowns > 2 ? 6 : 3) && qLevel < qTop) { qLevel++; fGood = 0; applyQuality(); } } else fGood = 0; } applyQuality(); // (room to spare: climb back, more carefully once it has had to drop a few times)
 addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
 
-const solids = [...[-1.72, -0.58, 0.58, 1.72].map(x => ({ c: new THREE.Vector2(booth.position.x + x, booth.position.z), r: 0.85 })), ...Array.from({ length: 9 }, (_, k) => { const p = mjAt(MJ0 + (MJ1 - MJ0) * k / 8, (MJR0 + MJR1) / 2); return { c: new THREE.Vector2(p.x, p.z), r: 0.42 }; }), (() => { const p = mjAt((MJ0 + MJ1) / 2, MJR0 - 0.9); return { c: new THREE.Vector2(p.x, p.z), r: 0.5 }; })(), (() => { const p = shisha.position; return { c: new THREE.Vector2(p.x, p.z), r: 0.2 }; })(), { c: new THREE.Vector2(tank.position.x, tank.position.z), r: 0.62 }, { c: new THREE.Vector2(grand.localToWorld(new THREE.Vector3(0, 0, -0.8)).x, grand.localToWorld(new THREE.Vector3(0, 0, -0.8)).z), r: 1.0 }, { c: new THREE.Vector2(guitar.position.x, guitar.position.z), r: 0.35 }, { c: new THREE.Vector2(sarangi.position.x, sarangi.position.z), r: 0.35 }, { c: new THREE.Vector2(0, -2.6), hx: 2.3, hz: 0.85 }, { c: new THREE.Vector2(couch.position.x, couch.position.z), r: 1.2 }];
+const solids = [...[-1.72, -0.58, 0.58, 1.72].map(x => ({ c: new THREE.Vector2(booth.position.x + x, booth.position.z), r: 0.85 })), ...Array.from({ length: 9 }, (_, k) => { const p = mjAt(MJ0 + (MJ1 - MJ0) * k / 8, (MJR0 + MJR1) / 2); return { c: new THREE.Vector2(p.x, p.z), r: 0.42 }; }), (() => { const p = mjAt((MJ0 + MJ1) / 2, MJR0 - 0.9); return { c: new THREE.Vector2(p.x, p.z), r: 0.5 }; })(), (() => { const p = shisha.position; return { c: new THREE.Vector2(p.x, p.z), r: 0.2 }; })(), { c: new THREE.Vector2(tank.position.x, tank.position.z), r: 0.62 }, { c: new THREE.Vector2(grand.localToWorld(new THREE.Vector3(0, 0, -0.8)).x, grand.localToWorld(new THREE.Vector3(0, 0, -0.8)).z), r: 1.0 }, { c: new THREE.Vector2(guitar.position.x, guitar.position.z), r: 0.35 }, { c: new THREE.Vector2(sarangi.position.x, sarangi.position.z), r: 0.35 }, { c: new THREE.Vector2(2.92, -5.47), r: 0.42 }, { c: new THREE.Vector2(5.42, 1.98), r: 0.5 }, { c: new THREE.Vector2(-5.2, -3.46), r: 0.42 }, { c: new THREE.Vector2(2.6, -4.79), r: 0.4 }, { c: new THREE.Vector2(0, -2.6), hx: 2.3, hz: 0.85 }, { c: new THREE.Vector2(couch.position.x, couch.position.z), r: 1.2 }];
 const camDir = new THREE.Vector3(), vizDir = vizAt.clone().setY(0).normalize(); let camHit = 1e9;
-const camRay = new THREE.Raycaster(), camBlockers = [desk, couch, monitor, wall, grand];
+const camRay = new THREE.Raycaster(), camBlockers = [desk, couch, monitor, wall, grand, booth, tank];
 const cubeRT = new THREE.WebGLCubeRenderTarget(coarse ? 128 : 256, { type: THREE.HalfFloatType }), cubeCam = new THREE.CubeCamera(0.1, 30, cubeRT); cubeCam.position.set(0, 1.6, 0); scene.add(cubeCam);
 function captureRoom() { const was = moh.visible; moh.visible = false; cubeCam.update(renderer, scene); moh.visible = was;
   const env = pmrem.fromCubemap(cubeRT.texture).texture; scene.environment = env; scene.environmentIntensity = 0.9; }
@@ -1914,7 +1925,7 @@ const loop = () => {
   if (moving) { const l = Math.min(1, dir.length()); dir.normalize(); vel.lerp(dir.multiplyScalar(speed * (coarse ? l : 1)), 1 - Math.exp(-dt * 9)); } else vel.multiplyScalar(Math.exp(-dt * 10));
   const next = moh.position.clone().addScaledVector(vel, dt);
   const rr = Math.hypot(next.x, next.z); if (rr > R - 0.5) next.multiplyScalar((R - 0.5) / rr);
-  if (!petting) for (const o of solids) { const dx = next.x - o.c.x, dz = next.z - o.c.y;
+  if (!busy) for (const o of solids) { const dx = next.x - o.c.x, dz = next.z - o.c.y;
     if (o.r) { const d = Math.hypot(dx, dz); if (d < o.r) { next.x = o.c.x + dx / d * o.r; next.z = o.c.y + dz / d * o.r; } }
     else if (Math.abs(dx) < o.hx && Math.abs(dz) < o.hz) { if (o.hx - Math.abs(dx) < o.hz - Math.abs(dz)) next.x = o.c.x + Math.sign(dx) * o.hx; else next.z = o.c.y + Math.sign(dz) * o.hz; } }
   moh.position.copy(next);
@@ -1938,9 +1949,10 @@ const loop = () => {
     const from = new THREE.Vector3(moh.position.x, 1.45, moh.position.z), to = want.clone().sub(from), len = to.length();
     camRay.set(from, to.normalize()); camRay.far = len;
     if (frameNo % 2 === 0) { const hit = camRay.intersectObjects(camBlockers, true)[0]; camHit = hit ? hit.distance : 1e9; }
-    if (camHit < len) want.copy(from).addScaledVector(to, Math.max(0.35, camHit - 0.25));
+    if (camHit < len) { want.copy(from).addScaledVector(to, Math.max(0.35, camHit - 0.25)); want.y += 0.5 * (1 - Math.min(1, camHit / 1.6)); } // (close to a wall it looks over his shoulder from above)
   }
   if (flyIn < 1) flyIn = Math.min(1, flyIn + dt / 2.6); // (entering: the camera glides down from the ceiling to behind Moh)
+  if (boothRec) want.copy(booth.localToWorld(new THREE.Vector3(-1.5, 1.62, 0.5))); // (in the booth: you, the mic and the live monitor)
   if (padView) want.set(1.5, 1.55, -1.85); // (over the pads)
   if (praying) want.copy(mat.localToWorld(new THREE.Vector3(1.9, 1.15, 0.5)));
   if (inst === "piano") want.copy(grand.localToWorld(new THREE.Vector3(-0.2, 1.6, 1.38))); else if (inst === "guitar") { const c = moh.position.clone().setY(0), d = c.clone().multiplyScalar(-1).normalize(); want.copy(c.addScaledVector(d, 1.9)).setY(1.4); } // (the piano from the keyboard side, away from the lid; the guitar from the room)
@@ -1948,7 +1960,7 @@ const loop = () => {
   if (winView) { const n = win.position.clone().setY(0).normalize(); want.copy(win.position).addScaledVector(n, -1.35).setY(2.3); } // (at the window)
   if (lounging) want.copy(mjAt(MJSEAT - 0.12, MJR0 - 1.9, 1.55));
   if (petting) want.copy(couch.localToWorld(new THREE.Vector3((petCatNow && petCatNow.x < 0 ? -1 : 1) * 1.2, 1.75, 3.1))); // (a warm three-quarter view of the two of them on the couch)
-  camera.position.lerp(want, 1 - Math.exp(-dt * (flyIn < 1 ? 0.8 + 7 * flyIn * flyIn : winView || padView || tankView || praying || lounging || inst ? 2.5 : 8))); if (winView) { lookAtT.lerp(win.position, 1 - Math.exp(-dt * 3)); } else if (inst) { lookAtT.lerp(inst === "piano" ? grand.localToWorld(new THREE.Vector3(0, 0.8, 0.25)) : moh.position.clone().setY(1.05), 1 - Math.exp(-dt * 3)); } else if (praying) { lookAtT.lerp(mat.localToWorld(new THREE.Vector3(0, 0.45, 0.1)), 1 - Math.exp(-dt * 3)); } else if (lounging) { lookAtT.lerp(mjAt(MJSEAT - 0.04, MJR0 + 0.1, 0.85), 1 - Math.exp(-dt * 3)); } else if (tankView) { lookAtT.lerp(tank.localToWorld(V(0, TY + 0.22, 0)), 1 - Math.exp(-dt * 3)); } else if (padView) { lookAtT.lerp(new THREE.Vector3(1.5, 1.0, -2.35), 1 - Math.exp(-dt * 4)); } else if (petting) { lookAtT.lerp(couch.localToWorld(new THREE.Vector3(petCatNow ? (petCatNow.x + petCatNow.seat) / 2 : 0, 0.75, 0.2)), 1 - Math.exp(-dt * 3)); } else lookAtT.lerp(new THREE.Vector3(moh.position.x, 1.3, moh.position.z), 1 - Math.exp(-dt * 10)); camera.lookAt(lookAtT); if (window.__cam) { camera.position.copy(window.__cam.p); camera.lookAt(window.__cam.l); } // (a fixed camera for testing only)
+  camera.position.lerp(want, 1 - Math.exp(-dt * (flyIn < 1 ? 0.8 + 7 * flyIn * flyIn : winView || padView || tankView || praying || lounging || inst ? 2.5 : 8))); if (boothRec) { lookAtT.lerp(booth.localToWorld(new THREE.Vector3(0.2, 1.36, -0.25)), 1 - Math.exp(-dt * 6)); } else if (winView) { lookAtT.lerp(win.position, 1 - Math.exp(-dt * 3)); } else if (inst) { lookAtT.lerp(inst === "piano" ? grand.localToWorld(new THREE.Vector3(0, 0.8, 0.25)) : moh.position.clone().setY(1.05), 1 - Math.exp(-dt * 3)); } else if (praying) { lookAtT.lerp(mat.localToWorld(new THREE.Vector3(0, 0.45, 0.1)), 1 - Math.exp(-dt * 3)); } else if (lounging) { lookAtT.lerp(mjAt(MJSEAT - 0.04, MJR0 + 0.1, 0.85), 1 - Math.exp(-dt * 3)); } else if (tankView) { lookAtT.lerp(tank.localToWorld(V(0, TY + 0.22, 0)), 1 - Math.exp(-dt * 3)); } else if (padView) { lookAtT.lerp(new THREE.Vector3(1.5, 1.0, -2.35), 1 - Math.exp(-dt * 4)); } else if (petting) { lookAtT.lerp(couch.localToWorld(new THREE.Vector3(petCatNow ? (petCatNow.x + petCatNow.seat) / 2 : 0, 0.75, 0.2)), 1 - Math.exp(-dt * 3)); } else lookAtT.lerp(new THREE.Vector3(moh.position.x, 1.3, moh.position.z), 1 - Math.exp(-dt * 10)); camera.lookAt(lookAtT); if (window.__cam) { camera.position.copy(window.__cam.p); camera.lookAt(window.__cam.l); } // (a fixed camera for testing only)
   fillLight.position.copy(camera.position).lerp(moh.position, 0.35).setY(camera.position.y + 0.4);
   // what is near
   near = null; let best = 9;
