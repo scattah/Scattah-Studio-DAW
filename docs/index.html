@@ -72,7 +72,7 @@ nav .links a.btn{min-height:44px;padding:0 20px;border-radius:999px;color:#fffff
 @keyframes floor{50%{transform:scaleX(.86);opacity:.7}}
 #mango canvas{position:absolute;left:0;top:0;width:100%;height:auto;pointer-events:none}
 .shine{position:absolute;inset:0;mix-blend-mode:screen;opacity:.75;pointer-events:none;background:radial-gradient(circle at var(--x,30%) var(--y,20%),#ffffffb0 0,#ffd9e23a 14%,#fff0 34%);-webkit-mask:url(scattah/mango.webp) 0 0/100% 100% no-repeat;mask:url(scattah/mango.webp) 0 0/100% 100% no-repeat}
-.tapme{position:absolute;left:0;right:0;bottom:-6px;text-align:center;font-size:14px;color:#ffc2ca;transition:opacity .5s;pointer-events:none}.mango.met .tapme{opacity:0}
+.tapme{position:absolute;left:0;right:0;bottom:-10px;text-align:center;font:italic 800 18px Saira,sans-serif;font-stretch:125%;letter-spacing:.14em;color:#fff;text-shadow:0 0 12px #ff1f48,0 0 26px #ff1f4899;transition:opacity .5s;pointer-events:none;animation:clickme 1.6s ease-in-out infinite}@keyframes clickme{50%{opacity:.55}}
 .heard{position:absolute;left:50%;bottom:-20px;transform:translateX(-50%);white-space:nowrap;padding:9px 18px;border-radius:99px;font-size:15px;font-weight:700;color:#2a1400;background:linear-gradient(#ffe39a,#ffb92e 48%,#ff961c);box-shadow:0 0 26px #ffae2eaa;opacity:0;pointer-events:none}.heard.pop{animation:heard 1.9s ease-out both}@keyframes heard{0%{opacity:0;translate:0 14px}10%,68%{opacity:1;translate:0 0}100%{opacity:0;translate:0 -6px}}
 @media(max-width:860px){.hgrid{grid-template-columns:minmax(0,1fr)}.mango{width:min(290px,74%)}}
 .band{margin:40px 0 0;background:var(--red);color:#ffffff;padding:16px 0;overflow:hidden;white-space:nowrap;transform:rotate(-1.5deg);width:104%;margin-left:-2%}
@@ -99,9 +99,8 @@ nav .links a.btn{min-height:44px;padding:0 20px;border-radius:999px;color:#fffff
         <span class="shine" aria-hidden="true"></span>
         <canvas width="672" height="1180" aria-hidden="true"></canvas>
       </button>
-      <span class="tapme" aria-hidden="true">Tap the mango to step inside</span>
+      <span class="tapme" aria-hidden="true">CLICK ME</span>
       <span class="heard" role="status"></span>
-      <a class="btn enter" href="room.html">Step inside the studio</a>
     </div>
   </div>
   <div class="band" aria-hidden="true"><div><span>Trap</span><span>✦</span><span>Drill</span><span>✦</span><span>Afrobeats</span><span>✦</span><span>R&amp;B</span><span>✦</span><span>House</span><span>✦</span><span>Lo-fi</span><span>✦</span><span>Boom bap</span><span>✦</span><span>Trap</span><span>✦</span><span>Drill</span><span>✦</span><span>Afrobeats</span><span>✦</span><span>R&amp;B</span><span>✦</span><span>House</span><span>✦</span><span>Lo-fi</span><span>✦</span><span>Boom bap</span><span>✦</span></div></div>
