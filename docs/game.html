@@ -26,9 +26,14 @@ canvas{display:block}
 #intro .skip{position:absolute;right:22px;bottom:26px;border:1px solid #ffffff55;background:#0008;color:#fff;border-radius:999px;padding:9px 18px;font:600 14px Saira;cursor:pointer;backdrop-filter:blur(8px)}#intro .skip:hover{background:var(--red)}
 #intro .snd{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);border:0;background:var(--red);color:#fff;border-radius:999px;padding:10px 20px;font:700 14px Saira;cursor:pointer}
 #intro .bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:#ffffff1a}#intro .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff1f48,#7a2cff);transition:width .3s}
-#load{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:radial-gradient(circle,#2a0a14,#000 70%);transition:opacity .6s}
-#load div{text-align:center}#load img{width:120px;animation:spin 3s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
-#load p{color:var(--dim)}
+#load{position:fixed;inset:0;z-index:20;background:#000;transition:opacity .8s;overflow:hidden}
+#load .art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:46% 40%;animation:lzoom 14s ease-out forwards;filter:saturate(1.08)}
+@keyframes lzoom{from{transform:scale(1.02)}to{transform:scale(1.1)}}
+#load .shade{position:absolute;inset:0;background:linear-gradient(to top,#000 0%,#000a 14%,#0000 40%)}
+#load canvas{position:absolute;left:0;right:0;bottom:0;width:100%;height:11%;mix-blend-mode:screen;opacity:.95;-webkit-mask-image:linear-gradient(to top,#000 70%,#0000);mask-image:linear-gradient(to top,#000 70%,#0000)}
+#load .txt{position:absolute;left:0;right:0;bottom:13%;text-align:center}
+#load .txt b{display:block;font:italic 800 clamp(26px,4.2vw,54px)/1 Saira,sans-serif;font-stretch:125%;letter-spacing:.02em;color:#fff;text-shadow:0 4px 24px #000}
+#load p{margin:10px 0 0;color:#ffd0a0;font:600 clamp(13px,1.5vw,17px) Saira,sans-serif;letter-spacing:.08em;text-shadow:0 2px 10px #000}
 #panel{position:fixed;inset:0;z-index:10;display:none;background:#000d;backdrop-filter:blur(6px)}
 #panel .bar{position:absolute;left:0;right:0;top:0;height:52px;display:flex;align-items:center;gap:12px;padding:0 16px;background:#0a0508;border-bottom:1px solid #ffffff22}
 #panel .bar b{flex:1}
@@ -63,7 +68,7 @@ canvas{display:block}
 <script>
 // the intro film runs on its own, so Skip, Esc, Enter and Space work straight away, long before the 3D studio has loaded
 (function () { var v = document.getElementById("introv"), snd = document.getElementById("isnd"), box = document.getElementById("intro"), done = false;
-  function end() { if (done) return; done = true; window.__introDone = true; try { v.pause(); } catch (e) {} box.style.transition = "opacity .6s"; box.style.opacity = 0; box.style.pointerEvents = "none"; setTimeout(function () { box.remove(); }, 650); dispatchEvent(new Event("scattah-intro-done")); }
+  function end() { if (done) return; done = true; window.__introDone = true; window.__introEndAt = Date.now(); try { v.pause(); } catch (e) {} box.style.transition = "opacity .6s"; box.style.opacity = 0; box.style.pointerEvents = "none"; setTimeout(function () { box.remove(); }, 650); dispatchEvent(new Event("scattah-intro-done")); }
   window.__endIntro = end;
   // on a phone: the whole screen, turned sideways, from your first tap
   if (matchMedia("(pointer:coarse)").matches) { var full = function () { var d = document.documentElement, r = d.requestFullscreen || d.webkitRequestFullscreen; try { if (r && !document.fullscreenElement) { var q = r.call(d, { navigationUI: "hide" }); if (q && q.then) q.then(function () { try { screen.orientation.lock("landscape").catch(function () {}); } catch (e) {} }).catch(function () {}); } } catch (e) {}
@@ -74,10 +79,29 @@ canvas{display:block}
   snd.onclick = function () { v.muted = false; v.play(); snd.hidden = true; };
   var last = -1, still = 0, t0 = Date.now(), iv = setInterval(function () { if (done) return clearInterval(iv); // (a safety net: a stalled film ends by itself)
     if (v.currentTime === last && !v.paused) still++; else still = 0; last = v.currentTime;
-    if (!window.__warmed && v.currentTime > 14 && window.__warm) { window.__warmed = true; window.__warm(); }
-    if (still >= 4 || (v.duration && v.currentTime >= v.duration - 0.25) || Date.now() - t0 > 40000) end(); }, 1000); })();
+    if (!window.__warmed && v.currentTime > 4 && window.__warm) { window.__warmed = true; window.__warm(); }
+    if (still >= 4 || (v.duration && v.currentTime >= v.duration - 0.25) || v.currentTime >= 9.9 || Date.now() - t0 > 16000) end(); }, 250); })();
 </script>
-<div id="load"><div><img src="room/disc.webp" alt=""><p>Stepping into the studio…</p></div></div>
+<div id="load"><img class="art" src="room/load-art.webp" alt=""><div class="shade"></div><canvas id="lheat" width="960" height="80"></canvas><div class="txt"><b>SCATTAH SIMULATION</b><p>Stepping into the studio…</p></div></div>
+<script>
+// the loading screen: the thermal heat wave from the site (a beat drawn as heat, shimmering like hot air) under the key art
+(function () { var cv = document.getElementById("lheat"), g = cv.getContext("2d"); if (!g) return; var W = 960, H = 80, heat = document.createElement("canvas"); heat.width = W; heat.height = H; var hg = heat.getContext("2d"), col = hg.createImageData(1, H);
+  var stops = [[0,8,14,70],[.13,20,70,200],[.23,40,150,220],[.31,255,220,70],[.42,255,156,30],[.56,250,92,22],[.74,226,34,24],[1,150,6,26]], pal = new Uint8Array(768);
+  for (var i = 0; i < 256; i++) { var v = i / 255, k = 1; while (v > stops[k][0]) k++; var a = stops[k - 1], b = stops[k], t = (v - a[0]) / (b[0] - a[0]); for (var c = 0; c < 3; c++) pal[i * 3 + c] = a[c + 1] + (b[c + 1] - a[c + 1]) * t; }
+  var rnd = function (n) { var x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); }, notes = [30, 37, 42, 40, 33, 42, 45, 37], kick = [0, 6, 10], beat = 26, x = 0;
+  function column(n) { var step = n / beat * 8, s16 = Math.floor(step), f = step - s16, bar = ((s16 % 16) + 16) % 16, k = 9; kick.forEach(function (h) { k = Math.min(k, (step - h + 1600) % 16); });
+    var c = (step - 4 + 1600) % 8, note = notes[Math.floor(s16 / 2) % notes.length], ne = Math.exp(-((step % 2) * .75)), swell = .5 + .5 * Math.sin(n * .021);
+    for (var y = 0; y < H; y++) { var p = 1 - y / H, q = p * 100, v = .235 + .15 * (1 - p) + .16 * Math.sin(n * .035 + q * .06) + .13 * Math.sin(n * .013 - q * .09);
+      v += .95 * Math.exp(-q * .085) * (.45 + .55 * Math.exp(-k * .6)); v += .85 * Math.exp(-k * 1.7) * Math.exp(-q * .035); v += .62 * Math.exp(-c * 1.15) * Math.exp(-Math.pow((q - 50) / 30, 2));
+      v += (bar % 2 ? .22 : .42) * Math.exp(-f * 3) * Math.exp(-Math.pow((q - 88) / 13, 2));
+      for (var h = 1; h < 5; h++) v += .62 / h * ne * Math.exp(-Math.pow((q - note * (.55 + .45 * h) - 1.6 * Math.sin(n * .3)) / 2.6, 2)) * (.6 + .4 * swell);
+      v += (rnd(n * 13.7 + y * 3.1) - .5) * .05; var ii = Math.max(0, Math.min(255, v * 235)) | 0, o = y * 4; col.data[o] = pal[ii * 3]; col.data[o + 1] = pal[ii * 3 + 1]; col.data[o + 2] = pal[ii * 3 + 2]; col.data[o + 3] = 255; }
+    hg.putImageData(col, ((n % W) + W) % W, 0); }
+  function show(t) { var cut = x % W; for (var y = 0; y < H; y++) { var sway = 3 + Math.sin(y * .16 - t * 2.1) * 1.6 + Math.sin(y * .43 - t * 3.7) * .8;
+      g.drawImage(heat, cut, y, W - cut, 1, -sway, y, W - cut, 1); if (cut) g.drawImage(heat, 0, y, cut, 1, W - cut - sway, y, cut, 1); g.drawImage(heat, (cut + W - 1) % W, y, 1, 1, W - sway - .5, y, sway + 1, 1); } }
+  for (; x < W; x++) column(x); show(0); var last = 0;
+  (function tick(t) { if (!document.getElementById("lheat")) return; if (t - last > 32) { last = t; column(x++); column(x++); show(t / 1000); } requestAnimationFrame(tick); })(0); })();
+</script>
 <div id="hud"><img src="room/mango.webp" alt=""><div><b>SCATTAH SIMULATION</b></div></div>
 <button id="exit" title="Back to the website">← Back to the site</button>
 <button id="fs" title="Full screen">⛶ Full screen</button>
@@ -107,7 +131,7 @@ RectAreaLightUniformsLib.init();
 // ---- the intro film runs in its own script above (so Skip works at once); the game waits for it here
 const introOver = () => !!window.__introDone;
 function loadExtras() { if (loadExtras.done) return; loadExtras.done = true; cats.forEach((c, i) => setTimeout(() => c.load && c.load(), i * 900)); setTimeout(() => axo.load && axo.load(), 1900); } // (one at a time, so nothing stutters)
-{ const bar = document.getElementById("ibar"), lp = document.querySelector("#load p"); THREE.DefaultLoadingManager.onProgress = (u, a, b) => { const pc = Math.round(a / Math.max(1, b) * 100); if (bar) bar.style.width = pc + "%"; if (lp) lp.textContent = "Stepping into the studio… " + pc + "%"; }; }
+{ const bar = document.getElementById("ibar"), lp = document.querySelector("#load p"); THREE.DefaultLoadingManager.onProgress = (u, a, b) => { const pc = Math.round(a / Math.max(1, b) * 100); if (bar) bar.style.width = pc + "%"; if (lp) lp.textContent = "Stepping into the studio…  " + pc + "%"; }; }
 const coarse = matchMedia("(pointer:coarse)").matches;
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
 // smooth first: integrated graphics (an Intel Mac, a phone) start on lighter settings, and the quality steps down by itself
@@ -1346,7 +1370,7 @@ const loop = () => {
   if (!introOver()) return; // (the film plays alone: the game waits, loading quietly, so the film never stutters)
   if (!shown) { shown = true; catPhaseT = t + 30; glbFor(OUTFITS[outfit]); // (the cats nap for a while first, from when you walk in)
     if (renderer.compileAsync) renderer.compileAsync(scene, camera).catch(() => {}); if (!window.__captured) setTimeout(captureRoom, 400); setTimeout(captureRoom, 4000); // (straight in when the film ends: nothing waits, the heavy warm-up happens in the background)
-    flyIn = 0; camera.position.set(moh.position.x + 2.2, 3.7, moh.position.z + 5.2); const ii = document.getElementById("intro"); if (ii) { ii.style.opacity = 0; setTimeout(() => ii.remove(), 900); } setTimeout(loadExtras, 1200); const l = document.getElementById("load"); l.style.opacity = 0; setTimeout(() => l.remove(), 700); }
+    flyIn = 0; camera.position.set(moh.position.x + 2.2, 3.7, moh.position.z + 5.2); const ii = document.getElementById("intro"); if (ii) { ii.style.opacity = 0; setTimeout(() => ii.remove(), 900); } setTimeout(loadExtras, 1200); const l = document.getElementById("load"), wait = Math.max(0, (window.__introEndAt || 0) + 1800 - Date.now()); setTimeout(() => { l.style.opacity = 0; setTimeout(() => l.remove(), 820); }, CAP ? 0 : wait); }
   // move
   let f = 0, s = 0;
   if (window.__auto && !busy && shown) { const A = window.__auto, dx = A.x - moh.position.x, dz = A.z - moh.position.z, L = Math.hypot(dx, dz); if (L < 0.12) { window.__auto = null; } else { const want = Math.atan2(dx, dz); let dy = want - yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); yaw += dy * (1 - Math.exp(-dt * 2.2)); const c = Math.cos(yaw), sn = Math.sin(yaw), wx = dx / L * Math.min(1, L / 0.6 + 0.35), wz = dz / L * Math.min(1, L / 0.6 + 0.35); f += wx * sn + wz * c; s += -(wx * c - wz * sn); } }
