@@ -63,10 +63,10 @@ canvas{display:block}
 <div id="hud"><img src="room/mango.webp" alt=""><div><b>SCATTAH STUDIO</b></div></div>
 <button id="exit" title="Back to the website">← Back to the site</button>
 <button id="fs" title="Full screen">⛶ Full screen</button>
-<div id="tasks" title="Tap to hide or show"><b><span>The quest: make a song</span><span id="tcount"></span></b><ul id="tlist"></ul><div class="prize" id="tprize"></div></div>
+<div id="tasks" title="Tap to hide or show"><b><span>Tasks</span><span id="tcount"></span></b><ul id="tlist"></ul><div class="prize" id="tprize"></div></div>
 <div id="toast"></div>
 <div id="prompt"></div>
-<div id="help">WASD or arrows: move · Shift: sprint · drag: look around · E: use · C: closet · T: tasks</div>
+<div id="help">WASD or arrows: move · Shift: sprint · drag: look around · E: use · T: tasks</div>
 <div id="joy"><i></i></div><button id="act" aria-label="Use">E</button>
 <div id="panel"><div class="bar"><b id="ptitle"></b><button id="psite" style="display:none">← Return to the site</button><button id="pback">Back to the room</button></div><div id="pbody"></div></div>
 
@@ -104,7 +104,7 @@ const light = coarse || /intel|mali|adreno|powervr|apple gpu|swiftshader|llvmpip
 let pixelRatio = Math.min(devicePixelRatio, light ? 1 : 1.5);
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(innerWidth, innerHeight);
-renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.2; // (AgX: true colours that never clip, the way film does)
+renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.12; // (AgX: true colours that never clip, the way film does)
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
@@ -129,17 +129,18 @@ function pileOf(src, rx, ry, strength = 2.2) {
     x.putImageData(o, 0, 0); t.image = c; t.needsUpdate = true; };
   img.src = src; return t;
 }
+const nrm = (src, rx = 1, ry = 1) => { const t = tl.load(src); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = maxAniso; return t; }; // (normal maps: linear, not colour)
 const tex = (src, rx = 1, ry = 1) => { const t = tl.load(src); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = maxAniso; return t; };
 
 // ---- the round room: rug walls, rug floor, black ceiling, the neon ring and the gold disc light
 const R = 7.2, H = 4.2;
-const wallMat = new THREE.MeshStandardMaterial({ map: tex("room/rug-field.webp", 14, 2.4), normalMap: pileOf("room/rug-field.webp", 14, 2.4), normalScale: new THREE.Vector2(1.4, 1.4), roughness: 1, side: THREE.BackSide });
+const wallMat = new THREE.MeshStandardMaterial({ map: tex("room/rug-field.webp", 14, 2.4), normalMap: nrm("room/rug-field-n.webp", 14, 2.4), normalScale: new THREE.Vector2(1.4, 1.4), roughness: 1, side: THREE.BackSide });
 const wall = new THREE.Mesh(new THREE.CylinderGeometry(R, R, H, 96, 1, true), wallMat); wall.position.y = H / 2; wall.receiveShadow = true; scene.add(wall);
 const band = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.01, R - 0.01, 0.5, 96, 1, true), new THREE.MeshStandardMaterial({ map: tex("room/rug-border.webp", 12, 1), roughness: 0.95, side: THREE.BackSide }));
 band.position.y = 0.25; scene.add(band);
 const band2 = band.clone(); band2.position.y = H - 0.25; scene.add(band2);
 const floorTex = tex("room/rug.webp", 1, 1); floorTex.rotation = Math.PI / 2; floorTex.center.set(.5, .5);
-const floorPile = pileOf("room/rug.webp", 1, 1, 2.6); floorPile.rotation = Math.PI / 2; floorPile.center.set(.5, .5);
+const floorPile = nrm("room/rug-n.webp", 1, 1); floorPile.rotation = Math.PI / 2; floorPile.center.set(.5, .5);
 const floor = new THREE.Mesh(new THREE.CircleGeometry(R, 96), new THREE.MeshStandardMaterial({ map: floorTex, normalMap: floorPile, normalScale: new THREE.Vector2(1.6, 1.6), roughness: 1 }));
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 const ceil = new THREE.Mesh(new THREE.CircleGeometry(R, 96), new THREE.MeshStandardMaterial({ color: 0x050405, roughness: 0.6 }));
@@ -161,7 +162,7 @@ const gold = new THREE.Mesh(new THREE.CircleGeometry(1.32, 64), new THREE.MeshSt
 gold.rotation.x = Math.PI / 2; gold.position.y = -0.165; pendant.add(gold);
 const key = new THREE.SpotLight(0xffc27a, 90, 12, 0.9, 0.55, 1.6); key.position.set(0, H - 0.75, -1.4); key.target.position.set(0, 0, -1.4);
 key.castShadow = true; key.shadow.mapSize.set(light ? 1024 : 2048, light ? 1024 : 2048); key.shadow.bias = -0.0004; scene.add(key, key.target);
-scene.add(new THREE.HemisphereLight(0xfff1e6, 0x2a1216, 0.65)); // a soft, warm room light from above, a little bounce from the rug
+scene.add(new THREE.HemisphereLight(0xfff1e6, 0x2a1216, 0.5)); // a soft, warm room light from above, a little bounce from the rug
 { const area = new THREE.RectAreaLight(0xffc27a, 7, 2.4, 2.4); area.position.set(0, H - 0.75, -1.4); area.lookAt(0, 0, -1.4); scene.add(area); }
 key.intensity = 60;
 
@@ -246,7 +247,7 @@ const sps = new THREE.Group(); scene.add(sps);
   const bulb = new THREE.Mesh(new THREE.CircleGeometry(0.2, 32), new THREE.MeshBasicMaterial({ color: 0xffe2a8, toneMapped: false })); bulb.rotation.x = Math.PI / 2; bulb.position.y = 1.89; lamp.add(bulb);
   const l = new THREE.SpotLight(0xffd79a, 25, 5, 1.0, 0.7, 2); l.position.set(0, 1.85, 0); l.target.position.set(0, 0, 0.2); lamp.add(l, l.target); }
 // the closet (left), the exit door (behind), the wall screen with live visuals, the vinyl crate of reels, Sk@H's disc over the desk
-const closet = new THREE.Group(); closet.position.set(-5.9, 0, -1.6); closet.rotation.y = Math.PI / 2 - 0.25; scene.add(closet);
+const closet = new THREE.Group(); closet.position.set(-5.9, 0, -1.6); closet.rotation.y = Math.PI / 2 - 0.25; closet.visible = false; // (no closet any more)
 { const wood = new THREE.MeshPhysicalMaterial({ color: 0x0d0b0c, roughness: 0.15, clearcoat: 1 });
   const body = new THREE.Mesh(new RoundedBoxGeometry(1.8, 2.5, 0.6, 4, 0.03), wood); body.position.y = 1.25; body.castShadow = true; closet.add(body);
   for (const x of [-0.45, 0.45]) { const h = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.5, 0.03), goldLed); h.position.set(x * 0.15, 1.3, 0.32); closet.add(h); }
@@ -347,7 +348,7 @@ let bites = 0;
 function eatMango() {
   if (bites >= 3) { say("Sk@H", "It's growing back. Give it a second."); return; }
   bites++; crunch(); const b = fruit.userData.body, k = 1 - bites * 0.28; b.scale.set(k, k * 0.92 + 0.08, 0.82 * k);
-  if (bites === 1) complete("s-mango");
+  if (bites === 1) complete("mango");
   if (bites === 3) { fruit.visible = false; say("🥭 Finished the mango", "Sk@H: You could've saved me a bite."); setTimeout(() => { bites = 0; fruit.userData.body.scale.set(1, 1, 0.82); fruit.visible = true; }, 9000); }
   else say("🥭 Bite " + bites + " of 3", bites === 1 ? "Sampled that crunch. Tastes like a hit." : "One more bite.");
 }
@@ -356,7 +357,7 @@ function eatMango() {
 const ebony = new THREE.MeshPhysicalMaterial({ color: 0x050506, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.04 });
 const wood = new THREE.MeshPhysicalMaterial({ color: 0xa8622a, roughness: 0.4, clearcoat: 0.8 }), darkWood = new THREE.MeshStandardMaterial({ color: 0x3a1c0c, roughness: 0.55 });
 const brassM = new THREE.MeshStandardMaterial({ color: 0xc8a050, metalness: 0.9, roughness: 0.3 }), strM = new THREE.MeshStandardMaterial({ color: 0xe8e0d0, metalness: 0.9, roughness: 0.3 });
-const grand = new THREE.Group(); grand.position.set(-3.9, 0, 2.6); grand.rotation.y = 0.75; scene.add(grand);
+const grand = new THREE.Group(); grand.position.set(-3.85, 0, -0.9); grand.rotation.y = Math.PI / 2 - 0.2; scene.add(grand); // (the instrument corner: piano, guitar, sarangi)
 { const sh = new THREE.Shape(); sh.moveTo(-0.74, 0); sh.lineTo(0.74, 0); sh.lineTo(0.74, 0.5); sh.bezierCurveTo(0.74, 1.1, 0.2, 1.2, 0.1, 1.55); sh.bezierCurveTo(0.0, 1.85, -0.4, 1.95, -0.6, 1.75); sh.bezierCurveTo(-0.74, 1.6, -0.74, 1.2, -0.74, 0);
   const caseG = new THREE.ExtrudeGeometry(sh, { depth: 0.3, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 3, curveSegments: 40 }); caseG.rotateX(Math.PI / 2);
   const body = new THREE.Mesh(caseG, ebony); body.position.y = 1.0; body.castShadow = true; grand.add(body);
@@ -372,7 +373,7 @@ const grand = new THREE.Group(); grand.position.set(-3.9, 0, 2.6); grand.rotatio
   bkI.count = b; grand.add(wkI, bkI);
   const bench = new THREE.Mesh(new RoundedBoxGeometry(0.8, 0.08, 0.36, 3, 0.02), new THREE.MeshPhysicalMaterial({ color: 0x5a0a18, roughness: 0.7, sheen: 1, sheenColor: new THREE.Color(0xff5a78) })); bench.position.set(0, 0.5, 0.72); grand.add(bench);
   for (const x of [-0.34, 0.34]) for (const z of [0.58, 0.86]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.014, 0.46), ebony); l.position.set(x, 0.23, z); grand.add(l); } }
-const guitar = new THREE.Group(); guitar.position.set(3.3, 0, 2.6); guitar.rotation.y = -2.5; scene.add(guitar);
+const guitar = new THREE.Group(); guitar.position.set(-4.7, 0, -3.15); guitar.rotation.y = 0.9; scene.add(guitar);
 { const sh = new THREE.Shape(); sh.absellipse(0, 0, 0.19, 0.22, 0, Math.PI * 2); const up = new THREE.Shape(); up.absellipse(0, 0.27, 0.145, 0.16, 0, Math.PI * 2);
   const gBlack = new THREE.MeshPhysicalMaterial({ color: 0x060607, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.03 }), binding = new THREE.MeshStandardMaterial({ color: 0xe8e4da, roughness: 0.4 });
   for (const s2 of [sh, up]) { const g = new THREE.ExtrudeGeometry(s2, { depth: 0.1, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, curveSegments: 36 }); const m = new THREE.Mesh(g, gBlack); m.position.set(0, 0.36, -0.05); m.castShadow = true; guitar.add(m); }
@@ -385,7 +386,7 @@ const guitar = new THREE.Group(); guitar.position.set(3.3, 0, 2.6); guitar.rotat
   for (let i = 0; i < 6; i++) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.0009, 0.0009, 0.98), strM); st.position.set(-0.018 + i * 0.0072, 0.36 + 0.36, 0.062); guitar.add(st); }
   const stand = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.01, 6, 24, Math.PI), new THREE.MeshStandardMaterial({ color: 0x111113, metalness: 0.6, roughness: 0.4 })); stand.rotation.x = Math.PI / 2; stand.position.set(0, 0.2, 0); guitar.add(stand);
   guitar.rotation.x = -0.12; const gl = new THREE.SpotLight(0xffd9a8, 6, 3, 0.5, 0.6, 2); gl.position.set(0, 2.4, 0.8); gl.target = guitar; guitar.add(gl); }
-const sarangi = new THREE.Group(); sarangi.position.set(-5.2, 0, 0.6); sarangi.rotation.y = 1.9; scene.add(sarangi);
+const sarangi = new THREE.Group(); sarangi.position.set(-4.9, 0, 1.25); sarangi.rotation.y = 2.0; scene.add(sarangi);
 { const sh = new THREE.Shape(); sh.moveTo(-0.11, 0); sh.lineTo(0.11, 0); sh.bezierCurveTo(0.13, 0.12, 0.07, 0.18, 0.08, 0.26); sh.lineTo(0.09, 0.42); sh.lineTo(-0.09, 0.42); sh.lineTo(-0.08, 0.26); sh.bezierCurveTo(-0.07, 0.18, -0.13, 0.12, -0.11, 0);
   const body = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.12, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01, curveSegments: 24 }), wood); body.position.set(0, 0.05, -0.06); body.castShadow = true; sarangi.add(body);
   const skin = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), new THREE.MeshStandardMaterial({ color: 0xe9d7b0, roughness: 0.9 })); skin.position.set(0, 0.16, 0.072); sarangi.add(skin);
@@ -413,15 +414,16 @@ function playSarangi() { [[62, 0.9], [64, 0.45], [65, 0.45], [67, 1.2], [65, 0.5
 { const panelM = new THREE.MeshStandardMaterial({ color: 0x1a0a10, roughness: 1 }); for (let i = 0; i < 4; i++) { const a = -1.2 - i * 0.24; const p = new THREE.Mesh(new RoundedBoxGeometry(0.55, 1.1, 0.08, 3, 0.03), panelM); p.position.set(Math.cos(a) * (R - 0.08), 1.9, Math.sin(a) * (R - 0.08)); p.lookAt(0, 1.9, 0); scene.add(p); } }
 
 // ---- the poster wall: Moh's nine framed posters, from his own wall at home
-{ const frameM = new THREE.MeshPhysicalMaterial({ color: 0x0a0a0b, roughness: 0.3, metalness: 0.4, clearcoat: 0.6 }), glassM = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, transparent: true, opacity: 0.06, clearcoat: 1 });
+{ const frameM = new THREE.MeshPhysicalMaterial({ color: 0x0a0a0b, roughness: 0.3, metalness: 0.4, clearcoat: 0.6 }), glassM = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, transparent: true, opacity: 0.025, clearcoat: 1 });
   const A0 = 2.13, W = 0.52, Hh = 0.7, gapA = 0.082;
   for (let i = 0; i < 9; i++) { const c = i % 3, r = Math.floor(i / 3), a = A0 + (c - 1) * gapA, g = new THREE.Group();
     g.position.set(Math.cos(a) * (R - 0.09), 3.0 - r * 0.86, Math.sin(a) * (R - 0.09)); g.lookAt(0, g.position.y, 0); scene.add(g);
     const fr = new THREE.Mesh(new THREE.BoxGeometry(W + 0.04, Hh + 0.04, 0.035), frameM); fr.castShadow = true; g.add(fr);
     const t = tex(`room/posters/p${i}.webp`); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-    const art = new THREE.Mesh(new THREE.PlaneGeometry(W, Hh), new THREE.MeshStandardMaterial({ map: t, roughness: 0.7 })); art.position.z = 0.0185; g.add(art);
+    const art = new THREE.Mesh(new THREE.PlaneGeometry(W, Hh), new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.42, roughness: 0.85 })); art.position.z = 0.0185; g.add(art); // (gallery-lit: every poster reads clearly)
     const gl = new THREE.Mesh(new THREE.PlaneGeometry(W, Hh), glassM); gl.position.z = 0.02; g.add(gl); }
-  const a = A0, wash = new THREE.SpotLight(0xfff0dc, 14, 6, 0.55, 0.5, 1.5); wash.position.set(Math.cos(a) * (R - 2.2), H - 0.3, Math.sin(a) * (R - 2.2)); wash.target.position.set(Math.cos(a) * R, 2.1, Math.sin(a) * R); scene.add(wash, wash.target); }
+  for (const da of [-0.09, 0, 0.09]) { const a = A0 + da, wash = new THREE.SpotLight(0xfff2e2, 9, 5, 0.32, 0.55, 1.4); wash.position.set(Math.cos(a) * (R - 1.4), H - 0.15, Math.sin(a) * (R - 1.4)); wash.target.position.set(Math.cos(a) * R, 2.1, Math.sin(a) * R); scene.add(wash, wash.target);
+    const can = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.1, 20), new THREE.MeshStandardMaterial({ color: 0x0c0c0e, metalness: 0.6, roughness: 0.4 })); can.position.copy(wash.position); scene.add(can); } } // (three gallery spots, one per column)
 
 // ---- the window: Toronto at dusk, the Sharp Centre and the CN Tower, its lights slowly turning from red to blue and back
 const cityCanvas = document.createElement("canvas"); cityCanvas.width = 670; cityCanvas.height = 800;
@@ -438,6 +440,14 @@ function drawCity(t) {
   x.globalCompositeOperation = "color"; x.drawImage(tint, 0, 0); // its lights take the colour, the shading stays
   x.globalCompositeOperation = "screen"; x.globalAlpha = 0.55; x.filter = "blur(6px)"; x.drawImage(tint, 0, 0); x.filter = "none"; x.globalAlpha = 1; // and glow
   x.globalCompositeOperation = "source-over"; if (Math.sin(t * 3) > 0) { x.fillStyle = "#ff3030"; x.beginPath(); x.arc(92, 80, 3, 0, 7); x.fill(); } // the beacon
+  x.globalCompositeOperation = "lighter"; // the street, live: headlights coming up it, tail lights going away
+  for (let i = 0; i < 9; i++) { const up = i % 2 === 0, f = ((t * (0.05 + (i % 3) * 0.012) + i * 0.137) % 1), k = up ? f : 1 - f;
+    const px = 470 - k * 250 + (up ? -14 : 14) * (1 - k), py = 800 - k * 262, r = 2.5 + (1 - k) * 5;
+    const gr = x.createRadialGradient(px, py, 0, px, py, r * 3); gr.addColorStop(0, up ? "rgba(255,248,225,0.95)" : "rgba(255,40,30,0.95)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+    x.fillStyle = gr; x.beginPath(); x.arc(px, py, r * 3, 0, 7); x.fill(); x.fillStyle = gr; x.beginPath(); x.arc(px + r * 2.2, py - r * 0.4, r * 3, 0, 7); x.fill(); }
+  x.globalCompositeOperation = "source-over";
+  if (!drawCity.win) { drawCity.win = []; for (let i = 0; i < 46; i++) drawCity.win.push([190 + Math.random() * 440, 150 + Math.random() * 220, Math.random()]); }
+  for (const w of drawCity.win) { if (Math.random() < 0.004) w[2] = Math.random(); if (w[2] > 0.62) { x.fillStyle = "rgba(255,214,140,0.85)"; x.fillRect(w[0], w[1], 9, 7); } } // (someone's still up in the Sharp Centre)
   cityTex.needsUpdate = true; return col;
 }
 const winA = -0.5, win = new THREE.Group(); win.position.set(Math.cos(winA) * (R - 0.34), 2.35, Math.sin(winA) * (R - 0.34)); win.lookAt(0, 2.35, 0); scene.add(win);
@@ -449,30 +459,27 @@ const winA = -0.5, win = new THREE.Group(); win.position.set(Math.cos(winA) * (R
   for (const [w, h, x2, y2] of [[2.06, 0.08, 0, 1.175], [2.06, 0.08, 0, -1.175], [0.08, 2.43, -0.99, 0], [0.08, 2.43, 0.99, 0]]) { const f = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.1), fm); f.position.set(x2, y2, 0); win.add(f); }
   const sill = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.05, 0.3), ebony); sill.position.set(0, -1.23, 0.1); win.add(sill); }
 const towerLight = new THREE.PointLight(0xff2040, 3, 6, 2); towerLight.position.copy(win.position).multiplyScalar(0.86); scene.add(towerLight);
+{ const cityLight = new THREE.SpotLight(0x9db9ff, 7, 9, 0.75, 0.9, 1.6); cityLight.position.copy(win.position).multiplyScalar(0.97); cityLight.target.position.copy(win.position).multiplyScalar(0.2).setY(0); scene.add(cityLight, cityLight.target); } // (the cool city light spilling in through the glass)
 
 // ---- Moh and his closet. Outfits with a 3D model (made in Higgsfield from his photos) use it, rigged and walking;
 // the others are built from his photos until their model is made. The Shawarmachine is locked until every task is done.
-const OUTFITS = [ // one Moh, one face: the outfits are only what he wears (the same 3D body, dressed differently)
-  { name: "The fit", sub: "Black tee, black trackpants, silver chain", photo: "black", glb: "room/moh/moh.glb", height: 1.8, face: "room/moh/face-fit.webp" },
-  { name: "Flame tee", sub: "Black tee with the flaming robot, black jeans", photo: "flame", glb: "room/moh/moh.glb", skin: "room/moh/skin-flame.webp", height: 1.8, face: "room/moh/face-fit.webp" },
-  { name: "Work jacket", sub: "Tan work jacket over a black hoodie, black jeans", photo: "jacket", glb: "room/moh/moh.glb", skin: "room/moh/skin-jacket.webp", height: 1.8, face: "room/moh/face-fit.webp" },
-  { name: "Shawarmachine", sub: "The armour: rotisseries on the shoulders and the chest", photo: "suit", glb: "room/moh/moh.glb", skin: "room/moh/skin-shawarmachine.webp", height: 1.8, locked: true, face: "room/moh/face-fit.webp" },
+const OUTFITS = [ // Moh in his flame tee; finish the tasks and he's in the Shawarmachine for good
+  { name: "Flame tee", photo: "flame", glb: "room/moh/moh.glb", skin: "room/moh/skin-flame.webp", height: 1.8, headphones: true },
+  { name: "Shawarmachine", photo: "suit", glb: "room/moh/shawarmachine.glb", height: 1.85 },
 ];
 // the quest: sample five sounds around the studio, then make a song out of them on the laptop. That unlocks the Shawarmachine.
-const TASKS = [
-  { id: "s-pads", label: "Sample the drums on the MIDI pads" },
-  { id: "s-piano", label: "Sample the grand piano" },
-  { id: "s-guitar", label: "Sample the black acoustic guitar" },
-  { id: "s-sarangi", label: "Sample the sarangi" },
-  { id: "s-mango", label: "Sample a bite of the Scattah mango" },
-  { id: "song", label: "Make the song from your samples on the laptop" },
+const TASKS = [ // five easy ones, all around the studio
+  { id: "piano", label: "Play the grand piano" },
+  { id: "guitar", label: "Strum the black acoustic guitar" },
+  { id: "sarangi", label: "Play the sarangi" },
+  { id: "mango", label: "Take a bite of the Scattah mango" },
+  { id: "daw", label: "Open the DAW on the laptop" },
 ];
-let done = {}; try { done = JSON.parse(localStorage.getItem("room-quest") || "{}") || {}; } catch (e) {}
-const samplesIn = () => TASKS.filter(t => t.id !== "song").every(t => done[t.id]);
+let done = {}; try { done = JSON.parse(localStorage.getItem("room-tasks2") || "{}") || {}; } catch (e) {}
+const samplesIn = () => false; // (the song maker comes later)
 const allDone = () => TASKS.every(t => done[t.id]);
 const isLocked = i => OUTFITS[i].locked && !allDone();
-let outfit = 0; try { outfit = Math.min(OUTFITS.length - 1, +localStorage.getItem("moh-outfit2") || 0); } catch (e) {}
-if (isLocked(outfit)) outfit = 0;
+let outfit = allDone() ? 1 : 0;
 const moh = new THREE.Group(); scene.add(moh); moh.position.set(0, 0, 2.5); moh.rotation.y = Math.PI;
 const IDS = OUTFITS.map(o => o.photo), VIEWS = ["front", "quarter", "side", "back"], looks = {};
 for (const id of new Set(IDS)) for (const v of (id === "suit" ? ["front"] : VIEWS)) { const t = tl.load(`room/moh/${id}-${v}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; looks[id + v] = t; }
@@ -611,7 +618,7 @@ function puppetFor(id, v) {
   return puppets[key] = m;
 }
 const rig = { spits: [] };
-function dress(i) { try { localStorage.setItem("moh-outfit2", i); } catch (e) {} }
+function dress(i) { try { localStorage.setItem("moh-outfit3", i); } catch (e) {} }
 let mirror = 1;
 function pose(rel) { // which photo faces the camera: front, three-quarter, side or back (mirrored for the other side)
   const id = IDS[outfit], a = Math.abs(rel); let v = a < 0.42 ? "front" : a < 1.15 ? "quarter" : a < 2.2 ? "side" : "back";
@@ -674,6 +681,76 @@ function putFace(o, m, k) {
   const mat = new THREE.MeshStandardMaterial({ map: faceTex[o.face], transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, roughness: 0.62, metalness: 0 });
   const decal = new THREE.Mesh(geo, mat); decal.applyMatrix4(head.matrixWorld.clone().invert()); decal.renderOrder = 2; head.add(decal);
 }
+// ---- Moh's head: one detailed 3D head, made from his face, on every body. It rides on the head bone; the body's own head is hidden.
+let headSrc = null; const headWait = [];
+new GLTFLoader().load("room/moh/head.glb", g => { headSrc = g.scene; headWait.splice(0).forEach(f => f()); }, undefined, () => { headSrc = false; headWait.splice(0).forEach(f => f()); });
+function putHead(m, done) {
+  if (headSrc === null) { headWait.push(() => putHead(m, done)); return; }
+  if (!headSrc) return done && done();
+  let head = null, skin = null; m.traverse(x => { if (x.isBone && /^head$/i.test(x.name)) head = x; if (x.isSkinnedMesh && (!skin || x.geometry.attributes.position.count > skin.geometry.attributes.position.count)) skin = x; });
+  if (!head || !skin) return done && done();
+  m.updateMatrixWorld(true);
+  // the body's head, in the pose it was made in: its top, its chin, its middle
+  const P = skin.geometry.attributes.position, v = new THREE.Vector3(), wp = []; let top = -1e9;
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(skin.matrixWorld); wp.push(v.y); if (v.y > top) top = v.y; }
+  const H = 0.245, chin = top - H, cut = chin - 0.035; // (head and beard: about 24 cm on a 1.8 m man)
+  const hb = new THREE.Box3(); for (let i = 0; i < P.count; i++) if (wp[i] > top - 0.2) hb.expandByPoint(v.fromBufferAttribute(P, i).applyMatrix4(skin.matrixWorld));
+  // hide the body's own head (and its old hair and beard) in the shader, by the height each vertex was made at
+  const hide = new Float32Array(P.count); for (let i = 0; i < P.count; i++) hide[i] = wp[i] > cut ? 1 : 0;
+  skin.geometry.setAttribute("hideV", new THREE.BufferAttribute(hide, 1));
+  const mats = Array.isArray(skin.material) ? skin.material : [skin.material];
+  for (const mt of mats) { mt.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float hideV; varying float vHide;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvHide = hideV;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vHide;").replace("void main() {", "void main() {\nif (vHide > 0.5) discard;"); }; mt.customProgramCacheKey = () => "hidehead"; mt.needsUpdate = true; }
+  // the new head: everything above its collar, scaled so chin-to-crown matches, centred on the old head
+  const h = headSrc.clone(true); h.traverse(x => { if (x.isMesh) { x.castShadow = true; x.receiveShadow = true; x.material = x.material.clone(); } });
+  const b0 = new THREE.Box3().setFromObject(h), hh = b0.max.y - b0.min.y, collar = b0.min.y + hh * 0.2, hchin = b0.min.y + hh * 0.38;
+  h.traverse(x => { if (!x.isMesh) return; const g = x.geometry.index ? x.geometry : x.geometry; const pos = g.attributes.position, idx = g.index; if (!idx) return; x.updateWorldMatrix(true, false);
+    const keep = [], a = new THREE.Vector3(); for (let i = 0; i < idx.count; i += 3) { let low = 0; for (let k = 0; k < 3; k++) { a.fromBufferAttribute(pos, idx.getX(i + k)).applyMatrix4(x.matrixWorld); if (a.y < collar) low++; } if (low < 2) keep.push(idx.getX(i), idx.getX(i + 1), idx.getX(i + 2)); }
+    x.geometry = g.clone(); x.geometry.setIndex(keep); });
+  const sc = H / (b0.max.y - hchin); h.scale.multiplyScalar(sc); h.updateMatrixWorld(true);
+  const b1 = new THREE.Box3().setFromObject(h), c1 = b1.getCenter(new THREE.Vector3()), c0 = hb.getCenter(new THREE.Vector3());
+  h.position.add(new THREE.Vector3(c0.x - c1.x, top + 0.012 - b1.max.y, c0.z - c1.z + 0.004)); h.updateMatrixWorld(true);
+  const g = new THREE.Group(); g.add(h); g.applyMatrix4(head.matrixWorld.clone().invert()); head.add(g);
+  done && done();
+}
+// ---- Moh's headphones: shining gold, with blue electricity crackling round them. They sit on the head bone, so they move with him.
+const sparks = []; let hpSet = null;
+function putHeadphones(m) {
+  let head = null, skin = null; m.traverse(x => { if (x.isBone && /^head$/i.test(x.name)) head = x; if (x.isSkinnedMesh) skin = x; }); if (!head || !skin) return;
+  m.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(skin), top = box.max.y, hp = head.getWorldPosition(new THREE.Vector3());
+  // the head's width at ear height, from the body's own vertices
+  const P = skin.geometry.attributes.position, v = new THREE.Vector3(); let xl = 1e9, xr = -1e9, zf = -1e9, zb = 1e9; const earY = top - 0.13;
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(skin.matrixWorld); if (Math.abs(v.y - earY) < 0.03) { xl = Math.min(xl, v.x); xr = Math.max(xr, v.x); zf = Math.max(zf, v.z); zb = Math.min(zb, v.z); } }
+  if (xl > xr) return; const cx = (xl + xr) / 2, cz = (zf + zb) / 2 - 0.005, half = (xr - xl) / 2 + 0.012;
+  const g = new THREE.Group(); g.position.set(cx, earY, cz);
+  const gold = new THREE.MeshPhysicalMaterial({ color: 0xffc23c, metalness: 1, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.08, emissive: 0x4a2a00, emissiveIntensity: 0.6 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x101012, roughness: 0.55 });
+  const rise = top - earY + 0.02, R = Math.max(half, rise * 0.9);
+  const band = new THREE.Mesh(new THREE.TorusGeometry(1, 0.012, 14, 48, Math.PI), gold); band.scale.set(half + 0.006, rise, 1.2); g.add(band);
+  const pad = new THREE.Mesh(new THREE.TorusGeometry(1, 0.008, 8, 40, Math.PI * 0.7), dark); pad.rotation.z = Math.PI * 0.15; pad.scale.set(half - 0.01, rise - 0.02, 1.4); g.add(pad);
+  for (const sgn of [-1, 1]) {
+    const cup = new THREE.Group(); cup.position.set(sgn * (half + 0.018), -0.004, 0); g.add(cup);
+    const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.048, 0.034, 40), gold); shell.rotation.z = Math.PI / 2; cup.add(shell);
+    const cap = new THREE.Mesh(new THREE.CircleGeometry(0.036, 40), new THREE.MeshPhysicalMaterial({ color: 0xfff0c0, metalness: 1, roughness: 0.05, emissive: 0x7a5200, emissiveIntensity: 0.5 })); cap.rotation.y = sgn * Math.PI / 2; cap.position.x = sgn * 0.0175; cup.add(cap);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.037, 0.003, 8, 40), new THREE.MeshBasicMaterial({ color: 0x3fb6ff, toneMapped: false })); ring.rotation.y = Math.PI / 2; ring.position.x = sgn * 0.018; cup.add(ring);
+    const cush = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.011, 10, 32), dark); cush.rotation.y = Math.PI / 2; cush.position.x = -sgn * 0.02; cup.add(cush);
+    const yoke = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.05, 0.012), gold); yoke.position.set(0, 0.045, 0); cup.add(yoke); }
+  // the electricity: jagged blue arcs, redrawn many times a second
+  const arcs = []; for (let i = 0; i < 4; i++) { const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(14 * 3), 3));
+    const l = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: i % 2 ? 0x9fe6ff : 0x2f8dff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); l.frustumCulled = false; g.add(l); arcs.push(l); }
+  const zap = new THREE.PointLight(0x3f9dff, 0.8, 1.2, 2); zap.position.set(0, rise * 0.6, 0.05); g.add(zap);
+  sparks.push({ arcs, zap, half, rise, group: g });
+  g.applyMatrix4(head.matrixWorld.clone().invert()); head.add(g);
+}
+function crackle(t) { // a few arcs along the band and round the cups, changing shape every frame or two
+  for (const s of sparks) { if (!s.group.visible) continue; for (let i = 0; i < s.arcs.length; i++) { const l = s.arcs[i], P = l.geometry.attributes.position, n = P.count;
+      if (Math.random() < 0.35) { l.visible = Math.random() < 0.8; const a0 = Math.random() * Math.PI, a1 = a0 + (Math.random() - 0.5) * 1.2;
+        for (let k = 0; k < n; k++) { const f = k / (n - 1), a = a0 + (a1 - a0) * f, j = (k && k < n - 1) ? 0.014 : 0;
+          const x = Math.cos(a) * (s.half + 0.006) * (i > 1 ? 1.05 : 1), y = Math.sin(a) * s.rise;
+          P.setXYZ(k, (i > 1 ? Math.sign(Math.cos(a1)) * (s.half + 0.02) : x) + (Math.random() - 0.5) * j, (i > 1 ? -0.04 + f * 0.08 : y) + (Math.random() - 0.5) * j, (Math.random() - 0.5) * j * 2); }
+        P.needsUpdate = true; } }
+    s.zap.intensity = 0.4 + Math.random() * 0.9; }
+}
 function glbFor(o) {
   if (!o || !o.glb) return false; if (glbs[o.glb] !== undefined) return glbs[o.glb];
   glbs[o.glb] = null;
@@ -681,7 +758,7 @@ function glbFor(o) {
     const m = g.scene; m.traverse(x => { if (x.isMesh) { x.castShadow = true; x.receiveShadow = true; x.frustumCulled = false; if (x.material) { x.material.envMapIntensity = 0.8; } } });
     const rest = restOf(m); // (before it's scaled)
     const box = new THREE.Box3().setFromObject(m), k = (o.height || 1.8) / (box.max.y - box.min.y); m.scale.setScalar(k); m.position.y = -box.min.y * k;
-    const holder = new THREE.Group(); holder.add(m); holder.visible = false; try { putFace(o, m, k); } catch (e) {} moh.add(holder);
+    const holder = new THREE.Group(); holder.add(m); holder.visible = false; try { putHead(m); } catch (e) { console.warn(e); } if (o.headphones) try { putHeadphones(m); } catch (e) {} moh.add(holder);
     const own = {}; for (const a of g.animations) { const n = a.name.toLowerCase(); if (/run|jog|sprint/.test(n)) own.run = inPlace(a); else if (/walk/.test(n)) own.walk = inPlace(a); else if (/idle|stand|breath/.test(n)) own.idle = a; }
     const base = o.glb.replace(/\.glb$/, ""); // its other clips, rigged on the same body: <name>-idle.glb, <name>-walk.glb, <name>-run.glb
     for (const kind of ["idle", "walk", "run"]) if (!own[kind]) { const r = await clipsFrom(`${base}-${kind}.glb`); if (r && r.clip) own[kind] = kind === "idle" ? retarget(r.clip, r.rest, rest) : inPlace(retarget(r.clip, r.rest, rest)); }
@@ -707,6 +784,7 @@ function wear(r, o) { // the same body, another outfit: only its colour map chan
 }
 function realFrame(dt, sp) { // true when this outfit's 3D model is in and shown. Idle, walk and run blend by speed, feet in step with the floor
   const r = glbFor(OUTFITS[outfit]); if (r) wear(r, OUTFITS[outfit]);
+  for (const sp of sparks) sp.group.visible = !!OUTFITS[outfit].headphones; // (the gold headphones are the flame-tee look; the armour goes without)
   for (const k in glbs) if (glbs[k] && glbs[k] !== r) glbs[k].holder.visible = false;
   if (!r) return false;
   r.holder.visible = true;
@@ -727,19 +805,21 @@ function toSite() { if (EMBED) { try { parent.postMessage("scattah-room-exit", "
 const vizAt = wallScreen.position.clone().multiplyScalar(0.78).setY(0);
 const keys = {}, spots = [
   { at: new THREE.Vector3(0, 0, -1.55), r: 0.6, label: "Use the website on the monitor", run: () => open("Scattah Studio · the website", "index.html", false, true) },
-  { at: new THREE.Vector3(-1.3, 0, -1.6), r: 0.8, get label() { return samplesIn() && !done.song ? "Make the song from your samples (laptop)" : "Open the DAW on the laptop: it shows you round"; }, run: () => samplesIn() && !done.song && typeof openSongMaker === "function" ? openSongMaker() : open("Scattah Studio · the DAW on the laptop", "studio.html#tour") },
-  { at: new THREE.Vector3(1.5, 0, -1.6), r: 0.75, label: "Tap the MIDI pads", run: () => typeof openPads === "function" ? openPads() : say("MIDI pads", "Coming next: tap them for the drums.") },
+  { at: new THREE.Vector3(-1.3, 0, -1.6), r: 0.8, label: "Open the DAW on the laptop: it shows you round", run: () => { open("Scattah Studio · the DAW on the laptop", "studio.html#tour"); complete("daw"); } },
   { at: couch.position.clone(), r: 2.0, label: "Sit down and play the SPS", run: () => openSPS() },
-  { at: closet.position.clone(), r: 1.9, label: "Open the closet", run: () => openCloset() },
   { at: door.position.clone(), r: 1.6, label: "Back to the website", run: () => toSite() },
   { at: crate.position.clone(), r: 1.5, label: "Pull out a reel", run: () => open("Reels", "index.html#new") },
   { at: vizAt, r: 1.6, label: "Vibe to the live visuals", run: () => say("Live visuals", "Electric blue heat, the green wave riding the beat.") },
   { at: new THREE.Vector3(0.75, 0, -1.55), r: 0.5, label: "Eat the Scattah mango", run: () => eatMango() },
-  { at: grand.localToWorld(new THREE.Vector3(0, 0, 0.95)).setY(0), r: 1.1, label: "Play the piano", run: () => { playPiano(); say("🎹 Sampled: the grand piano", "Cmaj7, Am7, Fmaj7, G7"); complete("s-piano"); } },
-  { at: guitar.position.clone(), r: 1.2, label: "Strum the guitar", run: () => { playGuitar(); say("🎸 Sampled: the black acoustic", "E minor, A, G, D"); complete("s-guitar"); } },
-  { at: sarangi.position.clone().setY(0), r: 1.2, label: "Play the sarangi", run: () => { playSarangi(); say("Sampled: the sarangi", "A slow raag line, bowed and singing"); complete("s-sarangi"); } },
-  { at: win.position.clone().multiplyScalar(0.8).setY(0), r: 1.5, label: "Look out at the CN Tower", run: () => say("Toronto, tonight", "The Sharp Centre, and the CN Tower lit red to blue") },
+  { at: grand.localToWorld(new THREE.Vector3(0, 0, 0.95)).setY(0), r: 1.1, label: "Play the piano", run: () => { playPiano(); say("🎹 Sampled: the grand piano", "Cmaj7, Am7, Fmaj7, G7"); complete("piano"); } },
+  { at: guitar.position.clone(), r: 1.2, label: "Strum the guitar", run: () => { playGuitar(); say("🎸 Sampled: the black acoustic", "E minor, A, G, D"); complete("guitar"); } },
+  { at: sarangi.position.clone().setY(0), r: 1.2, label: "Play the sarangi", run: () => { playSarangi(); say("Sampled: the sarangi", "A slow raag line, bowed and singing"); complete("sarangi"); } },
+  { at: win.position.clone().multiplyScalar(0.8).setY(0), r: 1.5, label: "Look out the window", run: () => lookOut(true) },
 ];
+// ---- looking out the window: the camera goes up to the glass; E or Esc steps back
+let winView = false;
+function lookOut(on) { winView = on; busy = on; document.getElementById("tasks").style.display = on ? "none" : ""; if (on) say("Toronto, live", "The Sharp Centre and the CN Tower. Press E to step back."); }
+addEventListener("keydown", e => { if (winView && (e.code === "KeyE" || e.code === "Escape")) { e.stopImmediatePropagation(); lookOut(false); } }, true);
 // ---- the tasks list, the messages that pop up
 const tasksEl = document.getElementById("tasks"), toastEl = document.getElementById("toast"); let toastT = 0;
 function say(title, line) { toastEl.innerHTML = `${title}<small>${line}</small>`; toastEl.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove("on"), 3400); }
@@ -747,19 +827,20 @@ function drawTasks() {
   const n = TASKS.filter(t => done[t.id]).length;
   document.getElementById("tcount").textContent = `${n}/${TASKS.length}`;
   document.getElementById("tlist").innerHTML = TASKS.map(t => `<li class="${done[t.id] ? "done" : ""}">${t.label}</li>`).join("");
-  document.getElementById("tprize").textContent = allDone() ? "Shawarmachine unlocked · it's in the closet" : "Make the song to unlock the Shawarmachine";
+  document.getElementById("tprize").textContent = allDone() ? "Shawarmachine unlocked · yours for good" : "Finish them and you're in the Shawarmachine for good";
 }
 function complete(id) {
-  if (done[id]) return; done[id] = 1; try { localStorage.setItem("room-quest", JSON.stringify(done)); } catch (e) {} drawTasks();
+  if (done[id]) return; done[id] = 1; try { localStorage.setItem("room-tasks2", JSON.stringify(done)); } catch (e) {} drawTasks();
   const t = TASKS.find(x => x.id === id), n = TASKS.filter(x => done[x.id]).length;
-  const tell = () => allDone() ? say("🔓 Shawarmachine unlocked", "Your song is done. The armour is waiting in the closet (press C).") : samplesIn() && id !== "song" ? say("🎛 All five samples in", "Go to the laptop and make the song.") : say("✓ " + t.label, `${n} of ${TASKS.length}`);
+  if (allDone()) outfit = 1; // (the Shawarmachine, for good)
+  const tell = () => allDone() ? say("🔓 Shawarmachine unlocked", "Every task done. You're in the armour now, for good.") : say("✓ " + t.label, `${n} of ${TASKS.length}`);
   toastEl.classList.contains("on") ? setTimeout(tell, 3500) : tell();
 }
 tasksEl.onclick = () => tasksEl.classList.toggle("min"); drawTasks();
 let yaw = Math.PI, pitch = 0.18, vel = new THREE.Vector3(), walkT = 0, near = null, busy = false;
 const promptEl = document.getElementById("prompt");
 window.__room = { moh, city: cityCanvas, fruit, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } }; // (for testing)
-addEventListener("keydown", e => { keys[e.code] = true; if (busy) { if (e.code === "Escape") closePanel(); return; } if (e.code === "KeyE" && near) near.run(); if (e.code === "KeyC") openCloset(); if (e.code === "KeyT") tasksEl.classList.toggle("min"); });
+addEventListener("keydown", e => { keys[e.code] = true; if (busy) { if (e.code === "Escape") closePanel(); return; } if (e.code === "KeyE" && near) near.run(); if (e.code === "KeyT") tasksEl.classList.toggle("min"); });
 addEventListener("keyup", e => keys[e.code] = false);
 let drag = null;
 renderer.domElement.addEventListener("pointerdown", e => { if (coarse && e.clientX < innerWidth * 0.4) return; drag = { x: e.clientX, y: e.clientY }; });
@@ -837,9 +918,9 @@ const film = new ShaderPass({ uniforms: { tDiffuse: { value: null }, time: { val
   fragmentShader: `uniform sampler2D tDiffuse; uniform float time; varying vec2 vUv;
     float rnd(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main(){ vec2 d = vUv - 0.5; float r = dot(d, d);
-      vec3 c = vec3(texture2D(tDiffuse, vUv - d * 0.004 * r * 4.0).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + d * 0.004 * r * 4.0).b);
-      c *= mix(1.0, 0.55, smoothstep(0.08, 0.5, r));
-      c += (rnd(vUv * 900.0 + fract(time)) - 0.5) * 0.02;
+      vec3 c = vec3(texture2D(tDiffuse, vUv - d * 0.0015 * r * 4.0).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + d * 0.0015 * r * 4.0).b);
+      c *= mix(1.0, 0.74, smoothstep(0.12, 0.55, r));
+      c += (rnd(vUv * 900.0 + fract(time)) - 0.5) * 0.007;
       gl_FragColor = vec4(c, 1.0); }` });
 composer.addPass(film); composer.addPass(new OutputPass());
 const smaa = new SMAAPass(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio()); if (!coarse) composer.addPass(smaa); else smaa.enabled = false;
@@ -855,17 +936,18 @@ function watchFrames(dt) {
 }
 addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
 
-const solids = [{ c: new THREE.Vector2(grand.localToWorld(new THREE.Vector3(0, 0, -0.8)).x, grand.localToWorld(new THREE.Vector3(0, 0, -0.8)).z), r: 1.0 }, { c: new THREE.Vector2(guitar.position.x, guitar.position.z), r: 0.35 }, { c: new THREE.Vector2(sarangi.position.x, sarangi.position.z), r: 0.35 }, { c: new THREE.Vector2(0, -2.6), hx: 2.3, hz: 0.85 }, { c: new THREE.Vector2(couch.position.x, couch.position.z), r: 1.2 }, { c: new THREE.Vector2(closet.position.x, closet.position.z), r: 0.9 }];
-const camRay = new THREE.Raycaster(), camBlockers = [desk, couch, closet, monitor, wall, grand];
+const solids = [{ c: new THREE.Vector2(grand.localToWorld(new THREE.Vector3(0, 0, -0.8)).x, grand.localToWorld(new THREE.Vector3(0, 0, -0.8)).z), r: 1.0 }, { c: new THREE.Vector2(guitar.position.x, guitar.position.z), r: 0.35 }, { c: new THREE.Vector2(sarangi.position.x, sarangi.position.z), r: 0.35 }, { c: new THREE.Vector2(0, -2.6), hx: 2.3, hz: 0.85 }, { c: new THREE.Vector2(couch.position.x, couch.position.z), r: 1.2 }];
+const camRay = new THREE.Raycaster(), camBlockers = [desk, couch, monitor, wall, grand];
 const cubeRT = new THREE.WebGLCubeRenderTarget(coarse ? 128 : 256, { type: THREE.HalfFloatType }), cubeCam = new THREE.CubeCamera(0.1, 30, cubeRT); cubeCam.position.set(0, 1.6, 0); scene.add(cubeCam);
 function captureRoom() { const was = moh.visible; moh.visible = false; cubeCam.update(renderer, scene); moh.visible = was;
   const env = pmrem.fromCubemap(cubeRT.texture).texture; scene.environment = env; scene.environmentIntensity = 0.9; }
-setTimeout(captureRoom, 1800); setTimeout(captureRoom, 5000);
+
 const fillLight = new THREE.PointLight(0xffe6d6, 5, 7, 2); scene.add(fillLight); // (a soft light from the camera, so Moh is never lost in the dark)
-const clock = new THREE.Clock(); let shown = false, frameNo = 0;
+const clock = new THREE.Clock(); let shown = false, frameNo = 0, flyIn = 1; const lookAtT = new THREE.Vector3(0, 1.3, 2.5);
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
-  if (!shown && introDone && (glbFor(OUTFITS[outfit]) !== null || t > 45)) { shown = true; const ii = document.getElementById("intro"); ii.style.opacity = 0; setTimeout(() => ii.remove(), 700); const l = document.getElementById("load"); l.style.opacity = 0; setTimeout(() => l.remove(), 700); }
+  if (!introDone) return; // (the film plays alone: the game waits, loading quietly, so the film never stutters)
+  if (!shown && (glbFor(OUTFITS[outfit]) !== null || t > 45)) { shown = true; renderer.compile(scene, camera); captureRoom(); setTimeout(captureRoom, 2500); flyIn = 0; camera.position.set(moh.position.x + 2.2, 3.7, moh.position.z + 5.2); const ii = document.getElementById("intro"); ii.style.opacity = 0; setTimeout(() => ii.remove(), 900); const l = document.getElementById("load"); l.style.opacity = 0; setTimeout(() => l.remove(), 700); }
   // move
   let f = 0, s = 0;
   if (!busy && shown) { if (keys.KeyW || keys.ArrowUp) f += 1; if (keys.KeyS || keys.ArrowDown) f -= 1; if (keys.KeyA || keys.ArrowLeft) s -= 1; if (keys.KeyD || keys.ArrowRight) s += 1; f -= stick.y; s += stick.x; }
@@ -900,13 +982,16 @@ renderer.setAnimationLoop(() => {
     const hit = camRay.intersectObjects(camBlockers, true)[0];
     if (hit) want.copy(from).addScaledVector(to, Math.max(0.35, hit.distance - 0.25));
   }
-  camera.position.lerp(want, 1 - Math.exp(-dt * 8)); camera.lookAt(moh.position.x, 1.3, moh.position.z);
+  if (flyIn < 1) flyIn = Math.min(1, flyIn + dt / 2.6); // (entering: the camera glides down from the ceiling to behind Moh)
+  if (winView) { const n = win.position.clone().setY(0).normalize(); want.copy(win.position).addScaledVector(n, -1.35).setY(2.3); } // (at the window)
+  camera.position.lerp(want, 1 - Math.exp(-dt * (flyIn < 1 ? 0.8 + 7 * flyIn * flyIn : winView ? 2.5 : 8))); if (winView) { lookAtT.lerp(win.position, 1 - Math.exp(-dt * 3)); } else lookAtT.lerp(new THREE.Vector3(moh.position.x, 1.3, moh.position.z), 1 - Math.exp(-dt * 10)); camera.lookAt(lookAtT);
   fillLight.position.copy(camera.position).lerp(moh.position, 0.35).setY(camera.position.y + 0.4);
   // what is near
   near = null; let best = 9;
   for (const sp2 of spots) { const d = Math.hypot(moh.position.x - sp2.at.x, moh.position.z - sp2.at.z); if (d < sp2.r && d < best) { best = d; near = sp2; } }
   if (near && !busy) { promptEl.style.display = "block"; promptEl.innerHTML = `<kbd>${coarse ? "tap" : "E"}</kbd>${near.label}`; } else promptEl.style.display = "none";
   // things that move
+  crackle(t);
   if (fruit.visible) fruit.rotation.y = -0.5 + Math.sin(t * 0.6) * 0.08;
   holo.rotation.z = -t * 0.9; holo.position.y = 1.75 + Math.sin(t * 1.4) * 0.05; holo.lookAt(camera.position);
   gold.material.emissiveIntensity = 1.05 + Math.sin(t * 0.8) * 0.1;
