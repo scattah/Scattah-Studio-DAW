@@ -207,8 +207,9 @@ keyboard.add(new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.04, 0.3), blackMat));
 for (let i = 0; i < 21; i++) { const k = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.02, 0.2), keysMat); k.position.set(-0.56 + i * 0.056, 0.03, 0.04); keyboard.add(k); if (![2, 6, 9, 13, 16, 20].includes(i % 21) && i < 20) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.12), blackMat); b.position.set(-0.53 + i * 0.056, 0.045, 0); keyboard.add(b); } }
 const PAD_COLS = [0x19e6ff, 0xff2bd6, 0xffe11a, 0xff8a1a, 0x2bff6a], padMeshes = [];
 for (const x of [-1.5, 1.5]) { const pad = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.04, 0.36, 3, 0.012), new THREE.MeshStandardMaterial({ color: 0x141418, roughness: 0.45, metalness: 0.4 })); pad.position.set(x, 0.98, -2.35); pad.castShadow = true; scene.add(pad);
-  if (x > 0) for (let i = 0; i < 16; i++) { const m = new THREE.Mesh(new RoundedBoxGeometry(0.075, 0.016, 0.065, 2, 0.008), new THREE.MeshStandardMaterial({ color: 0x2a2b30, emissive: 0x000000, roughness: 0.6 }));
-    m.position.set(x - 0.135 + (i % 4) * 0.09, 1.005, -2.35 - 0.12 + Math.floor(i / 4) * 0.08); scene.add(m); padMeshes.push(m); }
+  if (x > 0) for (let i = 0; i < 16; i++) { const m = new THREE.Mesh(new RoundedBoxGeometry(0.075, 0.016, 0.065, 2, 0.008), new THREE.MeshStandardMaterial({ color: 0x1c1d22, emissive: 0x000000, roughness: 0.6 }));
+    m.position.set(x - 0.135 + (i % 4) * 0.09, 1.005, -2.35 - 0.12 + Math.floor(i / 4) * 0.08); scene.add(m); padMeshes.push(m);
+    const gl = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.06), new THREE.MeshBasicMaterial({ color: PAD_COLS[(i * 3 + Math.floor(i / 4)) % 5], toneMapped: false, transparent: true, opacity: 0, depthWrite: false })); gl.rotation.x = -Math.PI / 2; gl.position.y = 0.0085; m.add(gl); m.userData.glow = gl; }
   else for (let i = 0; i < 8; i++) { const k = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.02, 16), new THREE.MeshStandardMaterial({ color: 0x2a2b30, metalness: 0.6, roughness: 0.3 })); k.position.set(x - 0.15 + (i % 4) * 0.1, 1.01, -2.42 + Math.floor(i / 4) * 0.1); scene.add(k);
     const f = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.012, 0.12), new THREE.MeshBasicMaterial({ color: PAD_COLS[i % 5], toneMapped: false })); f.position.set(x - 0.15 + (i % 4) * 0.1, 1.003, -2.24); scene.add(f); }
   const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.7), new THREE.MeshStandardMaterial({ color: 0xbfc2c8, metalness: 0.9, roughness: 0.25 })); arm.position.set(x * 0.8, 1.35, -2.75); arm.rotation.z = x > 0 ? -0.9 : 0.9; scene.add(arm);
@@ -237,7 +238,7 @@ const sps = new THREE.Group(); scene.add(sps);
   for (const [x, y] of [[0.105, 0.022], [0.125, 0.004], [0.105, -0.014], [0.085, 0.004]]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.004, 14), new THREE.MeshStandardMaterial({ color: 0x24242a, roughness: 0.4 })); b.rotation.x = Math.PI / 2; b.position.set(x, y, 0.0135); sps.add(b); }
   for (const [x, y] of [[-0.13, 0.025], [-0.11, 0.025], [-0.12, 0.035], [-0.12, 0.015]]) { const d = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.007, 0.003), new THREE.MeshStandardMaterial({ color: 0x24242a })); d.position.set(x, y, 0.0135); sps.add(d); }
   const glow = new THREE.PointLight(0x3aff4a, 0.5, 0.6, 2); glow.position.set(-0.115, -0.018, 0.08); sps.add(glow);
-  couch.updateMatrixWorld(); sps.position.copy(couch.localToWorld(new THREE.Vector3(-0.6, 0.505, 0.1))); sps.rotation.set(-Math.PI / 2 + 0.1, 0, couch.rotation.y + 0.5); }
+  couch.updateMatrixWorld(); sps.position.copy(couch.localToWorld(new THREE.Vector3(-1.72, 0.7, 0.05))); sps.rotation.set(-Math.PI / 2 + 0.05, 0, couch.rotation.y + Math.PI / 2); } // (on the armrest, out of the cats' way)
 // the floor lamp by the couch
 { const brass = new THREE.MeshStandardMaterial({ color: 0xc8a050, metalness: 0.9, roughness: 0.3 });
   const lamp = new THREE.Group(); lamp.position.set(3.4, 0, -3.6); scene.add(lamp);
@@ -261,7 +262,7 @@ const vizCanvas = document.createElement("canvas"); vizCanvas.width = 768; vizCa
 const vizTex = new THREE.CanvasTexture(vizCanvas); vizTex.colorSpace = THREE.SRGBColorSpace;
 const wallScreen = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 0.9), new THREE.MeshBasicMaterial({ map: vizTex, toneMapped: false }));
 { const a = -Math.PI / 2 - 0.62; wallScreen.position.set(Math.cos(a) * (R - 0.15), 2.5, Math.sin(a) * (R - 0.15)); wallScreen.lookAt(0, 2.5, 0); scene.add(wallScreen); }
-const crate = new THREE.Group(); crate.position.set(-3.6, 0, -4.2); crate.rotation.y = 0.5; scene.add(crate);
+const crate = new THREE.Group(); crate.position.set(-3.6, 0, -4.2); crate.rotation.y = 0.5; crate.visible = false; // (no reels in the game)
 { const box = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.45, 0.45), new THREE.MeshStandardMaterial({ color: 0x3a2314, roughness: 0.8 })); box.position.y = 0.225; crate.add(box);
   const cols = [0xff2d55, 0x1f8fff, 0xffb02e, 0x7a5cff, 0x36e39a];
   cols.forEach((c, i) => { const r = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.4, 0.4), new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 })); r.position.set(-0.24 + i * 0.12, 0.5, 0); r.rotation.z = 0.12; crate.add(r); }); }
@@ -349,7 +350,7 @@ function eatMango() {
   if (bites >= 3) { say("Sk@H", "It's growing back. Give it a second."); return; }
   bites++; crunch(); const b = fruit.userData.body, k = 1 - bites * 0.28; b.scale.set(k, k * 0.92 + 0.08, 0.82 * k);
   if (bites === 1) complete("mango");
-  if (bites === 3) { fruit.visible = false; say("🥭 Finished the mango", "Sk@H: You could've saved me a bite."); setTimeout(() => { bites = 0; fruit.userData.body.scale.set(1, 1, 0.82); fruit.visible = true; }, 9000); }
+  if (bites === 3) { fruit.visible = false; say("Finished the fruit", "Sk@H: You could've saved me a bite."); setTimeout(() => { bites = 0; fruit.userData.body.scale.set(1, 1, 0.82); fruit.visible = true; }, 9000); }
   else say("🥭 Bite " + bites + " of 3", bites === 1 ? "Sampled that crunch. Tastes like a hit." : "One more bite.");
 }
 
@@ -413,6 +414,59 @@ function playSarangi() { [[62, 0.9], [64, 0.45], [65, 0.45], [67, 1.2], [65, 0.5
     const plq = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.06), brassM); plq.position.set(0, -0.26, 0.023); g.add(plq); } }
 { const panelM = new THREE.MeshStandardMaterial({ color: 0x1a0a10, roughness: 1 }); for (let i = 0; i < 4; i++) { const a = -1.2 - i * 0.24; const p = new THREE.Mesh(new RoundedBoxGeometry(0.55, 1.1, 0.08, 3, 0.03), panelM); p.position.set(Math.cos(a) * (R - 0.08), 1.9, Math.sin(a) * (R - 0.08)); p.lookAt(0, 1.9, 0); scene.add(p); } }
 
+
+// ---- the cats on the couch, Leila and Lola, made from their photos. They breathe and blink, turn to watch Moh,
+// meow when he comes over, and purr and lean into his hand when he sits down and pets them. Leila's eyes glow.
+let purrNode = null;
+function meow(pitch = 1) { const c = ac(); if (!c) return; const t = c.currentTime, len = 0.55 + Math.random() * 0.25, o = c.createOscillator(), g = c.createGain(), f1 = c.createBiquadFilter(), f2 = c.createBiquadFilter(), mix = c.createGain();
+  o.type = "sawtooth"; const p0 = 520 * pitch; o.frequency.setValueAtTime(p0, t); o.frequency.linearRampToValueAtTime(p0 * 1.55, t + len * 0.35); o.frequency.exponentialRampToValueAtTime(p0 * 0.8, t + len);
+  f1.type = "bandpass"; f1.Q.value = 6; f1.frequency.setValueAtTime(700, t); f1.frequency.linearRampToValueAtTime(1500, t + len * 0.4); f1.frequency.linearRampToValueAtTime(900, t + len); // (the "m-e-o-w" vowel moving)
+  f2.type = "bandpass"; f2.Q.value = 8; f2.frequency.setValueAtTime(2400, t); f2.frequency.linearRampToValueAtTime(3100, t + len * 0.4);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.32, t + 0.06); g.gain.setValueAtTime(0.3, t + len * 0.6); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  o.connect(f1).connect(mix); o.connect(f2).connect(mix); mix.connect(g).connect(c.destination); o.start(t); o.stop(t + len + 0.05); }
+function purr(on) { const c = ac(); if (!c) return; if (on && !purrNode) { const len = 2, buf = c.createBuffer(1, c.sampleRate * len, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) { const t = i / c.sampleRate; d[i] = (Math.random() * 2 - 1) * (0.5 + 0.5 * Math.sin(t * 2 * Math.PI * 26)) * (0.6 + 0.4 * Math.sin(t * Math.PI * 2 * 0.5)); }
+    const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); src.buffer = buf; src.loop = true; f.type = "lowpass"; f.frequency.value = 240; g.gain.value = 0; g.gain.linearRampToValueAtTime(0.5, c.currentTime + 0.8); src.connect(f).connect(g).connect(c.destination); src.start(); purrNode = { src, g }; }
+  if (!on && purrNode) { const p = purrNode; purrNode = null; p.g.gain.linearRampToValueAtTime(0, c.currentTime + 0.8); setTimeout(() => p.src.stop(), 900); } }
+const cats = [];
+function makeCat(o) {
+  const cat = { ...o, g: new THREE.Group(), eyes: [], purring: 0, lastMeow: -99, near: false }; scene.add(cat.g); cats.push(cat);
+  couch.updateMatrixWorld(); cat.g.position.copy(couch.localToWorld(new THREE.Vector3(o.x, 0.49, 0.06))); cat.home = couch.rotation.y + o.turn; cat.g.rotation.y = cat.home;
+  cat.seatAt = couch.localToWorld(new THREE.Vector3(o.seat, 0, 0.38));
+  new GLTFLoader().load(o.glb, g => {
+    const m = g.scene; m.traverse(x => { if (x.isMesh) { x.castShadow = true; x.receiveShadow = true; } });
+    const b = new THREE.Box3().setFromObject(m), size = b.getSize(new THREE.Vector3()), k = o.size / Math.max(size.x, size.z); m.scale.setScalar(k);
+    const b2 = new THREE.Box3().setFromObject(m), c = b2.getCenter(new THREE.Vector3()); m.position.set(-c.x, -b2.min.y, -c.z); cat.g.add(m); cat.body = m; cat.sy = m.scale.y; cat.g.updateMatrixWorld(true);
+    if (!o.glow) return;
+    // her eyes: found on her face (just above the nose, the front-most point), then lit from inside
+    const ray = new THREE.Raycaster(), hits = [], lb = new THREE.Box3().setFromObject(m).applyMatrix4(cat.g.matrixWorld.clone().invert()); let front = null;
+    for (let y = lb.min.y + (lb.max.y - lb.min.y) * 0.45; y < lb.max.y; y += 0.004) for (let x = -0.08; x <= 0.08; x += 0.004) {
+      const from = cat.g.localToWorld(new THREE.Vector3(x, y, lb.max.z + 0.5)), dir = cat.g.localToWorld(new THREE.Vector3(x, y, lb.max.z - 1)).sub(from).normalize(); ray.set(from, dir);
+      const h = ray.intersectObject(m, true)[0]; if (h) { const lp = cat.g.worldToLocal(h.point.clone()); if (!front || lp.z > front.z) front = lp; hits.push(lp); } }
+    if (!front) return; const eyeY = front.y + 0.028;
+    for (const sx of [-1, 1]) { let best = null; for (const p of hits) if (Math.abs(p.y - eyeY) < 0.01 && Math.abs(Math.abs(p.x - front.x) - 0.024) < 0.01 && Math.sign(p.x - front.x) === sx && (!best || p.z > best.z)) best = p;
+      const at = best || new THREE.Vector3(front.x + sx * 0.024, eyeY, front.z - 0.03);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 16, 12), new THREE.MeshBasicMaterial({ color: 0xc6ff3c, toneMapped: false })); eye.position.copy(at).add(new THREE.Vector3(0, 0, -0.002)); eye.scale.set(1, 0.8, 0.5); cat.g.add(eye); cat.eyes.push(eye); }
+    cat.glowL = new THREE.PointLight(0xb8ff40, 0.35, 0.8, 2); cat.glowL.position.set(front.x, eyeY, front.z + 0.05); cat.g.add(cat.glowL);
+  }, undefined, () => {});
+  return cat;
+}
+makeCat({ name: "Leila", glb: "room/moh/leila.glb", x: 0.95, seat: 0.28, turn: -0.35, size: 0.46, glow: true, pitch: 1.12, task: "leila", line: "Purrrr. Leila's leaning into your hand." });
+makeCat({ name: "Lola", glb: "room/moh/lola.glb", x: -0.95, seat: -0.3, turn: 0.35, size: 0.5, glow: false, pitch: 0.92, task: "lola", line: "Lola rolls over for belly rubs. Purrrr." });
+function catsFrame(t, dt) {
+  for (const cat of cats) { if (!cat.body) continue;
+    const dist = Math.hypot(moh.position.x - cat.g.position.x, moh.position.z - cat.g.position.z), near = dist < 2.3;
+    if (near && !cat.near && t - cat.lastMeow > 6) { cat.lastMeow = t; setTimeout(() => meow(cat.pitch), 200 + Math.random() * 500); } // (she greets you)
+    if (cat.purring && t - cat.lastMeow > 5 + Math.random() * 6) { cat.lastMeow = t; meow(cat.pitch * 1.08); } // (and chats back while you pet her)
+    cat.near = near;
+    const br = 1 + Math.sin(t * (cat.purring ? 3.2 : 1.7) + cat.x) * (cat.purring ? 0.018 : 0.012); cat.body.scale.y = cat.sy * br;
+    const blink = ((t + cat.x) % 4.3) < 0.13 || ((t + 1.7 + cat.x) % 7.1) < 0.12;
+    for (const e of cat.eyes) { e.scale.y = blink ? 0.08 : (cat.purring ? 0.45 : 0.8); e.material.color.setHex(cat.purring ? 0xe6ff7a : 0xc6ff3c); }
+    if (cat.glowL) cat.glowL.intensity = (cat.purring ? 0.9 : 0.35) * (blink ? 0.1 : 1) * (0.85 + 0.15 * Math.sin(t * 2.2));
+    const toMoh = Math.atan2(moh.position.x - cat.g.position.x, moh.position.z - cat.g.position.z);
+    let d = (near ? toMoh : cat.home) - cat.g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); cat.g.rotation.y += Math.max(-1, Math.min(1, d)) * 0.35 * (1 - Math.exp(-dt * 2));
+    cat.body.rotation.z = cat.purring ? Math.sin(t * 1.4) * 0.07 : 0; cat.body.rotation.x = cat.purring ? -0.05 + Math.sin(t * 0.9) * 0.03 : 0; }
+}
 // ---- the poster wall: Moh's nine framed posters, from his own wall at home
 { const frameM = new THREE.MeshPhysicalMaterial({ color: 0x0a0a0b, roughness: 0.3, metalness: 0.4, clearcoat: 0.6 }), glassM = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, transparent: true, opacity: 0.025, clearcoat: 1 });
   const A0 = 2.13, W = 0.52, Hh = 0.7, gapA = 0.082;
@@ -451,10 +505,14 @@ function drawCity(t) {
   cityTex.needsUpdate = true; return col;
 }
 const winA = -0.5, win = new THREE.Group(); win.position.set(Math.cos(winA) * (R - 0.34), 2.35, Math.sin(winA) * (R - 0.34)); win.lookAt(0, 2.35, 0); scene.add(win);
-{ const view = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 2.27), new THREE.MeshBasicMaterial({ map: cityTex, toneMapped: false })); view.position.z = -0.04; win.add(view);
+{ const viewMat = new THREE.MeshBasicMaterial({ map: cityTex, toneMapped: false });
+  viewMat.onBeforeCompile = sh => { // the view is far away: look at it from the side and you see more of the street beyond the frame
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vDir;").replace("#include <project_vertex>", "#include <project_vertex>\nvDir = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz - position;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vDir;").replace("#include <map_fragment>", "vec3 d = normalize(vDir); vec2 uvp = 0.5 + (vMapUv - 0.5) * 0.8 - d.xy / max(d.z, 0.25) * vec2(0.19, 0.16); uvp = clamp(uvp, 0.002, 0.998); vec4 sampledDiffuseColor = texture2D(map, uvp); diffuseColor *= sampledDiffuseColor;"); };
+  const view = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 2.27), viewMat); view.position.z = -0.04; win.add(view);
   const reveal = new THREE.MeshStandardMaterial({ color: 0x0a0809, roughness: 0.8 }); // the wall's depth around the window
   for (const [w, h, x2, y2] of [[2.2, 0.16, 0, 1.3], [2.2, 0.16, 0, -1.3], [0.16, 2.76, -1.1, 0], [0.16, 2.76, 1.1, 0]]) { const rv = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.62), reveal); rv.position.set(x2, y2, -0.3); win.add(rv); }
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 2.27), new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.03, metalness: 0, transmission: 0, transparent: true, opacity: 0.08, clearcoat: 1 })); glass.position.z = 0.01; win.add(glass);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 2.27), new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, metalness: 0.1, transparent: true, opacity: 0.1, clearcoat: 1, envMapIntensity: 1.4 })); glass.position.z = 0.01; win.add(glass);
   const fm = new THREE.MeshStandardMaterial({ color: 0x0b0b0d, metalness: 0.7, roughness: 0.35 });
   for (const [w, h, x2, y2] of [[2.06, 0.08, 0, 1.175], [2.06, 0.08, 0, -1.175], [0.08, 2.43, -0.99, 0], [0.08, 2.43, 0.99, 0]]) { const f = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.1), fm); f.position.set(x2, y2, 0); win.add(f); }
   const sill = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.05, 0.3), ebony); sill.position.set(0, -1.23, 0.1); win.add(sill); }
@@ -472,8 +530,11 @@ const TASKS = [ // five easy ones, all around the studio
   { id: "piano", label: "Play the grand piano" },
   { id: "guitar", label: "Strum the black acoustic guitar" },
   { id: "sarangi", label: "Play the sarangi" },
-  { id: "mango", label: "Take a bite of the Scattah mango" },
+  { id: "mango", label: "Take a bite of the fruit" },
   { id: "daw", label: "Open the DAW on the laptop" },
+  { id: "leila", label: "Sit on the couch and pet Leila" },
+  { id: "lola", label: "Sit on the couch and pet Lola" },
+  { id: "pads", label: "Play a beat on the MIDI pads" },
 ];
 let done = {}; try { done = JSON.parse(localStorage.getItem("room-tasks2") || "{}") || {}; } catch (e) {}
 const samplesIn = () => false; // (the song maker comes later)
@@ -761,7 +822,7 @@ function glbFor(o) {
     const holder = new THREE.Group(); holder.add(m); holder.visible = false; try { putHead(m); } catch (e) { console.warn(e); } if (o.headphones) try { putHeadphones(m); } catch (e) {} moh.add(holder);
     const own = {}; for (const a of g.animations) { const n = a.name.toLowerCase(); if (/run|jog|sprint/.test(n)) own.run = inPlace(a); else if (/walk/.test(n)) own.walk = inPlace(a); else if (/idle|stand|breath/.test(n)) own.idle = a; }
     const base = o.glb.replace(/\.glb$/, ""); // its other clips, rigged on the same body: <name>-idle.glb, <name>-walk.glb, <name>-run.glb
-    for (const kind of ["idle", "walk", "run"]) if (!own[kind]) { const r = await clipsFrom(`${base}-${kind}.glb`); if (r && r.clip) own[kind] = kind === "idle" ? retarget(r.clip, r.rest, rest) : inPlace(retarget(r.clip, r.rest, rest)); }
+    for (const kind of ["idle", "walk", "run", "sit"]) if (!own[kind]) { const r = await clipsFrom(`${base}-${kind}.glb`); if (r && r.clip) own[kind] = kind === "idle" ? retarget(r.clip, r.rest, rest) : inPlace(retarget(r.clip, r.rest, rest)); }
     if (!own.idle && shared.idle) own.idle = retarget(shared.idle.clip, shared.idle.rest, rest);
     glbs[o.glb] = { holder, mixer: new THREE.AnimationMixer(m), own, acts: {}, rest };
   }, undefined, () => { glbs[o.glb] = false; });
@@ -788,7 +849,16 @@ function realFrame(dt, sp) { // true when this outfit's 3D model is in and shown
   for (const k in glbs) if (glbs[k] && glbs[k] !== r) glbs[k].holder.visible = false;
   if (!r) return false;
   r.holder.visible = true;
-  const i = actOf(r, "idle"), w = actOf(r, "walk"), ru = actOf(r, "run") || w, wk = w || ru;
+  const i = actOf(r, "idle"), w = actOf(r, "walk"), ru = actOf(r, "run") || w, wk = w || ru, st = actOf(r, "sit");
+  if (st) st.setEffectiveWeight(0);
+  if (petting && st) { petT += dt; for (const a of [i, w, ru]) if (a) a.setEffectiveWeight(0); st.setEffectiveWeight(1); st.timeScale = 1; r.mixer.update(dt);
+    if (!r.arm) { r.arm = {}; } { const sd = petCatNow && petCatNow.x < 0 ? "Left" : "Right"; if (r.arm.sd !== sd) { r.arm = { sd }; r.holder.traverse(x => { if (x.isBone && x.name === sd + "Arm") r.arm.up = x; if (x.isBone && x.name === sd + "ForeArm") r.arm.fore = x; if (x.isBone && x.name === sd + "Hand") r.arm.hand = x; }); } }
+    const k = Math.min(1, petT / 1.2), s2 = Math.sin(petT * 3.1) * k; // (reaching over to her, then long slow strokes along her back)
+    const side = petCatNow && petCatNow.x < 0 ? -1 : 1; // (the hand on her side)
+    if (r.arm.up) { r.arm.up.rotateZ(-0.55 * k * side); r.arm.up.rotateX(-0.35 * k + s2 * 0.12); }
+    if (r.arm.fore) r.arm.fore.rotateX(-0.5 * k + s2 * 0.25);
+    if (r.arm.hand) r.arm.hand.rotateX(0.2 * k);
+    return true; }
   const mv = Math.min(1, sp / 1.2), fast = ru && wk && ru !== wk ? Math.min(1, Math.max(0, (sp - 1.8) / 1.6)) : 0;
   if (i) i.setEffectiveWeight(1 - mv);
   if (wk) { wk.setEffectiveWeight(mv * (1 - fast)); wk.timeScale = Math.max(0.5, sp / 1.45); }
@@ -806,17 +876,43 @@ const vizAt = wallScreen.position.clone().multiplyScalar(0.78).setY(0);
 const keys = {}, spots = [
   { at: new THREE.Vector3(0, 0, -1.55), r: 0.6, label: "Use the website on the monitor", run: () => open("Scattah Studio · the website", "index.html", false, true) },
   { at: new THREE.Vector3(-1.3, 0, -1.6), r: 0.8, label: "Open the DAW on the laptop: it shows you round", run: () => { open("Scattah Studio · the DAW on the laptop", "studio.html#tour"); complete("daw"); } },
-  { at: couch.position.clone(), r: 2.0, label: "Sit down and play the SPS", run: () => openSPS() },
+  { at: couch.localToWorld(new THREE.Vector3(-1.75, 0, 0.75)).setY(0), r: 0.7, label: "Play the SPS", run: () => openSPS() },
+  { at: couch.localToWorld(new THREE.Vector3(0.75, 0, 0.95)).setY(0), r: 0.8, label: "Sit down and pet Leila", run: () => petCat(cats[0]) },
+  { at: couch.localToWorld(new THREE.Vector3(-0.75, 0, 0.95)).setY(0), r: 0.8, label: "Sit down and pet Lola", run: () => petCat(cats[1]) },
+  { at: new THREE.Vector3(1.5, 0, -1.7), r: 0.5, label: "Play the MIDI pad", run: () => playPads(true) },
   { at: door.position.clone(), r: 1.6, label: "Back to the website", run: () => toSite() },
-  { at: crate.position.clone(), r: 1.5, label: "Pull out a reel", run: () => open("Reels", "index.html#new") },
   { at: vizAt, r: 1.6, label: "Vibe to the live visuals", run: () => say("Live visuals", "Electric blue heat, the green wave riding the beat.") },
-  { at: new THREE.Vector3(0.75, 0, -1.55), r: 0.5, label: "Eat the Scattah mango", run: () => eatMango() },
+  { at: new THREE.Vector3(0.75, 0, -1.55), r: 0.5, label: "Eat the fruit", run: () => eatMango() },
   { at: grand.localToWorld(new THREE.Vector3(0, 0, 0.95)).setY(0), r: 1.1, label: "Play the piano", run: () => { playPiano(); say("🎹 Sampled: the grand piano", "Cmaj7, Am7, Fmaj7, G7"); complete("piano"); } },
   { at: guitar.position.clone(), r: 1.2, label: "Strum the guitar", run: () => { playGuitar(); say("🎸 Sampled: the black acoustic", "E minor, A, G, D"); complete("guitar"); } },
   { at: sarangi.position.clone().setY(0), r: 1.2, label: "Play the sarangi", run: () => { playSarangi(); say("Sampled: the sarangi", "A slow raag line, bowed and singing"); complete("sarangi"); } },
   { at: win.position.clone().multiplyScalar(0.8).setY(0), r: 1.5, label: "Look out the window", run: () => lookOut(true) },
 ];
+// ---- sitting down with Leila: Moh sits beside her and strokes her back; she purrs. E or any key stands him back up.
+let petting = 0, petT = 0, petCatNow = null;
+function petCat(cat) { if (petting) return; petting = 1; petT = 0; petCatNow = cat; busy = true; document.getElementById("tasks").style.display = "none"; moh.position.copy(cat.seatAt); moh.rotation.y = couch.rotation.y; vel.set(0, 0, 0); cat.purring = 1; purr(true); setTimeout(() => meow(cat.pitch * 1.1), 400); say(cat.name, cat.line + " (any key to stand up)"); complete(cat.task); }
+function standUp() { if (!petting) return; petting = 0; busy = false; document.getElementById("tasks").style.display = ""; if (petCatNow) petCatNow.purring = 0; purr(false); moh.position.copy(couch.localToWorld(new THREE.Vector3(petCatNow ? petCatNow.seat : 0, 0, 1.05)).setY(0)); petCatNow = null; }
+addEventListener("keydown", e => { if (petting && petT > 1.2) { e.stopImmediatePropagation(); standUp(); } }, true);
 // ---- looking out the window: the camera goes up to the glass; E or Esc steps back
+// ---- the MIDI pad: walk up, press E, and play it (keys 1-4, Q-R, A-F, Z-V or click). Each pad flashes cyan, magenta, yellow, orange or green.
+let padView = false, padHits = 0; const padLit = new Array(16).fill(0), PAD_KEYS = ["Digit1","Digit2","Digit3","Digit4","KeyQ","KeyW","KeyE","KeyR","KeyA","KeyS","KeyD","KeyF","KeyZ","KeyX","KeyC","KeyV"];
+function padSound(i) { const c = ac(); if (!c) return; const t = c.currentTime, out = c.createGain(); out.gain.value = 0.55; out.connect(c.destination);
+  const noise = (len, type, f, q, vol) => { const b = c.createBuffer(1, c.sampleRate * len, c.sampleRate), d = b.getChannelData(0); for (let k = 0; k < d.length; k++) d[k] = Math.random() * 2 - 1;
+    const src = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); src.buffer = b; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); src.connect(fl).connect(g).connect(out); src.start(t); };
+  const tone = (f0, f1, len, type, vol) => { const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len * 0.6); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.connect(g).connect(out); o.start(t); o.stop(t + len + 0.02); };
+  const row = 3 - Math.floor(i / 4), col = i % 4; // (the front row is the drums)
+  if (row === 0) [() => tone(150, 42, 0.5, "sine", 1.2), () => { noise(0.2, "highpass", 1400, 0.7, 0.7); tone(220, 160, 0.12, "triangle", 0.5); }, () => { for (let k = 0; k < 3; k++) setTimeout(() => noise(0.09, "bandpass", 1500, 1.2, 0.8), k * 12); noise(0.25, "bandpass", 1300, 1, 0.5); }, () => noise(0.05, "highpass", 8000, 0.7, 0.45)][col]();
+  else if (row === 1) [() => noise(0.35, "highpass", 7000, 0.7, 0.35), () => tone(220, 110, 0.35, "sine", 0.8), () => tone(160, 80, 0.4, "sine", 0.8), () => tone(900, 880, 0.08, "square", 0.25)][col]();
+  else { const scale = [0, 3, 5, 7, 10, 12, 15, 17], n = scale[(row - 2) * 4 + col], f = (row === 2 ? 55 : 220) * Math.pow(2, n / 12);
+    if (row === 2) tone(f, f * 0.98, 0.6, "sawtooth", 0.35); else { tone(f, f, 0.5, "triangle", 0.35); tone(f * 2, f * 2, 0.3, "sine", 0.12); } } }
+function hitPad(i) { padSound(i); padLit[i] = 1; const m = padMeshes[i]; m.position.y = 1.0;
+  if (++padHits === 8) { complete("pads"); say("That's a beat", "Sk@H: Okay, producer. Keep going or press Esc."); } }
+function padsFrame(dt) { for (let i = 0; i < 16; i++) if (padLit[i] > 0) { padLit[i] = Math.max(0, padLit[i] - dt * 2.2); const m = padMeshes[i]; m.userData.glow.material.opacity = Math.min(1, padLit[i] * 1.6); m.position.y = 1.005 - padLit[i] * 0.004; } }
+function playPads(on) { padView = on; busy = on; moh.visible = !on; padHits = on ? 0 : padHits; document.getElementById("tasks").style.display = on ? "none" : ""; if (on) say("MIDI pad", "Play with 1-4 · Q-R · A-F · Z-V, or click the pads. Esc to stop."); }
+addEventListener("keydown", e => { if (!padView) return; if (e.code === "Escape") { e.stopImmediatePropagation(); playPads(false); return; }
+  const i = PAD_KEYS.indexOf(e.code); if (i >= 0) { e.stopImmediatePropagation(); e.preventDefault(); if (!e.repeat) hitPad(i); } }, true);
+addEventListener("pointerdown", e => { if (!padView) return; const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
+  const h = r.intersectObjects(padMeshes)[0]; if (h) { e.stopImmediatePropagation(); hitPad(padMeshes.indexOf(h.object)); } }, true);
 let winView = false;
 function lookOut(on) { winView = on; busy = on; document.getElementById("tasks").style.display = on ? "none" : ""; if (on) say("Toronto, live", "The Sharp Centre and the CN Tower. Press E to step back."); }
 addEventListener("keydown", e => { if (winView && (e.code === "KeyE" || e.code === "Escape")) { e.stopImmediatePropagation(); lookOut(false); } }, true);
@@ -839,7 +935,7 @@ function complete(id) {
 tasksEl.onclick = () => tasksEl.classList.toggle("min"); drawTasks();
 let yaw = Math.PI, pitch = 0.18, vel = new THREE.Vector3(), walkT = 0, near = null, busy = false;
 const promptEl = document.getElementById("prompt");
-window.__room = { moh, city: cityCanvas, fruit, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } }; // (for testing)
+window.__room = { moh, city: cityCanvas, fruit, couch, cats, camera, get lookAtT() { return lookAtT; }, playPads, hitPad, petCat: c => petCat(c), standUp: () => standUp(), set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } }; // (for testing)
 addEventListener("keydown", e => { keys[e.code] = true; if (busy) { if (e.code === "Escape") closePanel(); return; } if (e.code === "KeyE" && near) near.run(); if (e.code === "KeyT") tasksEl.classList.toggle("min"); });
 addEventListener("keyup", e => keys[e.code] = false);
 let drag = null;
@@ -956,7 +1052,7 @@ renderer.setAnimationLoop(() => {
   if (moving) { const l = Math.min(1, dir.length()); dir.normalize(); vel.lerp(dir.multiplyScalar(speed * (coarse ? l : 1)), 1 - Math.exp(-dt * 9)); } else vel.multiplyScalar(Math.exp(-dt * 10));
   const next = moh.position.clone().addScaledVector(vel, dt);
   const rr = Math.hypot(next.x, next.z); if (rr > R - 0.5) next.multiplyScalar((R - 0.5) / rr);
-  for (const o of solids) { const dx = next.x - o.c.x, dz = next.z - o.c.y;
+  if (!petting) for (const o of solids) { const dx = next.x - o.c.x, dz = next.z - o.c.y;
     if (o.r) { const d = Math.hypot(dx, dz); if (d < o.r) { next.x = o.c.x + dx / d * o.r; next.z = o.c.y + dz / d * o.r; } }
     else if (Math.abs(dx) < o.hx && Math.abs(dz) < o.hz) { if (o.hx - Math.abs(dx) < o.hz - Math.abs(dz)) next.x = o.c.x + Math.sign(dx) * o.hx; else next.z = o.c.y + Math.sign(dz) * o.hz; } }
   moh.position.copy(next);
@@ -983,15 +1079,17 @@ renderer.setAnimationLoop(() => {
     if (hit) want.copy(from).addScaledVector(to, Math.max(0.35, hit.distance - 0.25));
   }
   if (flyIn < 1) flyIn = Math.min(1, flyIn + dt / 2.6); // (entering: the camera glides down from the ceiling to behind Moh)
+  if (padView) want.set(1.5, 1.55, -1.85); // (over the pads)
   if (winView) { const n = win.position.clone().setY(0).normalize(); want.copy(win.position).addScaledVector(n, -1.35).setY(2.3); } // (at the window)
-  camera.position.lerp(want, 1 - Math.exp(-dt * (flyIn < 1 ? 0.8 + 7 * flyIn * flyIn : winView ? 2.5 : 8))); if (winView) { lookAtT.lerp(win.position, 1 - Math.exp(-dt * 3)); } else lookAtT.lerp(new THREE.Vector3(moh.position.x, 1.3, moh.position.z), 1 - Math.exp(-dt * 10)); camera.lookAt(lookAtT);
+  if (petting) want.copy(couch.localToWorld(new THREE.Vector3((petCatNow && petCatNow.x < 0 ? -1 : 1) * 1.2, 1.75, 3.1))); // (a warm three-quarter view of the two of them on the couch)
+  camera.position.lerp(want, 1 - Math.exp(-dt * (flyIn < 1 ? 0.8 + 7 * flyIn * flyIn : winView || padView ? 2.5 : 8))); if (winView) { lookAtT.lerp(win.position, 1 - Math.exp(-dt * 3)); } else if (padView) { lookAtT.lerp(new THREE.Vector3(1.5, 1.0, -2.35), 1 - Math.exp(-dt * 4)); } else if (petting) { lookAtT.lerp(couch.localToWorld(new THREE.Vector3(petCatNow ? (petCatNow.x + petCatNow.seat) / 2 : 0, 0.75, 0.2)), 1 - Math.exp(-dt * 3)); } else lookAtT.lerp(new THREE.Vector3(moh.position.x, 1.3, moh.position.z), 1 - Math.exp(-dt * 10)); camera.lookAt(lookAtT);
   fillLight.position.copy(camera.position).lerp(moh.position, 0.35).setY(camera.position.y + 0.4);
   // what is near
   near = null; let best = 9;
   for (const sp2 of spots) { const d = Math.hypot(moh.position.x - sp2.at.x, moh.position.z - sp2.at.z); if (d < sp2.r && d < best) { best = d; near = sp2; } }
   if (near && !busy) { promptEl.style.display = "block"; promptEl.innerHTML = `<kbd>${coarse ? "tap" : "E"}</kbd>${near.label}`; } else promptEl.style.display = "none";
   // things that move
-  crackle(t);
+  crackle(t); catsFrame(t, dt); padsFrame(dt);
   if (fruit.visible) fruit.rotation.y = -0.5 + Math.sin(t * 0.6) * 0.08;
   holo.rotation.z = -t * 0.9; holo.position.y = 1.75 + Math.sin(t * 1.4) * 0.05; holo.lookAt(camera.position);
   gold.material.emissiveIntensity = 1.05 + Math.sin(t * 0.8) * 0.1;
