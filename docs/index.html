@@ -39,7 +39,7 @@ nav .links a.btn{min-height:44px;padding:0 20px;border-radius:999px;color:#fffff
 </style>
 <nav>
   <a class="logo" href="#top"><img src="scattah/disc-160.webp" alt="">SCATTAH STUDIO</a>
-  <div class="links"><a href="#hear">Hear it</a><a href="studio.html">Desktop demo</a><a href="#melody">Loop generator</a><a href="#look">Themes</a><a href="room.html">The Room</a><a href="#playlist">Features</a><a href="sps.html">SPS</a><a href="#install">Install</a><span class="tpick keep" role="group" aria-label="Site theme"><button data-t="2027" title="2027 theme"></button><button data-t="nite" title="Scattah NITE"></button><button data-t="lite" title="Scattah LITE"></button></span><a class="btn dl" href="#download">Download free</a></div>
+  <div class="links"><a href="#hear">Hear it</a><a href="studio.html">Desktop demo</a><a href="#melody">Loop generator</a><a href="#look">Themes</a><a href="room.html" class="enter-link">Step inside</a><a href="#playlist">Features</a><a href="sps.html">SPS</a><a href="#install">Install</a><span class="tpick keep" role="group" aria-label="Site theme"><button data-t="2027" title="2027 theme"></button><button data-t="nite" title="Scattah NITE"></button><button data-t="lite" title="Scattah LITE"></button></span><a class="btn dl" href="#download">Download free</a></div>
 </nav>
 
 <style>
@@ -57,6 +57,9 @@ nav .links a.btn{min-height:44px;padding:0 20px;border-radius:999px;color:#fffff
 .meta{margin-top:16px;color:var(--dim);font-size:14px}
 .mango .enter{position:absolute;left:50%;bottom:-74px;transform:translateX(-50%);white-space:nowrap;min-height:46px;padding:0 22px;font-size:15px;border-radius:999px;background:linear-gradient(135deg,#ff1f48,#7a2cff);box-shadow:0 0 30px #ff1f4866}
 .mango .enter:hover{filter:brightness(1.15)}
+#game{position:fixed;inset:0;z-index:1000;background:#000;display:none;opacity:0;transform:scale(1.06);transition:opacity .45s,transform .45s}
+#game.on{opacity:1;transform:none}#game iframe{width:100%;height:100%;border:0;display:block}
+
 .mango{position:relative;width:min(400px,86%);justify-self:center;perspective:1100px}
 .mango .glow{position:absolute;inset:4% -16%;border-radius:50%;background:radial-gradient(circle,#ffb22ecc,#ff8a1a55 45%,#ff8a1a00 72%);filter:blur(30px);transition:background .5s;animation:breathe 3.4s ease-in-out infinite}
 @keyframes breathe{50%{opacity:.62;transform:scale(1.06)}}
@@ -91,12 +94,12 @@ nav .links a.btn{min-height:44px;padding:0 20px;border-radius:999px;color:#fffff
     </div>
     <div class="mango">
       <div class="glow"></div>
-      <button type="button" id="mango" aria-label="The Scattah mango. Tap it to hear a random sound.">
+      <button type="button" id="mango" aria-label="The Scattah mango. Tap it to step inside the studio, a playable 3D game.">
         <img src="scattah/mango.webp" width="672" height="1044" alt="" draggable="false">
         <span class="shine" aria-hidden="true"></span>
         <canvas width="672" height="1180" aria-hidden="true"></canvas>
       </button>
-      <span class="tapme" aria-hidden="true">Tap the mango</span>
+      <span class="tapme" aria-hidden="true">Tap the mango to step inside</span>
       <span class="heard" role="status"></span>
       <a class="btn enter" href="room.html">Step inside the studio</a>
     </div>
@@ -170,17 +173,10 @@ nav .links a.btn{min-height:44px;padding:0 20px;border-radius:999px;color:#fffff
     setTimeout(() => warm(K), 60);
   }
   addEventListener("pointermove", e => { const r = box.getBoundingClientRect(); tx = Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / (innerWidth * .5))); ty = Math.max(-1, Math.min(1, (e.clientY - r.top - r.height / 2) / (innerHeight * .6))); }, { passive: true });
-  b.addEventListener("click", () => {
+  b.addEventListener("click", () => { // the mango is the portal: it bursts, and you drop into the studio, full screen
     box.classList.add("met"); kv += 2.4; for (let i = 0; i < 16; i++) drip(400 + Math.random() * 60, 640 + Math.random() * 60, (Math.random() - .25) * 420, -150 - Math.random() * 330);
-    if (!ctx) { // (made in the tap itself: phones ask for that)
-      const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
-      ctx = new C(); ana = ctx.createAnalyser(); ana.fftSize = 512; bins = new Uint8Array(ana.frequencyBinCount);
-      out = ctx.createDynamicsCompressor(); out.threshold.value = -10; out.ratio.value = 8; out.attack.value = .003; out.release.value = .12; out.connect(ana); ana.connect(ctx.destination);
-    }
-    ctx.resume(); document.querySelectorAll(".reels button.live").forEach(r => r.click());
-    Promise.resolve(load()).then(K => K && sound(K));
+    window.enterStudio && window.enterStudio();
   });
-  b.addEventListener("pointerenter", load, { once: true });
   new IntersectionObserver(([e]) => { const was = seen; seen = e.isIntersecting; if (seen && !was) wake(); }).observe(box);
   calm.addEventListener("change", wake); wake();
 })();
@@ -2237,6 +2233,24 @@ window.ScattahDemo = { skah, get state() { return { G:G.id, key, scName, bpm, mo
   document.querySelectorAll(".use").forEach(b => b.onclick = () => setTheme(b.dataset.use));
   let saved = "2027"; try { saved = localStorage.getItem("scattah-theme") || "2027"; } catch (e) {}
   setTheme(saved);
+})();
+</script>
+<div id="game" aria-hidden="true"></div>
+<script>
+(() => { // step inside: the studio opens over the site, full screen, and "Return to site" brings you back here
+  const g = document.getElementById("game");
+  function enter(e) { if (e) e.preventDefault(); if (g.classList.contains("on")) return;
+    g.innerHTML = '<iframe src="room.html?embed=1" title="Scattah Studio, playable: step inside" allow="autoplay; fullscreen; microphone"></iframe>';
+    g.style.display = "block"; g.setAttribute("aria-hidden", "false"); document.documentElement.style.overflow = "hidden";
+    try { const r = g.requestFullscreen || g.webkitRequestFullscreen; if (r) { const p = r.call(g); if (p && p.catch) p.catch(() => {}); } } catch (err) {}
+    requestAnimationFrame(() => requestAnimationFrame(() => g.classList.add("on"))); setTimeout(() => { const f = g.querySelector("iframe"); f && f.focus(); }, 500); }
+  function leave() { if (!g.classList.contains("on")) return;
+    try { if (document.fullscreenElement) document.exitFullscreen(); else if (document.webkitFullscreenElement) document.webkitExitFullscreen(); } catch (err) {}
+    g.classList.remove("on"); g.setAttribute("aria-hidden", "true"); document.documentElement.style.overflow = "";
+    setTimeout(() => { g.style.display = "none"; g.innerHTML = ""; }, 480); }
+  window.enterStudio = enter;
+  addEventListener("message", e => { if (e.data === "scattah-room-exit") leave(); });
+  document.querySelectorAll(".mango .enter, .enter-link").forEach(a => a.addEventListener("click", enter));
 })();
 </script>
 </body>
