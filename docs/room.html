@@ -224,24 +224,77 @@ let outfit = 0; try { outfit = Math.min(4, +localStorage.getItem("moh-outfit") |
 const moh = new THREE.Group(); scene.add(moh); moh.position.set(0, 0, 2.5); moh.rotation.y = Math.PI;
 const IDS = ["flame", "jacket", "black", "sweater", "suit"], VIEWS = ["front", "quarter", "side", "back"], looks = {};
 for (const id of IDS) for (const v of (id === "suit" ? ["front"] : VIEWS)) { const t = tl.load(`room/moh/${id}-${v}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; looks[id + v] = t; }
-const mohMat = new THREE.MeshStandardMaterial({ alphaTest: 0.5, roughness: 0.85, side: THREE.DoubleSide });
-const figure = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mohMat); moh.add(figure);
-// a soft shadow where he stands (the key light is overhead)
-{ const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d"), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, "rgba(0,0,0,0.75)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
-  const blob = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.6), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.006; moh.add(blob); moh.userData.blob = blob; }
+// He comes to life: each photo gets an invisible skeleton (hips, knees, shoulders, elbows, head) and its pixels follow it,
+// so his legs step and his arms swing as he walks, and he breathes, shifts his weight and turns his head while he stands.
+const puppets = {}; let shownPuppet = null;
+function puppetFor(id, v) {
+  const key = id + v; if (puppets[key]) return puppets[key];
+  const t = looks[key], img = t.image; if (!img || !img.width) return null;
+  const h = id === "suit" ? 1.82 : 1.8, w = h * img.width / img.height, cols = 28, rows = 72;
+  const g = new THREE.PlaneGeometry(w, h, cols, rows); g.translate(0, h / 2, 0);
+  const bone = (x, y, parent) => { const b = new THREE.Bone(); b.position.set(x, y, 0); if (parent) parent.add(b); return b; };
+  // the joints, as parts of the photo's width and height (a figure standing, arms at his sides)
+  const J = v === "side" ? { leg: 0.0, sh: 0.0 } : { leg: 0.12, sh: id === "suit" ? 0.2 : 0.31 };
+  const root = bone(0, 0), hips = bone(0, h * 0.5, root), spine = bone(0, h * 0.12, hips), chest = bone(0, h * 0.16, spine), head = bone(0, h * 0.08, chest);
+  const thighL = bone(-J.leg * w, 0, hips), kneeL = bone(0, -h * 0.24, thighL), thighR = bone(J.leg * w, 0, hips), kneeR = bone(0, -h * 0.24, thighR);
+  const shL = bone(-J.sh * w, h * 0.02, chest), elL = bone(0, -h * 0.19, shL), shR = bone(J.sh * w, h * 0.02, chest), elR = bone(0, -h * 0.19, shR);
+  const bones = [root, hips, spine, chest, head, thighL, kneeL, thighR, kneeR, shL, elL, shR, elR];
+  const idx = b => bones.indexOf(b), pos = g.attributes.position, si = [], sw = [];
+  const ss = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getX(i) / w, y = pos.getY(i) / h; let pairs;
+    if (y > 0.84) pairs = [[head, ss(0.84, 0.88, y)], [chest, 1 - ss(0.84, 0.88, y)]];
+    else if (y > 0.5) {
+      const armZone = v !== "side" && Math.abs(u) > (id === "suit" ? 0.16 : 0.24) && y < 0.83;
+      const side = u < 0 ? [shL, elL] : [shR, elR];
+      if (armZone) { const e = ss(0.6, 0.66, y); pairs = [[side[0], e], [side[1], 1 - e]]; }
+      else { const c = ss(0.6, 0.72, y); pairs = [[chest, c], [spine, 1 - c]]; }
+    } else {
+      if (v === "side") pairs = [[hips, 1]];
+      else { const leg = u < 0 ? [thighL, kneeL] : [thighR, kneeR], k = ss(0.24, 0.3, y), top = ss(0.44, 0.52, y);
+        pairs = [[hips, top], [leg[0], (1 - top) * k], [leg[1], (1 - top) * (1 - k)]]; }
+    }
+    pairs = pairs.filter(p => p[1] > 0.001).slice(0, 4); const sum = pairs.reduce((a, p) => a + p[1], 0) || 1;
+    for (let k = 0; k < 4; k++) { si.push(pairs[k] ? idx(pairs[k][0]) : 0); sw.push(pairs[k] ? pairs[k][1] / sum : 0); }
+  }
+  g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));
+  const m = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, roughness: 0.85, side: THREE.DoubleSide }));
+  m.add(root); m.bind(new THREE.Skeleton(bones)); m.frustumCulled = false; m.visible = false; moh.add(m);
+  m.userData = { hips, spine, chest, head, thighL, kneeL, thighR, kneeR, shL, elL, shR, elR, v, hipsY: h * 0.5 };
+  return puppets[key] = m;
+}
 const rig = { spits: [] };
 function dress(i) { try { localStorage.setItem("moh-outfit", i); } catch (e) {} }
-function pose(rel) { // which of his photos faces the camera: front, three-quarter, side or back (mirrored for the other side)
+let mirror = 1;
+function pose(rel) { // which photo faces the camera: front, three-quarter, side or back (mirrored for the other side)
   const id = IDS[outfit], a = Math.abs(rel); let v = a < 0.42 ? "front" : a < 1.15 ? "quarter" : a < 2.2 ? "side" : "back";
   if (id === "suit") v = "front";
-  const t = looks[id + v]; if (mohMat.map !== t) { mohMat.map = t; mohMat.needsUpdate = true; }
-  const img = t.image, asp = img && img.width ? img.width / img.height : 0.35, h = id === "suit" ? 1.82 : 1.8;
-  figure.scale.set(h * asp * ((v === "quarter" || v === "side") && rel > 0 ? -1 : 1), h, 1);
-  figure.position.y = h / 2;
+  const m = puppetFor(id, v); if (!m) return null;
+  if (shownPuppet !== m) { if (shownPuppet) shownPuppet.visible = false; m.visible = true; shownPuppet = m; }
+  mirror = (v === "quarter" || v === "side") && rel > 0 ? -1 : 1; m.scale.set(mirror, 1, 1);
+  return m;
+}
+function animate(m, t, walk, amt) { // a walk cycle and, standing, breathing and a little life
+  const u = m.userData, s = Math.sin(walk), c = Math.cos(walk), front = u.v === "front" || u.v === "back", idle = 1 - amt;
+  for (const b of [u.thighL, u.thighR, u.kneeL, u.kneeR, u.shL, u.shR, u.elL, u.elR, u.hips, u.chest, u.head]) b.rotation.set(0, 0, 0);
+  for (const b of [u.thighL, u.thighR, u.shL, u.shR]) b.scale.set(1, 1, 1);
+  if (front) { // stepping toward or away: each leg lifts in turn (it shortens as the knee comes up), the arms swing against them
+    const liftL = Math.max(0, s) * amt, liftR = Math.max(0, -s) * amt;
+    u.thighL.scale.y = 1 - liftL * 0.13; u.thighR.scale.y = 1 - liftR * 0.13;
+    u.thighL.rotation.z = -liftL * 0.03; u.thighR.rotation.z = liftR * 0.03;
+    u.shL.scale.y = 1 - Math.abs(s) * 0.05 * amt; u.shR.scale.y = 1 - Math.abs(s) * 0.05 * amt;
+    u.shL.rotation.z = -0.02 * amt + s * 0.025 * amt; u.shR.rotation.z = 0.02 * amt + s * 0.025 * amt;
+  } else if (u.v === "quarter") { u.shL.rotation.z = s * 0.16 * amt; u.shR.rotation.z = -s * 0.16 * amt; u.thighL.rotation.z = -s * 0.12 * amt; u.thighR.rotation.z = s * 0.12 * amt; }
+  u.hips.position.y = u.hipsY + Math.abs(c) * 0.035 * amt + Math.sin(t * 1.6) * 0.003 * idle;
+  u.hips.rotation.z = s * 0.025 * amt + Math.sin(t * 0.55) * 0.012 * idle;           // the weight moves from foot to foot
+  u.chest.rotation.z = -s * 0.02 * amt - Math.sin(t * 0.55) * 0.01 * idle;
+  u.chest.scale.set(1 + Math.sin(t * 1.6) * 0.008 * idle, 1 + Math.sin(t * 1.6) * 0.012 * idle, 1); // breathing
+  u.head.rotation.y = Math.sin(t * 0.37) * 0.25 * idle; u.head.rotation.z = Math.sin(t * 0.29 + 1) * 0.03 * idle;
+  if (idle > 0.5) { u.shL.rotation.z = Math.sin(t * 1.6) * 0.012; u.shR.rotation.z = -Math.sin(t * 1.6) * 0.012; }
 }
 dress(outfit);
 // the real Moh, when his 3D file is in the site (room/moh.glb)
-let real = null; new GLTFLoader().load("room/moh.glb", g => { const m = g.scene; m.traverse(o => { if (o.isMesh) o.castShadow = true; }); const box = new THREE.Box3().setFromObject(m); const k = 1.8 / (box.max.y - box.min.y); m.scale.setScalar(k); figure.visible = false; moh.add(m); real = m; }, undefined, () => {});
+let real = null; new GLTFLoader().load("room/moh.glb", g => { const m = g.scene; m.traverse(o => { if (o.isMesh) o.castShadow = true; }); const box = new THREE.Box3().setFromObject(m); const k = 1.8 / (box.max.y - box.min.y); m.scale.setScalar(k); Object.values(puppets).forEach(p => p.visible = false); moh.add(m); real = m; }, undefined, () => {});
 
 // ---- walking, the camera behind Moh, what is near
 const keys = {}, spots = [
@@ -322,6 +375,7 @@ if (!coarse) composer.addPass(new SMAAPass(innerWidth * renderer.getPixelRatio()
 addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
 
 const solids = [{ c: new THREE.Vector2(0, -2.6), hx: 2.3, hz: 0.85 }, { c: new THREE.Vector2(couch.position.x, couch.position.z), r: 1.2 }, { c: new THREE.Vector2(closet.position.x, closet.position.z), r: 0.9 }];
+const camRay = new THREE.Raycaster(), camBlockers = [desk, couch, closet, monitor, wall];
 const clock = new THREE.Clock(); let shown = false;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
@@ -343,11 +397,17 @@ renderer.setAnimationLoop(() => {
   walkT += dt * sp * 3.4;
   const toCam = Math.atan2(camera.position.x - moh.position.x, camera.position.z - moh.position.z);
   let rel = toCam - moh.rotation.y; rel = Math.atan2(Math.sin(rel), Math.cos(rel));
-  if (!real) { pose(rel); figure.rotation.y = toCam - moh.rotation.y; figure.position.y += Math.abs(Math.sin(walkT)) * 0.035 * Math.min(1, sp / 1.9); figure.rotation.z = Math.sin(walkT) * 0.018 * Math.min(1, sp / 1.9); }
+  if (!real) { const m = pose(rel); if (m) { m.rotation.y = toCam - moh.rotation.y; animate(m, t, walkT, Math.min(1, sp / 1.9)); } }
   // the camera, over his shoulder
   const back = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)).multiplyScalar(3.0);
   const want = moh.position.clone().add(back).add(new THREE.Vector3(0, 1.55 + pitch * 2.2, 0));
   const rc = Math.hypot(want.x, want.z); if (rc > R - 0.3) want.multiplyScalar((R - 0.3) / rc);
+  { // the camera never goes inside the furniture: it stops just in front of whatever is between it and Moh
+    const from = new THREE.Vector3(moh.position.x, 1.45, moh.position.z), to = want.clone().sub(from), len = to.length();
+    camRay.set(from, to.normalize()); camRay.far = len;
+    const hit = camRay.intersectObjects(camBlockers, true)[0];
+    if (hit) want.copy(from).addScaledVector(to, Math.max(0.35, hit.distance - 0.25));
+  }
   camera.position.lerp(want, 0.12); camera.lookAt(moh.position.x, 1.3, moh.position.z);
   // what is near
   near = null; let best = 9;
