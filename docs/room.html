@@ -212,6 +212,45 @@ const discTex = tex("room/disc.webp");
 const holo = new THREE.Mesh(new THREE.CircleGeometry(0.32, 64), new THREE.MeshBasicMaterial({ map: discTex, transparent: true, toneMapped: false, side: THREE.DoubleSide, opacity: 0.95 }));
 holo.position.set(1.3, 1.75, -2.6); scene.add(holo);
 
+// ---- the details that make it a real studio
+{ // the polished black floor around the rug's edge
+  const ring = new THREE.Mesh(new THREE.RingGeometry(R - 0.55, R, 96), new THREE.MeshPhysicalMaterial({ color: 0x050405, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.08 }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.004; ring.receiveShadow = true; scene.add(ring);
+  const edge = new THREE.Mesh(new THREE.TorusGeometry(R - 0.55, 0.012, 6, 128), new THREE.MeshStandardMaterial({ color: 0xb08a3e, metalness: 0.9, roughness: 0.3 })); edge.rotation.x = Math.PI / 2; edge.position.y = 0.01; scene.add(edge);
+}
+const speakerMat = new THREE.MeshPhysicalMaterial({ color: 0x0b0b0d, roughness: 0.35, clearcoat: 0.6 }), coneMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: 0.7 });
+for (const x of [-1.95, 1.95]) { // studio speakers, angled at the chair
+  const sp = new THREE.Group(); sp.position.set(x, 0.96, -2.95); sp.rotation.y = -Math.sign(x) * 0.35; scene.add(sp);
+  const box = new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.42, 0.3, 4, 0.03), speakerMat); box.position.y = 0.21; box.castShadow = true; sp.add(box);
+  const woof = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.06, 0.03, 32), coneMat); woof.rotation.x = Math.PI / 2; woof.position.set(0, 0.15, 0.15); sp.add(woof);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.008, 8, 32), new THREE.MeshStandardMaterial({ color: 0xffc24a, metalness: 0.8, roughness: 0.3 })); rim.position.set(0, 0.15, 0.155); sp.add(rim);
+  const tw = new THREE.Mesh(new THREE.SphereGeometry(0.025, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), coneMat); tw.rotation.x = Math.PI / 2; tw.position.set(0, 0.33, 0.15); sp.add(tw);
+  sp.userData.woof = woof; (window.__speakers = window.__speakers || []).push(woof); }
+{ // the audio interface and the headphones on their stand
+  const ai = new THREE.Mesh(new RoundedBoxGeometry(0.34, 0.06, 0.2, 3, 0.01), new THREE.MeshStandardMaterial({ color: 0xb01024, metalness: 0.5, roughness: 0.35 })); ai.position.set(-0.95, 0.99, -2.55); ai.castShadow = true; scene.add(ai);
+  for (let i = 0; i < 4; i++) { const k = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.02, 16), new THREE.MeshStandardMaterial({ color: 0x222226, metalness: 0.6, roughness: 0.3 })); k.rotation.x = Math.PI / 2; k.position.set(-1.07 + i * 0.07, 0.995, -2.445); scene.add(k); }
+  const st = new THREE.Group(); st.position.set(1.05, 0.96, -2.55); scene.add(st); const chrome = new THREE.MeshStandardMaterial({ color: 0xd0d2d6, metalness: 1, roughness: 0.15 });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.34), chrome); pole.position.y = 0.17; st.add(pole); const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.01, 24), chrome); st.add(foot);
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.012, 10, 32, Math.PI), new THREE.MeshStandardMaterial({ color: 0x111113, roughness: 0.5 })); band.position.y = 0.3; st.add(band);
+  for (const x of [-0.085, 0.085]) { const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 24), new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.6 })); cup.rotation.z = Math.PI / 2; cup.position.set(x, 0.27, 0); st.add(cup); } }
+{ // cables from the desk to the floor
+  const cable = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.6 });
+  for (const [x, z] of [[-1.9, -3.3], [1.9, -3.3], [-0.6, -3.3]]) { const c = new THREE.CatmullRomCurve3([new THREE.Vector3(x, 0.93, z), new THREE.Vector3(x * 1.02, 0.5, z - 0.05), new THREE.Vector3(x * 1.05, 0.02, z + 0.1), new THREE.Vector3(x * 0.7, 0.01, z - 0.4)]);
+    const m = new THREE.Mesh(new THREE.TubeGeometry(c, 40, 0.008, 6), cable); m.castShadow = true; scene.add(m); } }
+{ // plants in brass pots, by the couch and the closet
+  const leaf = new THREE.MeshStandardMaterial({ color: 0x1f4a22, roughness: 0.6, side: THREE.DoubleSide }), brass = new THREE.MeshStandardMaterial({ color: 0xb48a3c, metalness: 0.9, roughness: 0.35 });
+  for (const [x, z, h] of [[5.4, 1.8, 1.3], [-5.2, -3.6, 1.0], [2.4, -4.9, 0.9]]) { const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 0.42, 28), brass); pot.position.y = 0.21; pot.castShadow = true; g.add(pot);
+    for (let i = 0; i < 14; i++) { const l = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.5), leaf); const a = i * 2.39, tilt = 0.35 + (i % 3) * 0.2;
+      l.geometry.translate(0, 0.25, 0); l.position.set(Math.cos(a) * 0.05, 0.42, Math.sin(a) * 0.05); l.rotation.set(Math.cos(a) * tilt, a, Math.sin(a) * tilt); l.scale.y = h * (0.7 + (i % 4) * 0.12); l.castShadow = true; g.add(l); } } }
+// the light coming down from the gold disc, and the dust floating in it
+{ const c = document.createElement("canvas"); c.width = 4; c.height = 256; const x = c.getContext("2d"), g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, "rgba(255,200,120,0.32)"); g.addColorStop(1, "rgba(255,200,120,0)"); x.fillStyle = g; x.fillRect(0, 0, 4, 256);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 2.3, H - 0.75, 48, 1, true), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, opacity: 0.2 }));
+  beam.position.set(0, (H - 0.75) / 2, -1.4); scene.add(beam);
+  const n = coarse ? 300 : 900, pts = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * 2.1; pts[i * 3] = Math.cos(a) * r; pts[i * 3 + 1] = Math.random() * (H - 0.8); pts[i * 3 + 2] = -1.4 + Math.sin(a) * r; }
+  const dg = new THREE.BufferGeometry(); dg.setAttribute("position", new THREE.BufferAttribute(pts, 3));
+  const dust = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0xffdcaa, size: 0.012, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending })); scene.add(dust); window.__dust = dust; }
+
 // ---- Moh: a stand-in with his five outfits until the 3D model arrives (room/moh.glb replaces it when it exists)
 const OUTFITS = [
   { name: "Flame tee", sub: "Black tee with the flaming robot, black jeans", top: 0x141416, legs: 0x18181c, shoe: 0x0c0c0c, accent: 0xff7a1a },
@@ -226,6 +265,101 @@ const IDS = ["flame", "jacket", "black", "sweater", "suit"], VIEWS = ["front", "
 for (const id of IDS) for (const v of (id === "suit" ? ["front"] : VIEWS)) { const t = tl.load(`room/moh/${id}-${v}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; looks[id + v] = t; }
 // He comes to life: each photo gets an invisible skeleton (hips, knees, shoulders, elbows, head) and its pixels follow it,
 // so his legs step and his arms swing as he walks, and he breathes, shifts his weight and turns his head while he stands.
+// ---- Moh in 3D, made from his own photos: the front photo gives his width at every height, the side photo his depth, so his
+// body, head and legs are solid shapes; the front, side and back photos are then cast onto them from their own directions
+// (like three projectors), so the light falls on a real shape and turning round shows his real back and sides.
+const bodies = {};
+function maskOf(img) {
+  const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; const x = c.getContext("2d"); x.drawImage(img, 0, 0);
+  const d = x.getImageData(0, 0, c.width, c.height).data, W = c.width, H = c.height, A = (i, j) => d[(j * W + i) * 4 + 3] > 110;
+  let top = H, bot = 0, l = W, r = 0;
+  for (let j = 0; j < H; j += 2) for (let i = 0; i < W; i += 2) if (A(i, j)) { top = Math.min(top, j); bot = Math.max(bot, j); l = Math.min(l, i); r = Math.max(r, i); }
+  const runs = j => { const out = []; let st = -1; for (let i = 0; i < W; i++) { const a = A(i, j); if (a && st < 0) st = i; if ((!a || i === W - 1) && st >= 0) { out.push([st, a ? i : i - 1]); st = -1; } } return out.filter(q => q[1] - q[0] > 2); };
+  return { W, H, top, bot, cx: (l + r) / 2, runs };
+}
+function bodyFor(id) {
+  if (bodies[id] !== undefined) return bodies[id];
+  const F = looks[id + "front"], S = looks[id + "side"], B = looks[id + "back"];
+  if (id === "suit" || !F || !S || !B || !F.image || !S.image || !B.image || !F.image.width || !S.image.width || !B.image.width) return null;
+  const mf = maskOf(F.image), ms = maskOf(S.image), mb = maskOf(B.image), Hm = 1.8;
+  const kf = Hm / (mf.bot - mf.top), ks = Hm / (ms.bot - ms.top), kb = Hm / (mb.bot - mb.top);
+  const rowF = y => Math.round(mf.bot - y / kf), rowS = y => Math.round(ms.bot - y / ks);
+  // the silhouette at height y: front extents (x) and side extents (z, the face on the photo's left is +z)
+  const frontAt = y => { const rr = mf.runs(Math.max(mf.top, Math.min(mf.bot, rowF(y)))); if (!rr.length) return null; return rr; };
+  const sideAt = y => { const rr = ms.runs(Math.max(ms.top, Math.min(ms.bot, rowS(y)))); if (!rr.length) return null; const a = rr[0][0], b = rr[rr.length - 1][1]; return [(ms.cx - b) * ks, (ms.cx - a) * ks]; };
+  const SEG = 36, group = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0 });
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.tF = { value: F }; sh.uniforms.tS = { value: S }; sh.uniforms.tB = { value: B };
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 uvF; attribute vec2 uvS; attribute vec2 uvB; attribute vec3 wts; varying vec2 vF; varying vec2 vS; varying vec2 vB; varying vec3 vW;")
+      .replace("#include <uv_vertex>", "#include <uv_vertex>\nvF = uvF; vS = uvS; vB = uvB; vW = wts;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D tF; uniform sampler2D tS; uniform sampler2D tB; varying vec2 vF; varying vec2 vS; varying vec2 vB; varying vec3 vW;")
+      .replace("#include <map_fragment>", `vec4 cf = texture2D(tF, vF), cs = texture2D(tS, vS), cb = texture2D(tB, vB);
+        vec3 w = vW * vec3(cf.a, cs.a, cb.a) + 1e-4; vec3 col = (cf.rgb * w.x + cs.rgb * w.y + cb.rgb * w.z) / (w.x + w.y + w.z);
+        diffuseColor.rgb *= col;`);
+  };
+  // one lofted part: rings from y0 to y1, each ring an ellipse (rx, rz) around (cx, cz), squared a little for cloth
+  const part = (y0, y1, ringAt, pivot, caps = 0) => {
+    const rows = Math.max(6, Math.round((y1 - y0) / 0.018)), P = [], N = [];
+    const rings = []; for (let k = 0; k <= rows; k++) { const y = y0 + (y1 - y0) * k / rows, r = ringAt(y); if (r) rings.push([y, ...r]); }
+    if (rings.length < 3) return null;
+    const g = new THREE.BufferGeometry(), pos = [], uvF = [], uvS = [], uvB = [], wts = [], idx = [];
+    rings.forEach(([y, cx, rx, cz, rz]) => { for (let i = 0; i <= SEG; i++) { const a = i / SEG * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      const sq = (v) => Math.sign(v) * Math.pow(Math.abs(v), 0.8);
+      const x = cx + rx * sq(sa), z = cz + rz * sq(ca); pos.push(x, y, z); } });
+    for (let k = 0; k < rings.length - 1; k++) for (let i = 0; i < SEG; i++) { const a = k * (SEG + 1) + i, b = a + SEG + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    // caps top and bottom
+    const capAt = (k, flip) => { const c = pos.length / 3, [y, cx, , cz] = rings[k]; pos.push(cx, y, cz); for (let i = 0; i < SEG; i++) { const a = k * (SEG + 1) + i; if (flip) idx.push(c, a + 1, a); else idx.push(c, a, a + 1); } };
+    if (caps & 1) capAt(0, false); if (caps & 2) capAt(rings.length - 1, true);
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const n = g.attributes.normal;
+    for (let i = 0; i < pos.length / 3; i++) { const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], nz = n.getZ(i), nx = n.getX(i);
+      uvF.push((mf.cx + x / kf) / mf.W, (mf.bot - y / kf) / mf.H);
+      uvB.push((mb.cx - x / kb) / mb.W, (mb.bot - y / kb) / mb.H);
+      uvS.push((ms.cx + (nx >= 0 ? -z : z) / ks) / ms.W, (ms.bot - y / ks) / ms.H);
+      const wf = Math.pow(Math.max(0, nz), 11.0), wb = Math.pow(Math.max(0, -nz), 11.0), ws = Math.pow(Math.abs(nx), 11.0) * 0.8; /* sharp: one photo at a time, no double image */ wts.push(wf, ws, wb); }
+    for (const t of [uvF, uvB, uvS]) for (let i = 1; i < t.length; i += 2) t[i] = 1 - t[i]; // (textures flip y)
+    g.setAttribute("uvF", new THREE.Float32BufferAttribute(uvF, 2)); g.setAttribute("uvS", new THREE.Float32BufferAttribute(uvS, 2)); g.setAttribute("uvB", new THREE.Float32BufferAttribute(uvB, 2)); g.setAttribute("wts", new THREE.Float32BufferAttribute(wts, 3));
+    g.setAttribute("uv", g.attributes.uvF);
+    if (pivot) g.translate(-pivot.x, -pivot.y, -pivot.z);
+    const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; if (pivot) m.position.copy(pivot); return m;
+  };
+  const crotch = Hm * 0.47, neck = Hm * 0.845;
+  const depth = y => sideAt(y) || [-0.1, 0.1];
+  const central = rr => { let best = rr[0], bd = 1e9; for (const q of rr) { const d = q[0] <= mf.cx && q[1] >= mf.cx ? 0 : Math.min(Math.abs(q[0] - mf.cx), Math.abs(q[1] - mf.cx)); if (d < bd) { bd = d; best = q; } } return best; };
+  const whole = y => { const rr = frontAt(y); if (!rr) return null; const [a, b] = central(rr), [z0, z1] = depth(y);
+    return [((a + b) / 2 - mf.cx) * kf, (b - a) / 2 * kf, (z0 + z1) / 2, Math.max(0.05, (z1 - z0) / 2)]; };
+  // an arm where the photo shows it apart from the body (the forearm and hand): its own shape, hanging from the shoulder
+  const armAt = side => y => { const rr = frontAt(y); if (!rr || rr.length < 2) return null; const c = central(rr), others = rr.filter(q => q !== c && (side < 0 ? q[1] < c[0] : q[0] > c[1]));
+    if (!others.length) return null; const q = side < 0 ? others[others.length - 1] : others[0], [z0, z1] = depth(y);
+    return [((q[0] + q[1]) / 2 - mf.cx) * kf, Math.max(0.025, (q[1] - q[0]) / 2 * kf), (z0 + z1) / 2, Math.max(0.03, Math.min(0.055, (q[1] - q[0]) / 2 * kf * 0.9))]; };
+  const leg = side => y => { let rr = frontAt(y); if (!rr) return null; rr = rr.filter(q => Math.abs((q[0] + q[1]) / 2 - mf.cx) * kf < 0.17); if (!rr.length) return null; let seg; // (the hands hang beside the legs: not part of them)
+    if (rr.length >= 2) seg = side < 0 ? rr[0] : rr[rr.length - 1]; else { const [a, b] = rr[0], m = (a + b) / 2; seg = side < 0 ? [a, m] : [m, b]; }
+    const [z0, z1] = depth(y); return [((seg[0] + seg[1]) / 2 - mf.cx) * kf, (seg[1] - seg[0]) / 2 * kf, (z0 + z1) / 2, Math.max(0.05, (z1 - z0) / 2 * 0.62)]; };
+  const torso = part(crotch - 0.02, neck + 0.01, whole);
+  const shL = new THREE.Vector3(-0.2, Hm * 0.8, 0), shR = new THREE.Vector3(0.2, Hm * 0.8, 0);
+  const armL = part(Hm * 0.38, Hm * 0.8, armAt(-1), shL), armR = part(Hm * 0.38, Hm * 0.8, armAt(1), shR);
+  const headPivot = new THREE.Vector3(0, neck, 0), head = part(neck - 0.02, Hm, whole, headPivot, 2);
+  const hipL = new THREE.Vector3(-0.1, crotch, 0), hipR = new THREE.Vector3(0.1, crotch, 0);
+  const legL = part(0.0, crotch + 0.02, leg(-1), hipL, 1), legR = part(0.0, crotch + 0.02, leg(1), hipR, 1);
+  if (!torso || !head || !legL || !legR) return bodies[id] = null;
+  const upper = new THREE.Group(); upper.add(torso, head); if (armL) upper.add(armL); if (armR) upper.add(armR); group.add(upper, legL, legR);
+  group.userData = { upper, head, legL, legR, armL, armR };
+  group.visible = false; moh.add(group);
+  return bodies[id] = group;
+}
+let shownBody = null;
+function body3d(t, walk, amt) { // returns false when this outfit has no 3D body (the flat figure is shown then)
+  const b = bodyFor(IDS[outfit]); if (shownBody && shownBody !== b) shownBody.visible = false;
+  if (!b) { shownBody = null; return false; }
+  b.visible = true; shownBody = b; const u = b.userData, s = Math.sin(walk), idle = 1 - amt;
+  u.legL.rotation.x = s * 0.42 * amt; u.legR.rotation.x = -s * 0.42 * amt;
+  u.upper.position.y = Math.abs(Math.cos(walk)) * 0.03 * amt; u.upper.rotation.y = s * 0.06 * amt + Math.sin(t * 0.5) * 0.02 * idle;
+  u.upper.rotation.z = Math.sin(t * 0.55) * 0.008 * idle; u.upper.scale.set(1 + Math.sin(t * 1.6) * 0.006 * idle, 1, 1 + Math.sin(t * 1.6) * 0.01 * idle);
+  u.head.rotation.y = Math.sin(t * 0.37) * 0.3 * idle; u.head.rotation.x = Math.sin(t * 0.23) * 0.04 * idle;
+  if (u.armL) u.armL.rotation.x = -s * 0.32 * amt; if (u.armR) u.armR.rotation.x = s * 0.32 * amt;
+  return true;
+}
 const puppets = {}; let shownPuppet = null;
 function puppetFor(id, v) {
   const key = id + v; if (puppets[key]) return puppets[key];
@@ -376,6 +510,10 @@ addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; cam
 
 const solids = [{ c: new THREE.Vector2(0, -2.6), hx: 2.3, hz: 0.85 }, { c: new THREE.Vector2(couch.position.x, couch.position.z), r: 1.2 }, { c: new THREE.Vector2(closet.position.x, closet.position.z), r: 0.9 }];
 const camRay = new THREE.Raycaster(), camBlockers = [desk, couch, closet, monitor, wall];
+const cubeRT = new THREE.WebGLCubeRenderTarget(coarse ? 128 : 256, { type: THREE.HalfFloatType }), cubeCam = new THREE.CubeCamera(0.1, 30, cubeRT); cubeCam.position.set(0, 1.6, 0); scene.add(cubeCam);
+function captureRoom() { const was = moh.visible; moh.visible = false; cubeCam.update(renderer, scene); moh.visible = was;
+  const env = pmrem.fromCubemap(cubeRT.texture).texture; scene.environment = env; scene.environmentIntensity = 0.9; }
+setTimeout(captureRoom, 1800); setTimeout(captureRoom, 5000);
 const clock = new THREE.Clock(); let shown = false;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
@@ -397,7 +535,11 @@ renderer.setAnimationLoop(() => {
   walkT += dt * sp * 3.4;
   const toCam = Math.atan2(camera.position.x - moh.position.x, camera.position.z - moh.position.z);
   let rel = toCam - moh.rotation.y; rel = Math.atan2(Math.sin(rel), Math.cos(rel));
-  if (!real) { const m = pose(rel); if (m) { m.rotation.y = toCam - moh.rotation.y; animate(m, t, walkT, Math.min(1, sp / 1.9)); } }
+  if (!real) {
+    const amt = Math.min(1, sp / 1.9);
+    if (body3d(t, walkT, amt)) { if (shownPuppet) { shownPuppet.visible = false; shownPuppet = null; } }
+    else { const m = pose(rel); if (m) { m.rotation.y = toCam - moh.rotation.y; animate(m, t, walkT, amt); } }
+  }
   // the camera, over his shoulder
   const back = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)).multiplyScalar(3.0);
   const want = moh.position.clone().add(back).add(new THREE.Vector3(0, 1.55 + pitch * 2.2, 0));
@@ -417,6 +559,8 @@ renderer.setAnimationLoop(() => {
   holo.rotation.z = -t * 0.9; holo.position.y = 1.75 + Math.sin(t * 1.4) * 0.05; holo.lookAt(camera.position);
   gold.material.emissiveIntensity = 1.05 + Math.sin(t * 0.8) * 0.1;
   sps.userData.screen.material.color.setHex(near && near.label.includes("SPS") ? 0x2a6bff : 0x101018);
+  if (window.__dust) { window.__dust.rotation.y = t * 0.02; window.__dust.position.y = Math.sin(t * 0.3) * 0.05; }
+  if (window.__speakers) window.__speakers.forEach((w, i) => w.position.z = 0.15 + Math.max(0, Math.sin(t * 14.5 + i)) * 0.006);
   drawScreens(t); film.uniforms.time.value = t;
   composer.render();
 });
