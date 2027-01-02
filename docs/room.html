@@ -61,7 +61,7 @@ canvas{display:block}
 <div id="tasks" title="Tap to hide or show"><b><span>The quest: make a song</span><span id="tcount"></span></b><ul id="tlist"></ul><div class="prize" id="tprize"></div></div>
 <div id="toast"></div>
 <div id="prompt"></div>
-<div id="help">WASD or arrows: walk · Shift: run · drag: look around · E: use · C: closet · T: tasks</div>
+<div id="help">WASD or arrows: move · Shift: sprint · drag: look around · E: use · C: closet · T: tasks</div>
 <div id="joy"><i></i></div><button id="act" aria-label="Use">E</button>
 <div id="panel"><div class="bar"><b id="ptitle"></b><button id="psite" style="display:none">← Return to the site</button><button id="pback">Back to the room</button></div><div id="pbody"></div></div>
 
@@ -77,6 +77,7 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { DecalGeometry } from "three/addons/geometries/DecalGeometry.js";
 import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
 RectAreaLightUniformsLib.init();
 
@@ -89,12 +90,12 @@ const light = coarse || /intel|mali|adreno|powervr|apple gpu|swiftshader|llvmpip
 let pixelRatio = Math.min(devicePixelRatio, light ? 1 : 1.5);
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(innerWidth, innerHeight);
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.2; // (AgX: true colours that never clip, the way film does)
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
-const scene = new THREE.Scene(); scene.background = new THREE.Color(0x030103); scene.fog = new THREE.Fog(0x050203, 14, 30);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x030103); scene.fog = new THREE.Fog(0x050203, 18, 34);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.35;
 const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.05, 60);
@@ -146,7 +147,7 @@ const gold = new THREE.Mesh(new THREE.CircleGeometry(1.32, 64), new THREE.MeshSt
 gold.rotation.x = Math.PI / 2; gold.position.y = -0.165; pendant.add(gold);
 const key = new THREE.SpotLight(0xffc27a, 90, 12, 0.9, 0.55, 1.6); key.position.set(0, H - 0.75, -1.4); key.target.position.set(0, 0, -1.4);
 key.castShadow = true; key.shadow.mapSize.set(light ? 1024 : 2048, light ? 1024 : 2048); key.shadow.bias = -0.0004; scene.add(key, key.target);
-scene.add(new THREE.AmbientLight(0x3a1418, 0.28));
+scene.add(new THREE.HemisphereLight(0xfff1e6, 0x2a1216, 0.65)); // a soft, warm room light from above, a little bounce from the rug
 { const area = new THREE.RectAreaLight(0xffc27a, 7, 2.4, 2.4); area.position.set(0, H - 0.75, -1.4); area.lookAt(0, 0, -1.4); scene.add(area); }
 key.intensity = 60;
 
@@ -297,9 +298,7 @@ for (const x of [-1.95, 1.95]) { // studio speakers, angled at the chair
 { const c = document.createElement("canvas"); c.width = 4; c.height = 256; const x = c.getContext("2d"), g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, "rgba(255,200,120,0.32)"); g.addColorStop(1, "rgba(255,200,120,0)"); x.fillStyle = g; x.fillRect(0, 0, 4, 256);
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 2.3, H - 0.75, 48, 1, true), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, opacity: 0.2 }));
   beam.position.set(0, (H - 0.75) / 2, -1.4); scene.add(beam);
-  const n = light ? 300 : 700, pts = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * 2.1; pts[i * 3] = Math.cos(a) * r; pts[i * 3 + 1] = Math.random() * (H - 0.8); pts[i * 3 + 2] = -1.4 + Math.sin(a) * r; }
-  const dg = new THREE.BufferGeometry(); dg.setAttribute("position", new THREE.BufferAttribute(pts, 3));
-  const dust = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0xffdcaa, size: 0.012, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending })); scene.add(dust); window.__dust = dust; }
+}
 
 // ---- sound for the instruments and the mango (made on the first key press: browsers ask for that)
 let actx = null; const ac = () => { if (!actx) { const C = window.AudioContext || window.webkitAudioContext; if (C) actx = new C(); } if (actx && actx.state !== "running") actx.resume(); return actx; };
@@ -439,11 +438,11 @@ const towerLight = new THREE.PointLight(0xff2040, 3, 6, 2); towerLight.position.
 
 // ---- Moh and his closet. Outfits with a 3D model (made in Higgsfield from his photos) use it, rigged and walking;
 // the others are built from his photos until their model is made. The Shawarmachine is locked until every task is done.
-const OUTFITS = [
-  { name: "The fit", sub: "Black tee, black trackpants, silver chain", photo: "black", glb: "room/moh/moh.glb", height: 1.8 },
-  { name: "Flame tee", sub: "Black tee with the flaming robot, black jeans", photo: "flame", glb: "room/moh/flame.glb", height: 1.8 },
-  { name: "Work jacket", sub: "Tan work jacket over a black hoodie, black jeans", photo: "jacket", glb: "room/moh/jacket.glb", height: 1.8 },
-  { name: "Shawarmachine", sub: "The armour: rotisseries on the shoulders and the chest", photo: "suit", glb: "room/moh/shawarmachine.glb", height: 1.86, locked: true },
+const OUTFITS = [ // one Moh, one face: the outfits are only what he wears (the same 3D body, dressed differently)
+  { name: "The fit", sub: "Black tee, black trackpants, silver chain", photo: "black", glb: "room/moh/moh.glb", height: 1.8, face: "room/moh/face-fit.webp" },
+  { name: "Flame tee", sub: "Black tee with the flaming robot, black jeans", photo: "flame", glb: "room/moh/moh.glb", skin: "room/moh/skin-flame.webp", height: 1.8, face: "room/moh/face-fit.webp" },
+  { name: "Work jacket", sub: "Tan work jacket over a black hoodie, black jeans", photo: "jacket", glb: "room/moh/moh.glb", skin: "room/moh/skin-jacket.webp", height: 1.8, face: "room/moh/face-fit.webp" },
+  { name: "Shawarmachine", sub: "The armour: rotisseries on the shoulders and the chest", photo: "suit", glb: "room/moh/moh.glb", skin: "room/moh/skin-shawarmachine.webp", height: 1.8, locked: true, face: "room/moh/face-fit.webp" },
 ];
 // the quest: sample five sounds around the studio, then make a song out of them on the laptop. That unlocks the Shawarmachine.
 const TASKS = [
@@ -631,38 +630,82 @@ dress(outfit);
 // another (they share one skeleton), so every outfit walks and stands like him.
 const glbs = {}, shared = {};
 const inPlace = clip => { const c = clip.clone(); for (const t of c.tracks) if (/Hips\.position$/.test(t.name)) { const v = t.values, x = v[0], z = v[2]; for (let i = 0; i < v.length; i += 3) { v[i] = x; v[i + 2] = z; } } return c; };
-const borrowed = clip => { const c = clip.clone(); c.tracks = c.tracks.filter(t => /\.quaternion$/.test(t.name)); return c; };
+const restOf = root => { const m = {}; root.traverse(o => { if (o.isBone || o.type === "Object3D" || o.isObject3D) m[o.name] = { q: o.quaternion.clone(), p: o.position.clone() }; }); return m; };
+// a clip made on one skeleton, played on another: each bone turns by the same amount from its own rest pose, so the body keeps its shape
+function retarget(clip, src, dst) {
+  const c = clip.clone(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qs = new THREE.Quaternion();
+  c.tracks = c.tracks.filter(t => { const [bone, prop] = t.name.split("."); if (!dst[bone]) return false;
+    if (prop === "quaternion") { if (!src[bone]) return true; qb.copy(src[bone].q).invert(); const v = t.values;
+      for (let i = 0; i < v.length; i += 4) { qs.fromArray(v, i); qa.copy(dst[bone].q).multiply(qb).multiply(qs); qa.toArray(v, i); } return true; }
+    if (prop === "position" && bone === "Hips" && src[bone]) { const v = t.values, k = dst[bone].p.y / (src[bone].p.y || 1);
+      for (let i = 0; i < v.length; i += 3) { v[i] = dst[bone].p.x; v[i + 1] = dst[bone].p.y + (v[i + 1] - src[bone].p.y) * k; v[i + 2] = dst[bone].p.z; } return true; }
+    return false; });
+  return c;
+}
+const clipsFrom = url => new Promise(res => new GLTFLoader().load(url, g => res({ clip: g.animations[0], rest: restOf(g.scene) }), undefined, () => res(null)));
+// Moh's real face, from his close-up photo, laid onto the model's face (it rides on the head bone, so it turns and nods with him)
+const faceTex = {};
+function putFace(o, m, k) {
+  if (!o.face) return; let skin = null, head = null;
+  m.traverse(x => { if (x.isSkinnedMesh && (!skin || x.geometry.attributes.position.count > skin.geometry.attributes.position.count)) skin = x; if (x.isBone && /^head$/i.test(x.name)) head = x; });
+  if (!skin || !head) return;
+  m.updateMatrixWorld(true); const hp = head.getWorldPosition(new THREE.Vector3()), ray = new THREE.Raycaster(), H = o.height || 1.8;
+  let nose = null; // the tip of the nose: the point of the head furthest forward
+  for (let y = hp.y + 0.02 * H; y < hp.y + 0.16 * H; y += 0.004) { ray.set(new THREE.Vector3(hp.x, y, hp.z + 2), new THREE.Vector3(0, 0, -1)); const h = ray.intersectObject(skin, false)[0]; if (h && (!nose || h.point.z > nose.z)) nose = h.point.clone(); }
+  if (!nose) return;
+  const w = 0.142 * H / 1.8, hgt = w * 1.36, at = new THREE.Vector3(hp.x, nose.y - hgt * 0.02, nose.z - 0.045 * H / 1.8);
+  if (!faceTex[o.face]) { const t = tl.load(o.face); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; faceTex[o.face] = t; }
+  const geo = new DecalGeometry(skin, at, new THREE.Euler(0, 0, 0), new THREE.Vector3(w, hgt, 0.16 * H / 1.8));
+  { const P = geo.attributes.position, N = geo.attributes.normal; for (let i = 0; i < P.count; i++) P.setXYZ(i, P.getX(i) + N.getX(i) * 0.004, P.getY(i) + N.getY(i) * 0.004, P.getZ(i) + N.getZ(i) * 0.004); P.needsUpdate = true; } // (lifted a hair off the skin, so it always shows)
+  const mat = new THREE.MeshStandardMaterial({ map: faceTex[o.face], transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, roughness: 0.62, metalness: 0 });
+  const decal = new THREE.Mesh(geo, mat); decal.applyMatrix4(head.matrixWorld.clone().invert()); decal.renderOrder = 2; head.add(decal);
+}
 function glbFor(o) {
   if (!o || !o.glb) return false; if (glbs[o.glb] !== undefined) return glbs[o.glb];
   glbs[o.glb] = null;
-  new GLTFLoader().load(o.glb, g => {
-    const m = g.scene; m.traverse(x => { if (x.isMesh) { x.castShadow = true; x.receiveShadow = true; x.frustumCulled = false; } });
+  new GLTFLoader().load(o.glb, async g => {
+    const m = g.scene; m.traverse(x => { if (x.isMesh) { x.castShadow = true; x.receiveShadow = true; x.frustumCulled = false; if (x.material) { x.material.envMapIntensity = 0.8; } } });
+    const rest = restOf(m); // (before it's scaled)
     const box = new THREE.Box3().setFromObject(m), k = (o.height || 1.8) / (box.max.y - box.min.y); m.scale.setScalar(k); m.position.y = -box.min.y * k;
-    const holder = new THREE.Group(); holder.add(m); holder.visible = false; moh.add(holder);
-    const walk = g.animations.find(a => /walk/i.test(a.name)), idle = g.animations.find(a => /idle/i.test(a.name));
-    if (walk && !shared.walk) shared.walk = borrowed(walk); if (idle && !shared.idle) shared.idle = borrowed(idle);
-    glbs[o.glb] = { holder, mixer: new THREE.AnimationMixer(m), own: { walk: walk && inPlace(walk), idle }, acts: {} };
+    const holder = new THREE.Group(); holder.add(m); holder.visible = false; try { putFace(o, m, k); } catch (e) {} moh.add(holder);
+    const own = {}; for (const a of g.animations) { const n = a.name.toLowerCase(); if (/run|jog|sprint/.test(n)) own.run = inPlace(a); else if (/walk/.test(n)) own.walk = inPlace(a); else if (/idle|stand|breath/.test(n)) own.idle = a; }
+    const base = o.glb.replace(/\.glb$/, ""); // its other clips, rigged on the same body: <name>-idle.glb, <name>-walk.glb, <name>-run.glb
+    for (const kind of ["idle", "walk", "run"]) if (!own[kind]) { const r = await clipsFrom(`${base}-${kind}.glb`); if (r && r.clip) own[kind] = kind === "idle" ? retarget(r.clip, r.rest, rest) : inPlace(retarget(r.clip, r.rest, rest)); }
+    if (!own.idle && shared.idle) own.idle = retarget(shared.idle.clip, shared.idle.rest, rest);
+    glbs[o.glb] = { holder, mixer: new THREE.AnimationMixer(m), own, acts: {}, rest };
   }, undefined, () => { glbs[o.glb] = false; });
   return null;
 }
 function actOf(r, kind) {
   if (r.acts[kind] !== undefined) return r.acts[kind];
-  const clip = r.own[kind] || shared[kind]; if (!clip) return null; // (not loaded yet: asked again next frame)
+  if (!r.own[kind] && kind === "idle" && shared.idle) r.own.idle = retarget(shared.idle.clip, shared.idle.rest, r.rest);
+  const clip = r.own[kind]; if (!clip) return null;
   const a = r.mixer.clipAction(clip); a.play(); a.setEffectiveWeight(0); return r.acts[kind] = a;
 }
-function realFrame(dt, sp) { // true when this outfit's 3D model is in and shown
-  const r = glbFor(OUTFITS[outfit]);
+const skins = {};
+function wear(r, o) { // the same body, another outfit: only its colour map changes
+  if (r.wearing === o.skin) return; r.wearing = o.skin;
+  const mats = []; r.holder.traverse(x => { if (x.isSkinnedMesh && x.material) mats.push(x.material); });
+  for (const m of mats) { if (!m.userData.own) m.userData.own = m.map;
+    if (!o.skin) { m.map = m.userData.own; m.needsUpdate = true; continue; }
+    if (!skins[o.skin]) { const t = tl.load(o.skin); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; skins[o.skin] = t; }
+    m.map = skins[o.skin]; m.needsUpdate = true; }
+}
+function realFrame(dt, sp) { // true when this outfit's 3D model is in and shown. Idle, walk and run blend by speed, feet in step with the floor
+  const r = glbFor(OUTFITS[outfit]); if (r) wear(r, OUTFITS[outfit]);
   for (const k in glbs) if (glbs[k] && glbs[k] !== r) glbs[k].holder.visible = false;
   if (!r) return false;
   r.holder.visible = true;
-  const amt = Math.min(1, sp / 1.9), w = actOf(r, "walk"), i = actOf(r, "idle");
-  if (w && i) { w.setEffectiveWeight(amt); i.setEffectiveWeight(1 - amt); w.timeScale = Math.max(0.4, sp / 1.7); }
-  else if (w) { w.setEffectiveWeight(1); w.timeScale = amt > 0.08 ? Math.max(0.4, sp / 1.7) : 0; }
-  else if (i) i.setEffectiveWeight(1);
+  const i = actOf(r, "idle"), w = actOf(r, "walk"), ru = actOf(r, "run") || w, wk = w || ru;
+  const mv = Math.min(1, sp / 1.2), fast = ru && wk && ru !== wk ? Math.min(1, Math.max(0, (sp - 1.8) / 1.6)) : 0;
+  if (i) i.setEffectiveWeight(1 - mv);
+  if (wk) { wk.setEffectiveWeight(mv * (1 - fast)); wk.timeScale = Math.max(0.5, sp / 1.45); }
+  if (ru && ru !== wk) { ru.setEffectiveWeight(mv * fast); ru.timeScale = Math.max(0.6, sp / 3.6); }
+  if (!i && wk) wk.timeScale = mv > 0.05 ? wk.timeScale : 0;
   r.mixer.update(dt); return true;
 }
 glbFor(OUTFITS[outfit]); // (the others load when the closet opens)
-new GLTFLoader().load("room/moh/idle.glb", g => { if (g.animations[0]) shared.idle = borrowed(g.animations[0]); for (const k in glbs) if (glbs[k] && glbs[k].acts.idle === undefined) delete glbs[k].acts.idle; }, undefined, () => {}); // (standing still: one idle, shared by every outfit)
+clipsFrom("room/moh/idle.glb").then(r => { if (r && r.clip) shared.idle = r; }); // (standing still, for any outfit without its own idle: retargeted onto its body)
 
 // ---- walking, the camera behind Moh, what is near
 const EMBED = window.parent !== window; // (opened from the site's mango: the site holds the full screen)
@@ -812,9 +855,9 @@ renderer.setAnimationLoop(() => {
   // move
   let f = 0, s = 0;
   if (!busy) { if (keys.KeyW || keys.ArrowUp) f += 1; if (keys.KeyS || keys.ArrowDown) f -= 1; if (keys.KeyA || keys.ArrowLeft) s -= 1; if (keys.KeyD || keys.ArrowRight) s += 1; f -= stick.y; s += stick.x; }
-  const speed = (keys.ShiftLeft || keys.ShiftRight ? 3.6 : 1.9), dir = new THREE.Vector3(Math.sin(yaw) * f - Math.cos(yaw) * s, 0, Math.cos(yaw) * f + Math.sin(yaw) * s); // (forward where the camera looks; right is forward × up)
+  const speed = (keys.ShiftLeft || keys.ShiftRight ? 5.4 : 3.6), dir = new THREE.Vector3(Math.sin(yaw) * f - Math.cos(yaw) * s, 0, Math.cos(yaw) * f + Math.sin(yaw) * s); // (forward where the camera looks; right is forward × up)
   const moving = dir.lengthSq() > 0.01;
-  if (moving) { dir.normalize(); vel.lerp(dir.multiplyScalar(speed), 0.2); } else vel.multiplyScalar(0.8);
+  if (moving) { const l = Math.min(1, dir.length()); dir.normalize(); vel.lerp(dir.multiplyScalar(speed * (coarse ? l : 1)), 1 - Math.exp(-dt * 9)); } else vel.multiplyScalar(Math.exp(-dt * 10));
   const next = moh.position.clone().addScaledVector(vel, dt);
   const rr = Math.hypot(next.x, next.z); if (rr > R - 0.5) next.multiplyScalar((R - 0.5) / rr);
   for (const o of solids) { const dx = next.x - o.c.x, dz = next.z - o.c.y;
@@ -822,7 +865,7 @@ renderer.setAnimationLoop(() => {
     else if (Math.abs(dx) < o.hx && Math.abs(dz) < o.hz) { if (o.hx - Math.abs(dx) < o.hz - Math.abs(dz)) next.x = o.c.x + Math.sign(dx) * o.hx; else next.z = o.c.y + Math.sign(dz) * o.hz; } }
   moh.position.copy(next);
   const sp = vel.length();
-  if (sp > 0.1) { const want = Math.atan2(vel.x, vel.z); let d = want - moh.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); moh.rotation.y += d * 0.18; }
+  if (sp > 0.1) { const want = Math.atan2(vel.x, vel.z); let d = want - moh.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); moh.rotation.y += d * (1 - Math.exp(-dt * 12)); }
   walkT += dt * sp * 3.4;
   const toCam = Math.atan2(camera.position.x - moh.position.x, camera.position.z - moh.position.z);
   let rel = toCam - moh.rotation.y; rel = Math.atan2(Math.sin(rel), Math.cos(rel));
@@ -843,7 +886,7 @@ renderer.setAnimationLoop(() => {
     const hit = camRay.intersectObjects(camBlockers, true)[0];
     if (hit) want.copy(from).addScaledVector(to, Math.max(0.35, hit.distance - 0.25));
   }
-  camera.position.lerp(want, 0.12); camera.lookAt(moh.position.x, 1.3, moh.position.z);
+  camera.position.lerp(want, 1 - Math.exp(-dt * 8)); camera.lookAt(moh.position.x, 1.3, moh.position.z);
   fillLight.position.copy(camera.position).lerp(moh.position, 0.35).setY(camera.position.y + 0.4);
   // what is near
   near = null; let best = 9;
@@ -854,7 +897,6 @@ renderer.setAnimationLoop(() => {
   holo.rotation.z = -t * 0.9; holo.position.y = 1.75 + Math.sin(t * 1.4) * 0.05; holo.lookAt(camera.position);
   gold.material.emissiveIntensity = 1.05 + Math.sin(t * 0.8) * 0.1;
   { const on = near && near.label.includes("SPS"), m = sps.userData.screen.material; if (on !== !!m.map) { m.map = on ? sps.userData.shot : null; m.color.setHex(on ? 0xffffff : 0x101018); m.needsUpdate = true; } }
-  if (window.__dust) { window.__dust.rotation.y = t * 0.02; window.__dust.position.y = Math.sin(t * 0.3) * 0.05; }
   if (window.__speakers) window.__speakers.forEach((w, i) => w.position.z = 0.15 + Math.max(0, Math.sin(t * 14.5 + i)) * 0.006);
   if ((frameNo++ % 3) === 0) { drawScreens(t); towerLight.color.copy(drawCity(t)); } film.uniforms.time.value = t; watchFrames(dt); // (the screens redraw at 20 fps: plenty, and far lighter)
   composer.render();
