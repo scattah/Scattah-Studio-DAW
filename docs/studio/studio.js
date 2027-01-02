@@ -166,11 +166,14 @@ function mixPanel(p,t){const f=t.fx,db=v=>(v>0?'+':'')+v.toFixed(1)+' dB',pc=v=>
  grp('Space and heat',knob('Reverb',()=>f.rev,v=>f.rev=v,0,1,pc,0),knob('Echo',()=>f.echo,v=>f.echo=v,0,1,pc,0),knob('Drive',()=>f.drive,v=>f.drive=v,0,1,pc,0));
  if(pluginsOpen())grp('Scattah plugins',knob('Squeeze',()=>f.sq||0,v=>f.sq=v,0,1,pc,0),knob('Nite Sweep',()=>f.sweep||0,v=>f.sweep=v,0,1,pc,0),knob('Crunch',()=>f.crush||0,v=>f.crush=v,0,1,pc,0),knob('Wide',()=>f.wide||0,v=>f.wide=v,0,1,pc,0));
  else{const g=el('div','grp locked');g.append(el('b',0,'🔒 Scattah plugins'));const r=el('div','row');r.append(el('span',0,'Squeeze · Nite Sweep · Crunch · Wide. Eat the fruit in Scattah Simulation to unlock them.'));const a=el('a','glass','Step inside');a.href='game.html';a.target='_blank';r.append(a);g.append(r);w.append(g)}
+ if(hookahsOpen())grp('Hookahs',knob('Hookahs',()=>f.hk||0,v=>f.hk=v,0,1,pc,0));
+ else{const g=el('div','grp locked');g.append(el('b',0,'🔒 Hookahs'));const r=el('div','row');r.append(el('span',0,'A smoky haze for any track. Sit in the majlis in Scattah Simulation and take a puff of the shisha to unlock it.'));const a=el('a','glass','Step inside');a.href='game.html';a.target='_blank';r.append(a);g.append(r);w.append(g)}
  grp('Place',knob('Volume',()=>t.vol,v=>t.vol=v,0,1,pc,.75),knob('Left / right',()=>t.pan,v=>t.pan=v,-1,1,v=>Math.abs(v)<.02?'Centre':(v<0?'L ':'R ')+Math.round(Math.abs(v)*100),0));
  if(t.type!=='drum'&&t.type!=='audio'||true)grp('Groove',knob('Swing (song)',()=>P.swing,v=>P.swing=v,0,1,pc,0));
  const g=el('div','grp');g.append(el('b',0,t.name));const r=el('div','row');const x=el('button','glass','Delete track');x.onclick=()=>{P.tracks=P.tracks.filter(q=>q!==t);selT=P.tracks[0]?.id||null;sel=null;changed();rebuildGraph();draw()};const u=el('button','glass','Copy track');u.onclick=()=>{const n=JSON.parse(JSON.stringify(t));n.id=nid('t');n.name+=' 2';n.clips.forEach(c=>c.id=nid('c'));P.tracks.splice(P.tracks.indexOf(t)+1,0,n);selT=n.id;changed();draw()};r.append(u,x);g.append(r);w.append(g);p.append(w)}
+function hookahsOpen(){try{return localStorage.getItem('scattah-hookahs')==='1'}catch(e){return false}}
 function pluginsOpen(){try{return localStorage.getItem('scattah-plugins')==='1'}catch(e){return false}}
-addEventListener('storage',e=>{if(e.key==='scattah-plugins'&&typeof drawPanel==='function')drawPanel()});
+addEventListener('storage',e=>{if((e.key==='scattah-plugins'||e.key==='scattah-hookahs')&&typeof drawPanel==='function')drawPanel()});
 let oct=4;const QK='awsedftgyhujkolp;';
 function keysPanel(p,t){if(t.type==='audio'){p.append(el('p',0,'A voice track: press the red button and sing or rap. Pick another track to play its sound here.'));return}
  const bar=el('div','pbar');bar.append(el('b',0,t.name),el('span',0,t.type==='drum'?'Tap the pads (keys 1 to 0). Red button records them.':'Play with your mouse, fingers or the A to ; keys. Notes in the song’s key are marked. Red button records.'));p.append(bar);
@@ -229,7 +232,7 @@ addEventListener('keydown',e=>{if(!P||/INPUT|SELECT|TEXTAREA/.test(e.target.tagN
 addEventListener('keyup',e=>{for(const h of heldKeys)if(h.startsWith(e.key.toLowerCase()+':')){noteOff(+h.split(':')[1]);heldKeys.delete(h)}});
 addEventListener('blur',()=>{for(const m of [...down.keys()])noteOff(m);heldKeys.clear()});addEventListener('resize',()=>{if(P){drawLanes();drawPanel()}});addEventListener('pagehide',()=>{if(P)save()});
 if(innerWidth<860)ppb=14;
-(async()=>{const h=decodeURIComponent(location.hash.slice(1)),ix=JSON.parse(store.get('scst-index')||'[]');const g=Object.keys(GENRES).find(x=>x.toLowerCase()===h.toLowerCase());drawLib();requestAnimationFrame(frame);if(g){await load(demoBeat(g));lg=g;drawLib();return}await load(blank());starter()})();
+(async()=>{const h=decodeURIComponent(location.hash.slice(1)),ix=JSON.parse(store.get('scst-index')||'[]');const g=Object.keys(GENRES).find(x=>x.toLowerCase()===h.toLowerCase());drawLib();requestAnimationFrame(frame);if(g){await load(demoBeat(g));lg=g;drawLib();return}if(h==='record'){await load(demoBeat('Trap'));lg='Trap';drawLib();addTrack('audio');changed();draw();toast('The studio mic is plugged in: record over the beat');setTimeout(()=>{try{record()}catch(e){}},700);return}await load(blank());starter()})(); // (studio.html#record: the mic in the game, recording over a beat)
 // the tour: studio.html#tour shows the DAW off by itself (the laptop in the studio game opens it). Touch anything and it's yours.
 if(location.hash==='#tour'){let on=true;const wait=ms=>new Promise(r=>setTimeout(r,ms)),off=()=>{if(!on)return;on=false;toast('All yours now: change anything')};
  ['pointerdown','keydown','wheel'].forEach(e=>addEventListener(e,off,{once:true,capture:true}));
