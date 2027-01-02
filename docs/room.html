@@ -241,7 +241,7 @@ const sps = new THREE.Group(); scene.add(sps);
   const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.004, 16), new THREE.MeshStandardMaterial({ color: 0x1a1a1e, roughness: 0.6 })); stick.rotation.x = Math.PI / 2; stick.position.set(-0.115, -0.018, 0.0135); sps.add(stick);
   for (const [x, y] of [[0.105, 0.022], [0.125, 0.004], [0.105, -0.014], [0.085, 0.004]]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.004, 14), new THREE.MeshStandardMaterial({ color: 0x24242a, roughness: 0.4 })); b.rotation.x = Math.PI / 2; b.position.set(x, y, 0.0135); sps.add(b); }
   for (const [x, y] of [[-0.13, 0.025], [-0.11, 0.025], [-0.12, 0.035], [-0.12, 0.015]]) { const d = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.007, 0.003), new THREE.MeshStandardMaterial({ color: 0x24242a })); d.position.set(x, y, 0.0135); sps.add(d); }
-  const glow = new THREE.PointLight(0x3aff4a, 0.5, 0.6, 2); glow.position.set(-0.115, -0.018, 0.08); sps.add(glow);
+
   couch.updateMatrixWorld(); sps.position.copy(couch.localToWorld(new THREE.Vector3(-1.72, 0.7, 0.05))); sps.rotation.set(-Math.PI / 2 + 0.05, 0, couch.rotation.y + Math.PI / 2); } // (on the armrest, out of the cats' way)
 // the floor lamp by the couch
 { const brass = new THREE.MeshStandardMaterial({ color: 0xc8a050, metalness: 0.9, roughness: 0.3 });
@@ -348,7 +348,7 @@ const fruit = new THREE.Group(); fruit.position.set(0.78, 0.96, -2.05); fruit.ro
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.006, 0.06, 8), new THREE.MeshBasicMaterial({ color: 0x3aff7a, toneMapped: false })); stem.position.set(-0.03, 0.225, 0); stem.rotation.z = 0.35; fruit.add(stem);
   const holo = new THREE.MeshPhysicalMaterial({ color: 0xdfe8ff, metalness: 1, roughness: 0.12, iridescence: 1, iridescenceIOR: 1.8, iridescenceThicknessRange: [200, 900], side: THREE.DoubleSide });
   for (const [x, y, rz, ry] of [[-0.06, 0.23, 0.9, 0.3], [0.0, 0.245, 0.2, -0.4], [0.055, 0.225, -0.7, 0.2]]) { const leaf = new THREE.Mesh(new THREE.CircleGeometry(0.045, 32, 0, Math.PI), holo); leaf.position.set(x, y, 0.01); leaf.rotation.set(0.3, ry, rz); fruit.add(leaf); }
-  const pl = new THREE.PointLight(0xffa040, 0.6, 0.8, 2); pl.position.set(0, 0.15, 0.15); fruit.add(pl); }
+  }
 let bites = 0;
 function eatMango() {
   if (bites >= 3) { say("Sk@H", "It's growing back. Give it a second."); return; }
@@ -475,7 +475,7 @@ function rigCat(cat, mesh, C) {
   return { y0, H, L, xc, z0 };
 }
 function makeCat(o) {
-  const cat = { ...o, g: new THREE.Group(), rig: new THREE.Group(), eyes: [], purring: 0, lastMeow: -99, near: false, q: [], act: null, phase: 0, speed: 0, gaitV: 0, pose: "loaf", pw: { stand: 0, sit: 0, loaf: 1, stretch: 0, crouch: 0 }, air: 0, look: 0 };
+  const cat = { ...o, g: new THREE.Group(), rig: new THREE.Group(), eyes: [], purring: 0, lastMeow: -99, near: false, q: [], act: null, phase: 0, speed: 0, gaitV: 0, pose: "loaf", pw: { stand: 0, sit: 0, loaf: 1, stretch: 0, crouch: 0, paw: 0 }, air: 0, look: 0 };
   scene.add(cat.g); cat.g.add(cat.rig); cats.push(cat);
   couch.updateMatrixWorld(); cat.homePos = couch.localToWorld(new THREE.Vector3(o.x, 0.49, 0.1)); cat.homeFloor = couch.localToWorld(new THREE.Vector3(o.x * 0.9, 0, 1.0)).setY(0);
   cat.g.position.copy(cat.homePos); cat.home = couch.rotation.y + o.turn; cat.g.rotation.y = cat.home; // (on the cushion, facing the room)
@@ -494,7 +494,7 @@ function makeCat(o) {
     for (const sx of [-1, 1]) { let best = null; for (const p of hits) if (Math.abs(p.y - eyeY) < 0.008 && Math.abs(Math.abs(p.x - front.x) - 0.018) < 0.008 && Math.sign(p.x - front.x) === sx && (!best || p.z > best.z)) best = p;
       const at = cat.rig.localToWorld((best || V(front.x + sx * 0.018, eyeY, front.z - 0.02)).clone().add(V(0, 0, 0.0015)));
       const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0058, 14, 10), new THREE.MeshBasicMaterial({ color: 0x6f8a2a })); head.worldToLocal(at); eye.position.copy(at); eye.scale.set(1, 0.8, 0.5); head.add(eye); cat.eyes.push(eye); }
-    cat.glowL = new THREE.PointLight(0xb8ff40, 0.03, 0.5, 2); head.add(cat.glowL); cat.glowL.position.copy(cat.eyes[0].position).add(V(0, 0, 0.04));
+    
   }, undefined, () => {});
   return cat;
 }
@@ -507,6 +507,7 @@ const POSES = {
   sit: { hips: -0.62, hipsDrop: 0.26, chest: 0.12, neck: 0.35, head: 0.15, B1: -1.05, B2: 2.0, B3: -0.9, F1: 0.5, F2: 0, F3: 0, tail1: -0.35, tail2: 0.2, tailY: 1.0 },
   loaf: { hips: 0.02, hipsDrop: 0.82, chest: 0, neck: 0.15, head: 0.1, B1: -0.9, B2: 2.2, B3: -1.2, F1: 1.35, F2: -2.5, F3: 0.9, tail1: -0.2, tail2: 0.1, tailY: 1.3 },
   stretch: { hips: 0.32, hipsDrop: 0.2, chest: 0.12, neck: -0.2, head: -0.2, B1: 0.1, B2: 0, B3: 0, F1: -0.95, F2: 0.2, F3: 0.25, tail1: 0.9, tail2: -0.3, tailY: 0 },
+  paw: { hips: -1.02, hipsDrop: 0.18, chest: 0.1, neck: 0.55, head: 0.35, B1: -1.15, B2: 2.05, B3: -0.9, F1: 0.75, F2: -0.5, F3: 0.3, tail1: -0.3, tail2: 0.3, tailY: 0.6 },
   crouch: { hips: -0.05, hipsDrop: 0.45, chest: 0.05, neck: 0.1, head: 0.05, B1: -0.7, B2: 1.5, B3: -0.7, F1: 0.7, F2: -1.3, F3: 0.5, tail1: -0.15, tail2: 0.25, tailY: 0 },
 };
 function legAngle(f, A) { return f < 0.38 ? A - 2 * A * SS(0, 1, f / 0.38) : -A + 2 * A * (f - 0.38) / 0.62; } // (swing forward quickly, push back slowly)
@@ -526,7 +527,8 @@ function poseCat(cat, t, dt) { const B = cat.B, pw = cat.pw; if (!B) return;
     const key = g.front ? "F" : "B", air = cat.air; const j1 = B[g.name + "1"], j2 = B[g.name + "2"], j3 = B[g.name + "3"];
     const jump = air ? (g.front ? -0.5 : 0.6) * Math.sin(air * Math.PI) : 0; // (reach out with the front paws, push off with the back ones)
     j1.rotation.set(P(key + "1") + swing + jump - (g.front ? B.hips.rotation.x + B.chest.rotation.x : B.hips.rotation.x) * stand, 0, 0);
-    j2.rotation.set(P(key + "2") + (g.front ? 1 : -1) * lift, 0, 0); j3.rotation.set(P(key + "3") + (g.front ? -0.4 : 0.5) * lift, 0, 0); }
+    j2.rotation.set(P(key + "2") + (g.front ? 1 : -1) * lift, 0, 0); j3.rotation.set(P(key + "3") + (g.front ? -0.4 : 0.5) * lift, 0, 0);
+    if (g.name === "FR" && pw.paw > 0.05) { const sw = Math.sin(t * 5.2), tap = Math.max(0, Math.sin(t * 2.6)); j1.rotation.x += pw.paw * (-1.55 + sw * 0.35 * tap); j1.rotation.z = pw.paw * (-0.25 + sw * 0.2); j2.rotation.x += pw.paw * (0.9 - tap * 0.5); j3.rotation.x += pw.paw * 0.5; } else j1.rotation.z = 0; } // (batting at the glass)
   const sway = Math.sin(t * (v > 0.02 ? 2.2 : 0.8) + cat.x) * (v > 0.02 ? 0.25 : 0.12), up = stand * (v > 0.02 ? (run ? 0.3 : 1.0) : 0.5); // (tail up and curling when she walks, swishing when she rests)
   B.tail1.rotation.set(P("tail1") + up + stand * 0.2, sway + P("tailY") * 0.5, 0); B.tail2.rotation.set(P("tail2") - up * 0.35, sway * 0.8 + P("tailY") * 0.4, 0); B.tail3.rotation.set(-up * 0.35, sway * 1.1 + P("tailY") * 0.3, 0); B.tail4.rotation.set(-up * 0.25, sway * 1.3, 0);
 }
@@ -553,7 +555,11 @@ function catDirector(t) {
   if (catPhase === "nap") { catPhase = "wander"; // (they wake, stretch, hop down and potter about: a few steps, a sit, a look around)
     for (const c of cats) { const acts = wake(c); for (let i = 0; i < 3; i++) acts.push({ k: "move", to: carpetPt(), v: WALK }, { k: "pose", pose: Math.random() < 0.6 ? "sit" : "stand", d: 2.5 + Math.random() * 3, look: true }); c.q = acts; }
     setTimeout(() => meow(a.pitch, "short", a.g.position), 900); catPhaseT = t + 4; }
-  else if (catPhase === "wander") { catPhase = "play"; // (play: one crouches and wiggles, pounces, and the other bolts; a short chase)
+  else if (catPhase === "wander") { catPhase = "tank"; // (Leila goes to see the axolotl: she sits, then rears up and paws at the glass)
+    const L0 = cats[0], out = Math.atan2(tank.position.x - tankFront().x, tank.position.z - tankFront().z), at = tankFront(0.27);
+    L0.q = [{ k: "move", to: tankFront(1.1), v: WALK }, { k: "move", to: at, v: WALK * 0.7 }, { k: "pose", pose: "sit", d: 2, face: out }, { k: "pose", pose: "paw", d: 8, face: out, visit: true }, { k: "pose", pose: "sit", d: 1.5, face: out }, { k: "pose", pose: "paw", d: 5, face: out, visit: true }, { k: "pose", pose: "sit", d: 3, face: out, look: true }];
+    cats[1].q = [{ k: "move", to: carpetPt(), v: WALK }, { k: "pose", pose: "loaf", d: 20 }]; catPhaseT = t + 3; }
+  else if (catPhase === "tank") { catPhase = "play"; // (play: one crouches and wiggles, pounces, and the other bolts; a short chase)
     const spot = carpetPt(), run = [carpetPt(), carpetPt(), carpetPt()];
     b.q = [{ k: "move", to: spot, v: WALK }, { k: "pose", pose: "stand", d: 2.2, face: null }, { k: "move", to: run[0], v: RUN }, { k: "move", to: run[1], v: TROT }, { k: "move", to: run[2], v: RUN }, { k: "pose", pose: "sit", d: 2 }];
     a.q = [{ k: "move", to: spot.clone().add(V(1.6, 0, 0.6)), v: WALK }, { k: "pose", pose: "crouch", d: 1.6, faceAt: b, wiggle: true }, { k: "jump", to: spot.clone().add(V(0.35, 0, 0.15)), dur: 0.55, h: 0.35 },
@@ -576,7 +582,7 @@ function catStep(cat, t, dt) {
     if (a.k === "jump") { const u = Math.min(1, (t - a.t0) / a.dur); p.lerpVectors(a.from, a.to, u); p.y = a.from.y + (a.to.y - a.from.y) * u + Math.sin(Math.PI * u) * a.h;
       const d = a.to.clone().sub(a.from).setY(0); if (d.lengthSq() > 1e-4) face(cat, Math.atan2(d.x, d.z), dt, 10); cat.air = u < 1 ? u : 0; cat.pose = "stand"; if (u >= 1) { cat.act = null; cat.air = 0; } }
     else if (a.k === "pose") { if (a.face !== undefined && a.face !== null) face(cat, a.face, dt, 3); if (a.faceAt) face(cat, Math.atan2(a.faceAt.g.position.x - p.x, a.faceAt.g.position.z - p.z), dt, 4);
-      if (a.wiggle && cat.B) cat.B.hips.rotation.z += Math.sin(t * 16) * 0.08; if (t - a.t0 > a.d) cat.act = null; } }
+      if (a.wiggle && cat.B) cat.B.hips.rotation.z += Math.sin(t * 16) * 0.08; if (a.visit) tankVisit = 0.5; if (t - a.t0 > a.d) cat.act = null; } }
   cat.gaitV = cat.speed;
 }
 function catsFrame(t, dt) {
@@ -592,12 +598,132 @@ function catsFrame(t, dt) {
     poseCat(cat, t, dt);
     const blink = ((t + cat.x) % 4.3) < 0.13 || ((t + 1.7 + cat.x) % 7.1) < 0.12, sleepy = cat.pose === "loaf" && !cat.purring && !near;
     for (const e of cat.eyes) { e.scale.y = blink || sleepy ? 0.06 : (cat.purring ? 0.4 : 0.8); e.material.color.setHex(cat.purring ? 0x86a434 : 0x6f8a2a); }
-    if (cat.glowL) cat.glowL.intensity = (blink || sleepy) ? 0 : cat.purring ? 0.06 : 0.03;
+    
     if (!cat.act && cat.g.position.distanceTo(cat.homePos) < 0.1) face(cat, cat.home, dt, 1.2); }
   // a sleepy purr when you stand by the couch while they nap
   const napNear = !petting && cats.find(c => c.body && c.pose === "loaf" && !c.act && Math.hypot(moh.position.x - c.g.position.x, moh.position.z - c.g.position.z) < 1.6);
   if (napNear && !dozing && !purrNode) { dozing = napNear; purr(true, napNear.g.position, true); } else if (!napNear && dozing) { dozing = null; purr(false); }
 }
+// ---- the axolotl's tank, in loving memory (2021–2025): a blue-lit tank on a little black stand, glowing coral and a rock cave,
+// and the axolotl herself, pale and glowing green under the blue light, with feathery pink gills. Leila comes to visit and paws at the glass.
+const TANK_A = 1.4, tank = new THREE.Group(); tank.position.set(Math.cos(TANK_A) * (R - 0.62), 0, Math.sin(TANK_A) * (R - 0.62)); tank.lookAt(0, 0, 0); scene.add(tank);
+const TW = 0.9, TH = 0.58, TD = 0.46, TY = 0.42; // (tank width, height, depth, and where its floor sits)
+{ const black = new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.55, metalness: 0.2 });
+  const top = new THREE.Mesh(new RoundedBoxGeometry(TW + 0.06, 0.035, TD + 0.06, 2, 0.008), black); top.position.y = TY - 0.0175; tank.add(top);
+  const shelf = new THREE.Mesh(new THREE.BoxGeometry(TW, 0.025, TD), black); shelf.position.y = 0.22; tank.add(shelf); const shelf2 = new THREE.Mesh(new THREE.BoxGeometry(TW, 0.025, TD), black); shelf2.position.y = 0.04; tank.add(shelf2);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.035, TY - 0.035, 0.035), black); leg.position.set(sx * (TW / 2 + 0.01), (TY - 0.035) / 2, sz * (TD / 2 + 0.01)); leg.castShadow = true; tank.add(leg); }
+  [top, shelf].forEach(m => { m.castShadow = m.receiveShadow = true; });
+  // the glass, its edges, the white rim and light on top, and the little filter at the back corner
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(TW, TH, TD), new THREE.MeshPhysicalMaterial({ color: 0x9fb8ff, roughness: 0.02, metalness: 0, transparent: true, opacity: 0.06, clearcoat: 1, depthWrite: false, side: THREE.FrontSide })); glass.position.y = TY + TH / 2; glass.renderOrder = 3; tank.add(glass);
+  { const c = document.createElement("canvas"); c.width = 64; c.height = 256; const x = c.getContext("2d"), gr = x.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, "#3358ff"); gr.addColorStop(0.35, "#1a36e8"); gr.addColorStop(1, "#0a1698"); x.fillStyle = gr; x.fillRect(0, 0, 64, 256);
+    const wt = new THREE.CanvasTexture(c); wt.colorSpace = THREE.SRGBColorSpace; const wm = new THREE.MeshBasicMaterial({ map: wt, toneMapped: false });
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(TW - 0.01, TH - 0.04), wm); back.position.set(0, TY + (TH - 0.04) / 2, -TD / 2 + 0.004); tank.add(back);
+    for (const sx of [-1, 1]) { const sd = new THREE.Mesh(new THREE.PlaneGeometry(TD - 0.01, TH - 0.04), new THREE.MeshBasicMaterial({ map: wt, toneMapped: false, transparent: true, opacity: 0.55, depthWrite: false })); sd.rotation.y = -sx * Math.PI / 2; sd.position.set(sx * (TW / 2 - 0.004), TY + (TH - 0.04) / 2, 0); tank.add(sd); }
+    const haze = new THREE.Mesh(new THREE.BoxGeometry(TW - 0.02, TH - 0.06, TD - 0.03), new THREE.MeshBasicMaterial({ color: 0x1a3aff, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.BackSide })); haze.position.y = TY + (TH - 0.06) / 2 + 0.01; haze.renderOrder = 2; tank.add(haze);
+    const surf = new THREE.Mesh(new THREE.PlaneGeometry(TW - 0.02, TD - 0.02), new THREE.MeshBasicMaterial({ color: 0x6f8cff, transparent: true, opacity: 0.18, toneMapped: false, depthWrite: false, side: THREE.DoubleSide })); surf.rotation.x = -Math.PI / 2; surf.position.y = TY + TH - 0.045; tank.add(surf); tank.userData.surf = surf; }
+  const edge = new THREE.MeshStandardMaterial({ color: 0x9fb4ff, roughness: 0.3, transparent: true, opacity: 0.5 });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.008, TH, 0.008), edge); e.position.set(sx * TW / 2, TY + TH / 2, sz * TD / 2); tank.add(e); }
+  const rim = new THREE.Mesh(new RoundedBoxGeometry(TW + 0.02, 0.03, TD + 0.02, 2, 0.006), new THREE.MeshStandardMaterial({ color: 0xf2f4f8, roughness: 0.4 })); rim.position.y = TY + TH + 0.012; tank.add(rim);
+  for (const lx of [-0.2, 0, 0.2]) { const led = new THREE.Mesh(new THREE.CircleGeometry(0.018, 16), new THREE.MeshBasicMaterial({ color: 0x7f9cff, toneMapped: false })); led.rotation.x = Math.PI / 2; led.position.set(lx - 0.08, TY + TH - 0.004, -0.06); tank.add(led); }
+  const filt = new THREE.Mesh(new RoundedBoxGeometry(0.1, 0.12, 0.06, 2, 0.01), new THREE.MeshStandardMaterial({ color: 0xeeeeee, roughness: 0.5 })); filt.position.set(TW / 2 - 0.07, TY + TH - 0.04, -TD / 2 + 0.05); tank.add(filt);
+  const blue = new THREE.SpotLight(0x2448ff, 2.2, 1.4, 1.1, 0.6, 1.2); blue.position.set(-0.08, TY + TH - 0.03, -0.04); blue.target.position.set(-0.05, TY, 0); tank.add(blue, blue.target); // (the water glows blue from the lid's LEDs)
+  const wash = new THREE.PointLight(0x2a50ff, 1.6, 3.0, 2); wash.position.set(0, TY + TH + 0.15, 0.25); tank.add(wash); // (the blue glow on the wall and the floor around it)
+  // gravel: pale and fine
+  { const c = document.createElement("canvas"); c.width = c.height = 256; const x = c.getContext("2d"); x.fillStyle = "#6f82c8"; x.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 2600; i++) { const v = 90 + Math.random() * 80 | 0; x.fillStyle = `rgb(${v * 0.75 | 0},${v * 0.85 | 0},${Math.min(255, v + 60)})`; x.beginPath(); x.arc(Math.random() * 256, Math.random() * 256, 0.8 + Math.random() * 2.2, 0, 7); x.fill(); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 1.6); t.colorSpace = THREE.SRGBColorSpace;
+    const gv = new THREE.Mesh(new THREE.BoxGeometry(TW - 0.02, 0.04, TD - 0.02), new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, bumpMap: t, bumpScale: 0.6 })); gv.position.y = TY + 0.02; gv.receiveShadow = true; tank.add(gv); }
+  // the decor: a dark rock cave, a branching pink coral, glowing green fan corals, little plants
+  const rockM = new THREE.MeshStandardMaterial({ color: 0x1c1a2a, roughness: 0.9, flatShading: true });
+  const rockAt = (x, y, z, r, sy, seed) => { const geo = new THREE.IcosahedronGeometry(r, 3), pa = geo.attributes.position, v = new THREE.Vector3();
+    for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i).normalize(); const n = Math.sin(v.x * 7 + seed) * Math.cos(v.y * 6 - seed) * Math.sin(v.z * 8 + seed * 2) * 0.18 + Math.sin(v.x * 17 + v.z * 13 + seed) * 0.06; v.multiplyScalar(r * (1 + n)); v.y *= sy; pa.setXYZ(i, v.x, v.y, v.z); }
+    geo.computeVertexNormals(); const m = new THREE.Mesh(geo, rockM); m.position.set(x, TY + 0.04 + y, z); tank.add(m); };
+  rockM.flatShading = false;
+  rockAt(0.24, 0.06, -0.11, 0.12, 1.3, 1); rockAt(0.31, 0.12, -0.06, 0.08, 1.2, 2); rockAt(0.18, 0.2, -0.13, 0.07, 1.4, 3); rockAt(0.35, 0.03, 0.04, 0.07, 0.8, 4); rockAt(0.08, 0.02, -0.15, 0.06, 0.7, 5);
+  { const arch = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.028, 10, 24, Math.PI), new THREE.MeshStandardMaterial({ color: 0x241a2a, roughness: 0.85 })); arch.position.set(-0.2, TY + 0.04, 0.02); arch.rotation.y = 0.35; tank.add(arch);
+    for (const [a, hex] of [[0.5, 0xff6fa5], [2.2, 0x6f9cff]]) { const spot = new THREE.Mesh(new THREE.SphereGeometry(0.012, 10, 8), new THREE.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.7 })); spot.position.set(Math.cos(a) * 0.1, Math.sin(a) * 0.1, 0.022); arch.add(spot); } } // (the log arch with its little glowing spots)
+  const glowM = (hex, k) => new THREE.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: k * 0.9, roughness: 0.6 }); // (the decor fluoresces under the blue light)
+  const coral = (x, z, hex, n) => { const m = glowM(hex, 0.55), grp = new THREE.Group(); grp.position.set(x, TY + 0.04, z); tank.add(grp);
+    const branch = (p, dir, len, r, d) => { const end = p.clone().addScaledVector(dir, len), c = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.75, r, len, 6), m); c.position.copy(p).add(end).multiplyScalar(0.5); c.quaternion.setFromUnitVectors(V(0, 1, 0), dir); grp.add(c);
+      if (d > 0) for (let i = 0; i < 2; i++) { const nd = dir.clone().add(V((Math.random() - 0.5) * 1.1, 0.35, (Math.random() - 0.5) * 0.5)).normalize(); branch(end, nd, len * 0.72, r * 0.75, d - 1); } };
+    branch(V(0, 0, 0), V(0, 1, 0), 0.08, 0.009, n); };
+  coral(0.02, -0.06, 0xff4f7a, 3); coral(0.1, -0.13, 0xff6a5a, 2);
+  for (const [x, z, s] of [[-0.28, -0.1, 1], [-0.18, -0.15, 0.8], [0.36, -0.15, 0.7]]) { const m = glowM(0x5dff8a, 0.6); for (let i = 0; i < 4; i++) { const d = new THREE.Mesh(new THREE.CylinderGeometry(0.035 * s * (1 - i * 0.15), 0.03 * s, 0.008, 12), m); d.position.set(x + (i % 2) * 0.01, TY + 0.06 + i * 0.04 * s, z); d.rotation.z = (i % 2 ? 0.2 : -0.2); tank.add(d); }
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.008, 0.16 * s, 6), m); st.position.set(x, TY + 0.04 + 0.08 * s, z); tank.add(st); }
+  for (const [x, z, hex] of [[-0.38, 0.0, 0x2fd6a0], [0.18, 0.08, 0xb06bff], [-0.1, 0.12, 0x3fe07a]]) for (let i = 0; i < 5; i++) { const b = new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.09 + Math.random() * 0.06, 5), glowM(hex, 0.45)); b.position.set(x + (Math.random() - 0.5) * 0.04, TY + 0.08, z + (Math.random() - 0.5) * 0.03); b.rotation.set((Math.random() - 0.5) * 0.5, 0, (Math.random() - 0.5) * 0.6); tank.add(b); }
+  // on the wall above: RIP 2021–2025, softly lit
+  const c = document.createElement("canvas"); c.width = 1024; c.height = 360; const x = c.getContext("2d"); x.textAlign = "center"; x.shadowColor = "#7dffb0"; x.shadowBlur = 28; x.fillStyle = "#eafff2";
+  x.font = "italic 700 150px Saira, Georgia, serif"; x.fillText("RIP", 512, 170); x.shadowBlur = 18; x.font = "600 92px Saira, Georgia, serif"; x.fillText("2021 – 2025", 512, 300);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.37), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, toneMapped: false, depthWrite: false })); sign.position.set(0, 1.78, -0.2); tank.add(sign);
+  }
+// the axolotl: a 3D build of him from his photos, given a swimming spine here, glowing a shifting green, cyan and turquoise
+// through his see-through body, with his pink gills kept pink
+const axo = { g: new THREE.Group(), pos: V(0, 0, 0.05), head: 0, target: V(0, 0, 0), mode: "swim", modeT: 0, speed: 0, bones: [], legs: [], gills: [], lap: Math.random() * 6 };
+axo.g.position.copy(axo.pos); tank.add(axo.g);
+new GLTFLoader().load("room/axo/axolotl.glb", gl => {
+  let mesh = null; gl.scene.traverse(x => { if (x.isMesh && !mesh) mesh = x; }); if (!mesh) return; gl.scene.updateMatrixWorld(true);
+  const geo = mesh.geometry.clone(); geo.applyMatrix4(mesh.matrixWorld); geo.computeBoundingBox(); let bb = geo.boundingBox;
+  if (bb.max.x - bb.min.x > bb.max.z - bb.min.z) geo.rotateY(-Math.PI / 2); // (his length along z)
+  geo.computeBoundingBox(); bb = geo.boundingBox; const P = geo.attributes.position, n = P.count;
+  // which end is his head? the end with the wide gills
+  const wid = (lo, hi) => { let m = 0; for (let i = 0; i < n; i++) { const u = (P.getZ(i) - bb.min.z) / (bb.max.z - bb.min.z); if (u >= lo && u <= hi) m = Math.max(m, Math.abs(P.getX(i) - (bb.min.x + bb.max.x) / 2)); } return m; };
+  if (wid(0, 0.3) > wid(0.7, 1)) geo.rotateY(Math.PI);
+  geo.computeBoundingBox(); bb = geo.boundingBox; const c = bb.getCenter(new THREE.Vector3()); geo.translate(-c.x, -bb.min.y, -bb.min.z); geo.computeBoundingBox(); bb = geo.boundingBox;
+  const L = bb.max.z, k = 0.25 / L; geo.scale(k * 0.86, k, k); // (about 25 cm, a touch slim)
+  geo.translate(0, 0, 0); const Lz = L * k;
+  const bz = [0, 0.16, 0.32, 0.46, 0.6, 0.74].map(u => u * Lz), bones = bz.map(() => new THREE.Bone()); bones.forEach((b, i) => { b.position.z = i ? bz[i] - bz[i - 1] : 0; if (i) bones[i - 1].add(b); });
+  const si = [], sw = []; for (let i = 0; i < n; i++) { const z = P.getZ(i); let j = 0; while (j < bz.length - 1 && z > bz[j + 1]) j++; const f = j < bz.length - 1 ? Math.min(1, Math.max(0, (z - bz[j]) / (bz[j + 1] - bz[j]))) : 0; const s = f * f * (3 - 2 * f); si.push(j, Math.min(j + 1, bz.length - 1), 0, 0); sw.push(1 - s, s, 0, 0); }
+  geo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4)); geo.computeVertexNormals();
+  const src = mesh.material, mat = new THREE.MeshPhysicalMaterial({ map: src.map || null, color: 0xffffff, roughness: 0.34, metalness: 0, clearcoat: 0.5, clearcoatRoughness: 0.3, transparent: true, opacity: 0.88, emissive: 0x2cff7a, emissiveIntensity: 0.28, side: THREE.DoubleSide });
+  mat.onBeforeCompile = sh => { sh.uniforms.glowT = axo.glowU = { value: 0 };
+    sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+      { vec3 alb = diffuseColor.rgb; float pink = clamp((alb.r - alb.g) * 5.0 - 0.45, 0.0, 1.0); float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); vec3 skin = emissive / max(0.001, max(emissive.r, max(emissive.g, emissive.b))); diffuseColor.rgb = mix(lum * skin * 1.05, vec3(1.0, 0.42, 0.66) * (0.6 + lum * 0.4), pink); // (green skin, pink gills)
+        float rim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.0); // (the glow is brightest at his edges, like light through a see-through body)
+        totalEmissiveRadiance *= (1.0 - pink) * (0.8 + rim * 0.4); }`);
+    sh.fragmentShader = sh.fragmentShader.replace("#include <opaque_fragment>", `#include <opaque_fragment>
+      { float rim2 = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 1.5); gl_FragColor.a *= mix(1.0, 0.62, rim2); }`); }; // (thinner at the edges, as he is)
+  const sk = new THREE.SkinnedMesh(geo, mat); sk.frustumCulled = false; sk.renderOrder = 4; sk.add(bones[0]); sk.bind(new THREE.Skeleton(bones));
+  const hold = new THREE.Group(); hold.position.z = -Lz / 2; hold.add(sk); axo.g.add(hold); axo.bones = bones; axo.L = Lz; axo.sk = sk; axo.mat = mat;
+  axo.glowL = { color: new THREE.Color() }; // (no light thrown: the green is in his skin)
+}, undefined, () => {});
+const AX = { x: TW / 2 - 0.16, y0: TY + 0.045, y1: TY + TH - 0.14, z: TD / 2 - 0.13 }; // (where his middle can go, inside the glass)
+function axoPick(kind) { if (kind === "glass") return V((Math.random() - 0.5) * 0.3, AX.y0 + 0.07, AX.z);
+  if (kind === "lap") { axo.lap += 0.9 + Math.random() * 0.6; return V(Math.cos(axo.lap) * AX.x, AX.y0 + 0.05 + (0.5 + 0.5 * Math.sin(axo.lap * 0.7)) * (AX.y1 - AX.y0 - 0.05), Math.sin(axo.lap) * AX.z); } // (laps around the tank, rising and dipping)
+  if (kind === "swim") return V((Math.random() * 2 - 1) * AX.x, AX.y0 + 0.05 + Math.random() * (AX.y1 - AX.y0 - 0.05), (Math.random() * 2 - 1) * AX.z);
+  return V((Math.random() * 2 - 1) * AX.x * 0.85, AX.y0, (Math.random() * 1.4 - 0.5) * AX.z); }
+let tankVisit = 0, tankView = false, pellet = null;
+function feedAxo() { if (pellet) return; pellet = new THREE.Mesh(new THREE.SphereGeometry(0.006, 8, 6), new THREE.MeshStandardMaterial({ color: 0x7a3a22, roughness: 0.8 })); pellet.position.set((Math.random() - 0.5) * 0.4, TY + TH - 0.05, (Math.random() - 0.5) * 0.15); tank.add(pellet); }
+function axoFrame(t, dt) { const a = axo;
+  if (a.glowU) { a.glowU.value = t; const h = 0.36 + 0.09 * Math.sin(t * 0.23) + 0.04 * Math.sin(t * 0.61); a.mat.emissive.setHSL(h, 0.9, 0.45); } // (green, cyan, turquoise, slowly)
+  if (pellet) { pellet.position.y = Math.max(AX.y0 - 0.01, pellet.position.y - dt * 0.03); pellet.position.x += Math.sin(t * 2) * dt * 0.004; }
+  const wantGlass = tankVisit > 0 || tankView;
+  if (pellet && a.mode !== "food") { a.mode = "food"; a.modeT = t + 30; }
+  if (a.mode === "food") { if (!pellet) { a.mode = "rest"; a.modeT = t + 3; } else { a.target = pellet.position.clone(); if (a.pos.distanceTo(pellet.position) < 0.035) { tank.remove(pellet); pellet = null; a.gulp = t; } } } // (a gulp)
+  else if (wantGlass && a.mode !== "glass") { a.mode = "glass"; a.target = axoPick("glass"); a.modeT = t + 3; }
+  else if (!wantGlass && a.mode === "glass") a.modeT = 0;
+  if (a.mode !== "food" && t > a.modeT) { const r = Math.random(); if (wantGlass) { a.target = a.tapAt || axoPick("glass"); a.tapAt = null; a.modeT = t + 2.5 + Math.random() * 2; }
+    else if (a.mode === "lap" && r < 0.75) { a.target = axoPick("lap"); a.modeT = t + 3.5; }
+    else { a.mode = r < 0.55 ? "lap" : r < 0.72 ? "swim" : r < 0.87 ? "walk" : "rest"; a.target = a.mode === "rest" ? a.pos.clone().setY(AX.y0) : axoPick(a.mode === "walk" ? "walk" : a.mode === "lap" ? "lap" : "swim"); a.modeT = t + (a.mode === "rest" ? 4 + Math.random() * 5 : a.mode === "lap" ? 3.5 : 7); } }
+  const d = a.target.clone().sub(a.pos), dist = d.length(), swim = a.mode !== "walk" && a.mode !== "rest" && (a.pos.y > AX.y0 + 0.015 || d.y > 0.01 || a.mode === "lap" || a.mode === "swim");
+  if (dist < 0.02 && (a.mode === "lap" || a.mode === "swim")) a.modeT = 0;
+  const vmax = a.mode === "rest" ? 0 : swim ? (a.mode === "food" ? 0.11 : 0.085) : 0.03; a.speed += ((dist > 0.012 ? vmax : 0) - a.speed) * (1 - Math.exp(-dt * 1.6));
+  if (dist > 0.003) { const want = Math.atan2(d.x, d.z); let dh = want - a.head; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); const rate = swim ? 1.5 : 1.2; a.head += dh * (1 - Math.exp(-dt * rate)); a.turn = dh; }
+  const fwd = V(Math.sin(a.head), 0, Math.cos(a.head)); a.pos.addScaledVector(fwd, a.speed * dt * Math.max(0.3, Math.cos(Math.min(1.4, Math.abs(a.turn || 0)))));
+  if (swim) a.pos.y += Math.max(-0.05, Math.min(0.05, d.y * 1.5)) * dt; else a.pos.y += (AX.y0 - a.pos.y) * (1 - Math.exp(-dt * 1.2)); // (he sinks gently to the gravel when he stops swimming)
+  a.pos.x = Math.max(-AX.x, Math.min(AX.x, a.pos.x)); a.pos.z = Math.max(-AX.z, Math.min(AX.z, a.pos.z)); a.pos.y = Math.max(AX.y0, Math.min(AX.y1, a.pos.y));
+  const pitch = swim ? -Math.max(-0.45, Math.min(0.45, d.y / Math.max(0.05, Math.hypot(d.x, d.z)) * 0.6)) : 0; a.pitchS = (a.pitchS || 0) + (pitch - (a.pitchS || 0)) * (1 - Math.exp(-dt * 2));
+  a.g.position.set(a.pos.x, a.pos.y + 0.008 + (swim ? Math.sin(t * 1.7) * 0.004 : 0), a.pos.z); a.g.rotation.set(a.pitchS, a.head, swim ? -(a.turn || 0) * 0.15 : 0, "YXZ");
+  // the body: a slow S-wave that starts at the head and grows down the tail; calmer when he walks, nearly still at rest
+  const sv = Math.min(1, a.speed / 0.085), amp = swim ? 0.22 + 0.2 * sv : a.mode === "rest" ? 0.025 : 0.1, w = swim ? 4.5 + 4 * sv : 3; a.ph = (a.ph || 0) + dt * w;
+  const gulp = a.gulp && t - a.gulp < 0.4 ? Math.sin((t - a.gulp) / 0.4 * Math.PI) : 0;
+  a.bones.forEach((b, i) => { const k = (5 - i) / 5; b.rotation.y = Math.sin(a.ph - i * 0.85) * amp * (0.25 + k * k) + (i >= 4 ? (a.turn || 0) * 0.12 : 0); b.rotation.x = i === 5 ? -gulp * 0.25 + Math.sin(t * 0.9) * 0.02 : 0; }); }
+const tankFront = (d = 0.55) => tank.localToWorld(V(0, 0, TD / 2 + d)).setY(0);
+function lookTank(on) { tankView = on; busy = on; document.getElementById("tasks").style.display = on ? "none" : ""; if (on) say("In loving memory · 2021 – 2025", "Tap the glass and he swims to it · F feeds him · E steps back"); }
+addEventListener("keydown", e => { if (!tankView) return; if (e.code === "KeyE" || e.code === "Escape") { e.stopImmediatePropagation(); lookTank(false); } else if (e.code === "KeyF") { e.stopImmediatePropagation(); feedAxo(); } }, true);
+addEventListener("pointerdown", e => { if (!tankView) return; const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera); // (tap the glass: he comes to where you tapped)
+  const hit = r.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(tank.localToWorld(V(0, 0, 1)).sub(tank.position).normalize(), tank.localToWorld(V(0, 0, TD / 2))), new THREE.Vector3()); if (!hit) return;
+  const lp = tank.worldToLocal(hit); if (Math.abs(lp.x) < TW / 2 && lp.y > TY && lp.y < TY + TH) { axo.tapAt = V(Math.max(-AX.x, Math.min(AX.x, lp.x)), Math.max(AX.y0, Math.min(AX.y1, lp.y)), AX.z); axo.target = axo.tapAt.clone(); axo.mode = "glass"; axo.modeT = clock.elapsedTime + 3; } }, true);
+
 // ---- the poster wall: Moh's nine framed posters, from his own wall at home
 { const frameM = new THREE.MeshPhysicalMaterial({ color: 0x0a0a0b, roughness: 0.3, metalness: 0.4, clearcoat: 0.6 }), glassM = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, transparent: true, opacity: 0.025, clearcoat: 1 });
   const A0 = 2.13, W = 0.52, Hh = 0.7, gapA = 0.082;
@@ -607,7 +733,8 @@ function catsFrame(t, dt) {
     const t = tex(`room/posters/p${i}.webp`); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
     const art = new THREE.Mesh(new THREE.PlaneGeometry(W, Hh), new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.42, roughness: 0.85 })); art.position.z = 0.0185; g.add(art); // (gallery-lit: every poster reads clearly)
     const gl = new THREE.Mesh(new THREE.PlaneGeometry(W, Hh), glassM); gl.position.z = 0.02; g.add(gl); }
-  for (const da of [-0.09, 0, 0.09]) { const a = A0 + da, wash = new THREE.SpotLight(0xfff2e2, 9, 5, 0.32, 0.55, 1.4); wash.position.set(Math.cos(a) * (R - 1.4), H - 0.15, Math.sin(a) * (R - 1.4)); wash.target.position.set(Math.cos(a) * R, 2.1, Math.sin(a) * R); scene.add(wash, wash.target);
+  for (const da of [0]) { const a = A0 + da, wash = new THREE.SpotLight(0xfff2e2, 22, 5.5, 0.5, 0.6, 1.4); // (one wide gallery light does the work of three: far lighter)
+    wash.position.set(Math.cos(a) * (R - 1.4), H - 0.15, Math.sin(a) * (R - 1.4)); wash.target.position.set(Math.cos(a) * R, 2.1, Math.sin(a) * R); scene.add(wash, wash.target);
     const can = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.1, 20), new THREE.MeshStandardMaterial({ color: 0x0c0c0e, metalness: 0.6, roughness: 0.4 })); can.position.copy(wash.position); scene.add(can); } } // (three gallery spots, one per column)
 
 // ---- the window: Toronto at dusk, the Sharp Centre and the CN Tower, its lights slowly turning from red to blue and back
@@ -1066,7 +1193,7 @@ function complete(id) {
 tasksEl.onclick = () => tasksEl.classList.toggle("min"); drawTasks();
 let yaw = Math.PI, pitch = 0.18, vel = new THREE.Vector3(), walkT = 0, near = null, busy = false;
 const promptEl = document.getElementById("prompt");
-window.__room = { moh, city: cityCanvas, fruit, couch, cats, camera, THREE, setCatPhase: (ph, at) => { catPhase = ph; catPhaseT = at; }, get lookAtT() { return lookAtT; }, playPads, hitPad, petCat: c => petCat(c), standUp: () => standUp(), set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } }; // (for testing)
+window.__room = { moh, city: cityCanvas, fruit, couch, cats, camera, THREE, tank, axo, setCatPhase: (ph, at) => { catPhase = ph; catPhaseT = at; }, get lookAtT() { return lookAtT; }, playPads, hitPad, petCat: c => petCat(c), standUp: () => standUp(), set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } }; // (for testing)
 addEventListener("keydown", e => { keys[e.code] = true; if (busy) { if (e.code === "Escape") closePanel(); return; } if (e.code === "KeyE" && near) near.run(); if (e.code === "KeyT") tasksEl.classList.toggle("min"); });
 addEventListener("keyup", e => keys[e.code] = false);
 let drag = null;
@@ -1163,7 +1290,7 @@ function watchFrames(dt) {
 }
 addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
 
-const solids = [{ c: new THREE.Vector2(grand.localToWorld(new THREE.Vector3(0, 0, -0.8)).x, grand.localToWorld(new THREE.Vector3(0, 0, -0.8)).z), r: 1.0 }, { c: new THREE.Vector2(guitar.position.x, guitar.position.z), r: 0.35 }, { c: new THREE.Vector2(sarangi.position.x, sarangi.position.z), r: 0.35 }, { c: new THREE.Vector2(0, -2.6), hx: 2.3, hz: 0.85 }, { c: new THREE.Vector2(couch.position.x, couch.position.z), r: 1.2 }];
+const solids = [{ c: new THREE.Vector2(tank.position.x, tank.position.z), r: 0.62 }, { c: new THREE.Vector2(grand.localToWorld(new THREE.Vector3(0, 0, -0.8)).x, grand.localToWorld(new THREE.Vector3(0, 0, -0.8)).z), r: 1.0 }, { c: new THREE.Vector2(guitar.position.x, guitar.position.z), r: 0.35 }, { c: new THREE.Vector2(sarangi.position.x, sarangi.position.z), r: 0.35 }, { c: new THREE.Vector2(0, -2.6), hx: 2.3, hz: 0.85 }, { c: new THREE.Vector2(couch.position.x, couch.position.z), r: 1.2 }];
 const camRay = new THREE.Raycaster(), camBlockers = [desk, couch, monitor, wall, grand];
 const cubeRT = new THREE.WebGLCubeRenderTarget(coarse ? 128 : 256, { type: THREE.HalfFloatType }), cubeCam = new THREE.CubeCamera(0.1, 30, cubeRT); cubeCam.position.set(0, 1.6, 0); scene.add(cubeCam);
 function captureRoom() { const was = moh.visible; moh.visible = false; cubeCam.update(renderer, scene); moh.visible = was;
@@ -1215,16 +1342,17 @@ renderer.setAnimationLoop(() => {
   }
   if (flyIn < 1) flyIn = Math.min(1, flyIn + dt / 2.6); // (entering: the camera glides down from the ceiling to behind Moh)
   if (padView) want.set(1.5, 1.55, -1.85); // (over the pads)
+  if (tankView) want.copy(tank.localToWorld(V(0, TY + 0.38, TD / 2 + 0.75)));
   if (winView) { const n = win.position.clone().setY(0).normalize(); want.copy(win.position).addScaledVector(n, -1.35).setY(2.3); } // (at the window)
   if (petting) want.copy(couch.localToWorld(new THREE.Vector3((petCatNow && petCatNow.x < 0 ? -1 : 1) * 1.2, 1.75, 3.1))); // (a warm three-quarter view of the two of them on the couch)
-  camera.position.lerp(want, 1 - Math.exp(-dt * (flyIn < 1 ? 0.8 + 7 * flyIn * flyIn : winView || padView ? 2.5 : 8))); if (winView) { lookAtT.lerp(win.position, 1 - Math.exp(-dt * 3)); } else if (padView) { lookAtT.lerp(new THREE.Vector3(1.5, 1.0, -2.35), 1 - Math.exp(-dt * 4)); } else if (petting) { lookAtT.lerp(couch.localToWorld(new THREE.Vector3(petCatNow ? (petCatNow.x + petCatNow.seat) / 2 : 0, 0.75, 0.2)), 1 - Math.exp(-dt * 3)); } else lookAtT.lerp(new THREE.Vector3(moh.position.x, 1.3, moh.position.z), 1 - Math.exp(-dt * 10)); camera.lookAt(lookAtT); if (window.__cam) { camera.position.copy(window.__cam.p); camera.lookAt(window.__cam.l); } // (a fixed camera for testing only)
+  camera.position.lerp(want, 1 - Math.exp(-dt * (flyIn < 1 ? 0.8 + 7 * flyIn * flyIn : winView || padView || tankView ? 2.5 : 8))); if (winView) { lookAtT.lerp(win.position, 1 - Math.exp(-dt * 3)); } else if (tankView) { lookAtT.lerp(tank.localToWorld(V(0, TY + 0.22, 0)), 1 - Math.exp(-dt * 3)); } else if (padView) { lookAtT.lerp(new THREE.Vector3(1.5, 1.0, -2.35), 1 - Math.exp(-dt * 4)); } else if (petting) { lookAtT.lerp(couch.localToWorld(new THREE.Vector3(petCatNow ? (petCatNow.x + petCatNow.seat) / 2 : 0, 0.75, 0.2)), 1 - Math.exp(-dt * 3)); } else lookAtT.lerp(new THREE.Vector3(moh.position.x, 1.3, moh.position.z), 1 - Math.exp(-dt * 10)); camera.lookAt(lookAtT); if (window.__cam) { camera.position.copy(window.__cam.p); camera.lookAt(window.__cam.l); } // (a fixed camera for testing only)
   fillLight.position.copy(camera.position).lerp(moh.position, 0.35).setY(camera.position.y + 0.4);
   // what is near
   near = null; let best = 9;
   for (const sp2 of spots) { const d = Math.hypot(moh.position.x - sp2.at.x, moh.position.z - sp2.at.z); if (d < sp2.r && d < best) { best = d; near = sp2; } }
   if (near && !busy) { promptEl.style.display = "block"; promptEl.innerHTML = `<kbd>${coarse ? "tap" : "E"}</kbd>${near.label}`; } else promptEl.style.display = "none";
   // things that move
-  crackle(t); catsFrame(t, dt); padsFrame(dt);
+  crackle(t); tankVisit = Math.max(0, tankVisit - dt); catsFrame(t, dt); axoFrame(t, dt); padsFrame(dt);
   if (fruit.visible) fruit.rotation.y = -0.5 + Math.sin(t * 0.6) * 0.08;
   holo.rotation.z = -t * 0.9; holo.position.y = 1.75 + Math.sin(t * 1.4) * 0.05; holo.lookAt(camera.position);
   gold.material.emissiveIntensity = 1.05 + Math.sin(t * 0.8) * 0.1;
