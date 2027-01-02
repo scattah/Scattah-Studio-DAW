@@ -226,3 +226,14 @@ addEventListener('keyup',e=>{for(const h of heldKeys)if(h.startsWith(e.key.toLow
 addEventListener('blur',()=>{for(const m of [...down.keys()])noteOff(m);heldKeys.clear()});addEventListener('resize',()=>{if(P){drawLanes();drawPanel()}});addEventListener('pagehide',()=>{if(P)save()});
 if(innerWidth<860)ppb=14;
 (async()=>{const h=decodeURIComponent(location.hash.slice(1)),ix=JSON.parse(store.get('scst-index')||'[]');const g=Object.keys(GENRES).find(x=>x.toLowerCase()===h.toLowerCase());drawLib();requestAnimationFrame(frame);if(g){await load(demoBeat(g));lg=g;drawLib();return}await load(blank());starter()})();
+// the tour: studio.html#tour shows the DAW off by itself (the laptop in the studio game opens it). Touch anything and it's yours.
+if(location.hash==='#tour'){let on=true;const wait=ms=>new Promise(r=>setTimeout(r,ms)),off=()=>{if(!on)return;on=false;toast('All yours now: change anything')};
+ ['pointerdown','keydown','wheel'].forEach(e=>addEventListener(e,off,{once:true,capture:true}));
+ (async()=>{await wait(700);const gs=Object.keys(GENRES);for(let i=0;on;i++){const g=gs[i%gs.length];shut();await load(demoBeat(g));lg=g;drawLib();if(!playing)play();
+  toast('Sk@H cooks a '+g+' beat, '+GENRES[g].bpm+' BPM');await wait(4500);if(!on)break;
+  setTab('edit',true);toast('The editor: every drum step and note is yours');await wait(4000);if(!on)break;
+  setTab('mix',true);toast('Track sound: EQ, drive, reverb, delay');await wait(4000);if(!on)break;
+  setTab('keys',true);toast('Keys: play it on your computer keyboard');await wait(4000);if(!on)break;
+  setTab('loops');toast('Loops that follow your key and tempo');await wait(4000);setTab('loops');if(!on)break;
+  zoom(1.8);toast('Zoom in on the song');await wait(2500);zoom(1/1.8);if(!on)break;
+  toast('Next: another genre');await wait(1200)}})()}

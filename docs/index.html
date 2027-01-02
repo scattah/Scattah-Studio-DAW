@@ -2240,6 +2240,7 @@ window.ScattahDemo = { skah, get state() { return { G:G.id, key, scName, bpm, mo
 (() => { // step inside: the studio opens over the site, full screen, and "Return to site" brings you back here
   const g = document.getElementById("game");
   function enter(e) { if (e) e.preventDefault(); if (g.classList.contains("on")) return;
+    if (window.parent !== window) { try { parent.postMessage("scattah-room-close-panel", "*"); } catch (err) {} return; } // (already inside the studio, on its monitor)
     g.innerHTML = '<iframe src="room.html?embed=1" title="Scattah Studio, playable: step inside" allow="autoplay; fullscreen; microphone"></iframe>';
     g.style.display = "block"; g.setAttribute("aria-hidden", "false"); document.documentElement.style.overflow = "hidden";
     try { const r = g.requestFullscreen || g.webkitRequestFullscreen; if (r) { const p = r.call(g); if (p && p.catch) p.catch(() => {}); } } catch (err) {}
